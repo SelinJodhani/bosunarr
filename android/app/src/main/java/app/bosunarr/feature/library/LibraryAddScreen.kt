@@ -102,6 +102,7 @@ import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.theme.rowMeta
 import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SearchField
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.design.mediaPlaceholderIcon
@@ -216,21 +217,13 @@ fun LibraryAddScreen(nav: NavController, route: LibraryAddRoute) {
                     }
                 }
             }
-            TextField(
+            SearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(if (kind == LibKind.Series) "Search for a series" else "Search for a movie") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; runCatching { focus.requestFocus() } }) { Icon(Icons.Rounded.Close, "Clear") } },
-                singleLine = true,
-                shape = AppShapes.pill,
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search(kind, services, query) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s).focusRequester(focus),
+                placeholder = if (kind == LibKind.Series) "Search for a series" else "Search for a movie",
+                onSearch = { keyboard?.hide(); vm.search(kind, services, query) },
+                fieldModifier = Modifier.focusRequester(focus),
+                modifier = Modifier.padding(vertical = Spacing.s),
             )
             // Reserve the progress bar's space so results don't jump when it appears.
             Box(Modifier.fillMaxWidth().height(Spacing.xs).padding(horizontal = Spacing.l)) {

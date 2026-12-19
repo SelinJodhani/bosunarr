@@ -53,6 +53,8 @@ fun SearchField(
     modifier: Modifier = Modifier,
     horizontalMargin: Dp = Spacing.l,
     onSearch: (() -> Unit)? = null,
+    /** Applied to the text field itself, e.g. `Modifier.focusRequester(…)` for screens that focus it on open. */
+    fieldModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, color = cs.onSurface)
@@ -74,7 +76,7 @@ fun SearchField(
                     cursorBrush = SolidColor(cs.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+                    modifier = fieldModifier.fillMaxWidth().semantics { contentDescription = placeholder },
                 )
             }
             if (value.isNotEmpty()) {
