@@ -2,6 +2,11 @@ package app.bosunarr.ui.design
 
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,9 +54,26 @@ fun CollapsingFab(text: String, icon: ImageVector, expanded: Boolean, onClick: (
     )
 }
 
+/** The bottom inset (navigation bar) a FAB list pads for itself; see [FabListFrame]. */
+private val LocalFabBottomInset = staticCompositionLocalOf { 0.dp }
+
 /**
- * Content padding for a scrolling list under a FAB: the given padding plus enough at the bottom that the last row
- * scrolls clear of the button ([Spacing.fabClearance]).
+ * Content padding for a scrolling list or grid under a FAB: the given padding plus, at the bottom, the FAB
+ * (56 dp), its 16 dp margin and a 16 dp gap ([Spacing.fabClearance]), plus the navigation bar inset when the list
+ * sits in a [FabListFrame], so the last row scrolls clear of the button.
  */
+@Composable
 fun fabContentPadding(horizontal: Dp = 0.dp, top: Dp = 0.dp, bottom: Dp = 0.dp): PaddingValues =
-    PaddingValues(start = horizontal, end = horizontal, top = top, bottom = bottom + Spacing.fabClearance)
+    PaddingValues(start = horizontal, end = horizontal, top = top, bottom = bottom + Spacing.fabClearance + LocalFabBottomInset.current)
+
+/**
+ * Frame for a screen whose lists sit under a FAB: applies the scaffold [padding] except the bottom, so the lists
+ * draw edge to edge under the navigation bar, and hands that bottom inset to every [fabContentPadding] inside.
+ * [content] gets the padding to apply to its container (no bottom).
+ */
+@Composable
+fun FabListFrame(padding: PaddingValues, content: @Composable (PaddingValues) -> Unit) {
+    val dir = LocalLayoutDirection.current
+    val withoutBottom = PaddingValues(start = padding.calculateStartPadding(dir), top = padding.calculateTopPadding(), end = padding.calculateEndPadding(dir))
+    CompositionLocalProvider(LocalFabBottomInset provides padding.calculateBottomPadding()) { content(withoutBottom) }
+}

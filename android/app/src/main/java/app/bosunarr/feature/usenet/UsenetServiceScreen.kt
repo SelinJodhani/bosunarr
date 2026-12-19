@@ -40,6 +40,7 @@ import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.eta
 import app.bosunarr.ui.common.speed
 import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.FabListFrame
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.rememberFabExpanded
 import app.bosunarr.ui.theme.Spacing
@@ -107,7 +108,7 @@ private fun UsenetServiceScreen(service: ServiceConfig, nav: NavController) {
             val expanded = rememberFabExpanded(listState)
             if (!controller.selecting) CollapsingFab("Add NZB", Icons.Rounded.Add, expanded, onClick = { showAdd = true })
         },
-    ) { p ->
+    ) { scaffoldPadding -> FabListFrame(scaffoldPadding) { p ->
         TabbedBody(listOf("Queue", "History"), Modifier.padding(p)) { tab ->
             when (tab) {
                 0 -> UsenetQueueContent(loader, controller, listState = listState) { data ->
@@ -131,7 +132,7 @@ private fun UsenetServiceScreen(service: ServiceConfig, nav: NavController) {
                 else -> UsenetHistoryList(listOf(s), showClient = false)
             }
         }
-    }
+    } }
 
     if (showAdd) {
         AddNzbSheet(

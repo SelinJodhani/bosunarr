@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -85,7 +84,8 @@ private suspend fun exitDemo(nav: NavController) {
 fun TryDemoButton(onEntered: () -> Unit, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    FilledTonalButton(
+    // Outlined, not tonal: under the filled "Add your first service" a grey tonal button read as disabled.
+    OutlinedButton(
         onClick = {
             busy = true
             scope.launch {

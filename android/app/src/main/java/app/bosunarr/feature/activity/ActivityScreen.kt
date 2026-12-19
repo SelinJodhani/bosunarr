@@ -84,6 +84,7 @@ import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
 import app.bosunarr.ui.design.ListDetailLayout
 import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.FabListFrame
 import app.bosunarr.ui.design.fabContentPadding
 import app.bosunarr.ui.design.isExpandedWindow
 import app.bosunarr.ui.theme.Spacing
@@ -197,7 +198,7 @@ fun ActivityScreen(nav: NavController) {
                 CollapsingFab("Add", Icons.Rounded.AddLink, expanded, onClick = { addInitial = null; showAdd = true })
             }
         },
-    ) { p ->
+    ) { scaffoldPadding -> FabListFrame(scaffoldPadding) { p ->
         Box(Modifier.padding(p).fillMaxSize()) {
             when {
                 appState == null -> LoadingState()
@@ -249,7 +250,7 @@ fun ActivityScreen(nav: NavController) {
                 }
             }
         }
-    }
+    } }
 
     if (showAdd && qbits.isNotEmpty()) {
         AddTorrentSheet(

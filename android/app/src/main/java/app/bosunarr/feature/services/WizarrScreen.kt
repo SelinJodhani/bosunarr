@@ -82,14 +82,18 @@ import app.bosunarr.ui.design.CollapsingFab
 import app.bosunarr.ui.design.ConfirmSheet
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.SectionHeader
-import app.bosunarr.ui.design.RowIcon
 import app.bosunarr.ui.design.segmentShape
 import app.bosunarr.ui.theme.rowMeta
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.rounded.Person
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.sp
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.FabListFrame
 import app.bosunarr.ui.design.fabContentPadding
 import app.bosunarr.ui.design.rememberFabExpanded
 import app.bosunarr.ui.theme.AppShapes
@@ -291,12 +295,14 @@ fun WizarrServiceScreen(s: ServiceConfig, nav: NavController) {
         floatingActionButton = {
             if (o != null) CollapsingFab("New invite", Icons.Rounded.Add, expanded = fabExpanded, onClick = { creating = true })
         },
-    ) { p ->
-        HubRefreshBox(hub, Modifier.padding(p)) {
-            TabbedBody(listOf("Invitations", "Users")) { tab ->
-                when (tab) {
-                    0 -> InvitesTab(s, loader, invitesList)
-                    else -> UsersTab(loader, usersList)
+    ) { scaffoldPadding ->
+        FabListFrame(scaffoldPadding) { p ->
+            HubRefreshBox(hub, Modifier.padding(p)) {
+                TabbedBody(listOf("Invitations", "Users")) { tab ->
+                    when (tab) {
+                        0 -> InvitesTab(s, loader, invitesList)
+                        else -> UsersTab(loader, usersList)
+                    }
                 }
             }
         }
@@ -393,7 +399,6 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>, listSta
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Shape? = null) {
     val (label, kind) = when {
@@ -403,7 +408,7 @@ private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: (
         else -> "Pending" to StatusKind.Info
     }
     val expires = inv.expires
-    val lines = listOfNotNull(
+    val terms = listOfNotNull(
         when {
             expires == null -> "Never expires"
             expires.isAfter(Instant.now()) -> "Expires ${relative(expires)}"
@@ -412,49 +417,90 @@ private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: (
         if (inv.unlimited) "Multi-use" else "Single use",
         inv.durationDays?.let { "Access for ${plural(it, "day")}" } ?: "Permanent access",
     )
-    val meta = MaterialTheme.typography.rowMeta
-    val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
-    ServiceListRow(
-        inv.code,
+    WizarrRow(
+        title = inv.code,
         modifier = modifier,
-        supporting = lines.joinToString(" · "),
         shape = shape,
-        leading = { RowIcon(Icons.Rounded.Share) },
-        trailing = { StatusPill(label, kind) },
-        below = {
-            if (inv.usedBy != null) Text(
-                "Used by ${inv.usedBy}" + (inv.usedAt?.let { " · ${relative(it)}" } ?: ""),
-                style = meta,
-                color = metaColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = Spacing.xxs),
-            )
-            if (inv.servers.isNotEmpty() || inv.libraries.isNotEmpty()) {
+        pill = { StatusPill(label, kind) },
+        meta = listOfNotNull(
+            terms.joinToString(" · "),
+            inv.usedBy?.let { by -> "Used by $by" + (inv.usedAt?.let { " · ${relative(it)}" } ?: "") },
+            (inv.servers + inv.libraries).takeIf { it.isNotEmpty() }?.joinToString(" · "),
+            inv.created?.let { "Created ${date(it.toString())}" },
+        ),
+        actions = {
+            if (inv.active) {
+                RowAction(Icons.Rounded.ContentCopy, "Copy link for ${inv.code}", onCopy)
+                RowAction(Icons.Rounded.Share, "Share link for ${inv.code}", onShare)
+            }
+            RowAction(Icons.Rounded.Delete, "Delete invite ${inv.code}", onDelete, enabled = !busy)
+        },
+    )
+}
+
+/**
+ * A Wizarr invite / user row in the mockup's segmented style, without a leading icon so the text gets the full
+ * width: the title and its [pill] on the first line, each [meta] line full width below, and [actions] (compact icon
+ * buttons) on their own line at the bottom-right.
+ */
+@Composable
+private fun WizarrRow(
+    title: String,
+    meta: List<String>,
+    modifier: Modifier = Modifier,
+    shape: Shape = AppShapes.card,
+    metaColor: Color = Color.Unspecified,
+    pill: (@Composable () -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = shape, color = cs.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(
+                start = Spacing.l,
+                end = Spacing.l,
+                top = Spacing.rowVertical,
+                // The action line's 40 dp buttons bring their own breathing room.
+                bottom = if (actions != null) Spacing.xs else Spacing.rowVertical,
+            ),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    (inv.servers + inv.libraries).joinToString(" · "),
-                    style = meta,
-                    color = metaColor,
+                    title,
+                    style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.25.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (pill != null) {
+                    Spacer(Modifier.width(Spacing.s))
+                    pill()
+                }
+            }
+            meta.forEach { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.rowMeta,
+                    color = if (metaColor != Color.Unspecified) metaColor else cs.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = Spacing.xxs),
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    inv.created?.let { "Created ${date(it.toString())}" }.orEmpty(),
-                    style = meta,
-                    color = metaColor,
-                    modifier = Modifier.weight(1f),
-                )
-                if (inv.active) {
-                    IconButton(onClick = onCopy) { Icon(Icons.Rounded.ContentCopy, "Copy link for ${inv.code}") }
-                    IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, "Share link for ${inv.code}") }
-                }
-                IconButton(onClick = onDelete, enabled = !busy) { Icon(Icons.Rounded.Delete, "Delete invite ${inv.code}") }
+            if (actions != null) {
+                // Pulled to the end so the last glyph lines up with the text edge (its button overhangs the glyph).
+                Row(Modifier.align(Alignment.End).offset(x = Spacing.s), verticalAlignment = Alignment.CenterVertically, content = actions)
             }
-        },
-    )
+        }
+    }
+}
+
+/** A compact icon button (40 dp, 20 dp glyph) for a [WizarrRow]'s action line. */
+@Composable
+private fun RowAction(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        Icon(icon, label, Modifier.size(20.dp))
+    }
 }
 
 @Composable
@@ -471,19 +517,18 @@ private fun UsersTab(loader: Loader<WizarrOverview>, listState: LazyListState) {
                     val email = u.email?.takeIf { it.contains('@') }
                     val exp = wzInstant(u.expires)
                     val ended = exp != null && !exp.isAfter(Instant.now())
-                    val meta = listOfNotNull(
-                        email,
+                    val dates = listOfNotNull(
                         wzInstant(u.createdAt)?.let { "Joined ${date(it.toString())}" },
                         exp?.let { if (it.isAfter(Instant.now())) "Access ends ${relative(it)}" else "Access ended" },
                     )
                     val server = u.server?.takeIf { it.isNotBlank() }
-                    ServiceListRow(
+                    WizarrRow(
                         u.username ?: "User ${u.id}",
+                        // Server and email each get a line; the dates share the last one.
+                        meta = listOfNotNull(server, email, dates.joinToString(" · ").ifEmpty { null }),
                         modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.segmentGap),
-                        supporting = (listOfNotNull(server) + meta).joinToString(" · ").ifEmpty { null },
-                        supportingColor = if (ended) MaterialTheme.colorScheme.error else Color.Unspecified,
+                        metaColor = if (ended) MaterialTheme.colorScheme.error else Color.Unspecified,
                         shape = segmentShape(i, o.userList.size),
-                        leading = { RowIcon(Icons.Rounded.Person) },
                     )
                 }
             }

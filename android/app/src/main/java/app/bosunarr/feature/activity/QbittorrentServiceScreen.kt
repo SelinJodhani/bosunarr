@@ -51,6 +51,7 @@ import app.bosunarr.ui.design.CollapsingFab
 import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.feature.services.ServiceHeader
 import androidx.compose.material.icons.rounded.AddLink
+import app.bosunarr.ui.design.FabListFrame
 import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.SegmentedGroup
@@ -129,7 +130,7 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
         },
         // Expanded windows: the torrent list and its detail pane use the whole width.
         contentMaxWidth = if (isExpandedWindow()) Dp.Unspecified else Spacing.maxContentWidth,
-    ) { p ->
+    ) { scaffoldPadding -> FabListFrame(scaffoldPadding) { p ->
         PolledContent(loader, Modifier.padding(p)) { d ->
             val c = d.clients.firstOrNull()
             val torrents = d.torrents
@@ -191,7 +192,7 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                 },
             )
         }
-    }
+    } }
 
     if (showAdd) {
         AddTorrentSheet(

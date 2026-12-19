@@ -83,6 +83,7 @@ import app.bosunarr.ui.design.ErrorState
 import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.design.LoadingState
 import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.FabListFrame
 import app.bosunarr.ui.design.fabContentPadding
 import app.bosunarr.ui.design.rememberFabExpanded
 import app.bosunarr.ui.theme.AppShapes
@@ -252,7 +253,7 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
         floatingActionButton = {
             CollapsingFab("Add", Icons.Rounded.Add, expanded = fabExpanded, onClick = { nav.navigate(LibraryAddRoute(addKind)) })
         },
-    ) { p ->
+    ) { scaffoldPadding -> FabListFrame(scaffoldPadding) { p ->
         ScrollToTopOnReselect(grid)
         Column(Modifier.padding(p).fillMaxSize()) {
             SearchField(
@@ -365,5 +366,5 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                 }
             }
         }
-    }
+    } }
 }

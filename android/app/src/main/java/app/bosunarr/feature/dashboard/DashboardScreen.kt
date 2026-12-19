@@ -115,6 +115,7 @@ import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.design.ThinProgress
 import app.bosunarr.ui.design.TileNote
+import app.bosunarr.ui.design.isExpandedWindow
 import app.bosunarr.ui.onboarding.WelcomeHero
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.AppSizes
@@ -269,13 +270,24 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
 
     val scroll = rememberScrollState()
     ScrollToTopOnReselect(scroll)
+    // Expanded windows (big tablets, desktop): two columns of cards, what's moving on the left and the state of
+    // the stack on the right, up to maxContentWidthWide. Otherwise one column at a readable width.
+    val twoColumns = isExpandedWindow()
+    val downloadingCard = @Composable { if (downloadsLoader != null && itemsLoader != null) DownloadingCard(downloadsLoader, itemsLoader, nav) }
+    val serviceTiles = @Composable { ServicesSection(services, statuses, nav, notes) }
+    val upNext = @Composable { if (media.isNotEmpty()) UpNextSection(hub, media, nav) }
+    val health = @Composable { if (healthLoader != null) HealthSection(healthLoader, nav) }
+    val cleanup = @Composable { if (cleaners.isNotEmpty()) CleanupSection(hub, cleaners, nav) }
+    val requests = @Composable { if (seerrs.isNotEmpty()) RequestsSection(hub, seerrs, nav) }
+    val disks = @Composable { if (media.isNotEmpty()) DiskSection(hub, media) }
+    val recent = @Composable { if (media.isNotEmpty() || jellyfins.isNotEmpty()) RecentSection(hub, media, jellyfins, nav) }
     HubRefreshBox(hub) {
         Column(
             Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // On tablets and in landscape the content keeps a readable width instead of stretching edge to edge.
-            Column(Modifier.widthIn(max = Spacing.maxContentWidth).fillMaxWidth()) {
+            Column(Modifier.widthIn(max = if (twoColumns) Spacing.maxContentWidthWide else Spacing.maxContentWidth).fillMaxWidth()) {
                 HomeTopRow(nav)
                 Greeting(
                     problems = offline + notes.keys.count { statuses[it]?.ok != false },
@@ -285,14 +297,32 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
                 )
                 NetworkHint(offline, services.size)
                 statusLoader.state.error?.takeIf { statusLoader.value == null }?.let { InlineError(it, compact = true, modifier = Modifier.padding(top = Spacing.xs)) }
-                if (downloadsLoader != null && itemsLoader != null) DownloadingCard(downloadsLoader, itemsLoader, nav)
-                ServicesSection(services, statuses, nav, notes)
-                if (media.isNotEmpty()) UpNextSection(hub, media, nav)
-                if (healthLoader != null) HealthSection(healthLoader, nav)
-                if (cleaners.isNotEmpty()) CleanupSection(hub, cleaners, nav)
-                if (seerrs.isNotEmpty()) RequestsSection(hub, seerrs, nav)
-                if (media.isNotEmpty()) DiskSection(hub, media)
-                if (media.isNotEmpty() || jellyfins.isNotEmpty()) RecentSection(hub, media, jellyfins, nav)
+                if (twoColumns) {
+                    // Each card keeps its own 16 dp side margins, so the columns sit 32 dp apart.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        Column(Modifier.weight(1f)) {
+                            downloadingCard()
+                            upNext()
+                            requests()
+                            recent()
+                        }
+                        Column(Modifier.weight(1f)) {
+                            serviceTiles()
+                            health()
+                            cleanup()
+                            disks()
+                        }
+                    }
+                } else {
+                    downloadingCard()
+                    serviceTiles()
+                    upNext()
+                    health()
+                    cleanup()
+                    requests()
+                    disks()
+                    recent()
+                }
             }
         }
     }
