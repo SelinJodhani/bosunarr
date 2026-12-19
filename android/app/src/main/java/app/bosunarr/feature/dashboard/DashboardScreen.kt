@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -146,6 +147,9 @@ private fun greetingText(): String = when (LocalTime.now().hour) {
 
 /** Gap between the app-icon tiles (mockup `.svcs{gap:10px}`). */
 private val TileGap = Spacing.s + Spacing.xxs
+
+/** Narrowest grid cell for a service tile (icon plus label room). */
+private val ServiceCellMin = 84.dp
 
 /**
  * Home, "Calm control centre" (docs/design/home-directions.html, phone A): app mark + name with search and
@@ -302,7 +306,7 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
     val recent = @Composable { if (media.isNotEmpty() || jellyfins.isNotEmpty()) RecentSection(hub, media, jellyfins, nav) }
     HubRefreshBox(hub) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Spacing.xl),
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Spacing.xl + Spacing.l),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // On tablets and in landscape the content keeps a readable width instead of stretching edge to edge.
@@ -620,12 +624,21 @@ private fun ServicesSection(services: List<ServiceConfig>, statuses: Map<String,
         trailing = { SectionLink(if (showAll) "Fewer" else "All ${ordered.size}", onClick = { showAll = !showAll }) },
     )
     if (showAll) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = Spacing.titleInset).animateContentSize(),
-            horizontalArrangement = Arrangement.spacedBy(TileGap),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-        ) {
-            ordered.forEach { s -> ServiceTile(s, statuses[s.id], onClick = { nav.navigate(ServiceRoute(s.id)) }, note = notes[s.id]) }
+        // An even grid: the columns share the full width (no ragged gap on the right), the last row stays left-aligned.
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.titleInset).animateContentSize()) {
+            val columns = (maxWidth / ServiceCellMin).toInt().coerceIn(4, 8)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                ordered.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { s ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                ServiceTile(s, statuses[s.id], onClick = { nav.navigate(ServiceRoute(s.id)) }, note = notes[s.id])
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
     } else {
         LazyRow(contentPadding = PaddingValues(horizontal = Spacing.titleInset), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
