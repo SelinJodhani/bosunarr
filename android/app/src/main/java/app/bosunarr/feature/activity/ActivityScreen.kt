@@ -72,6 +72,15 @@ import app.bosunarr.feature.usenet.UsenetQueueList
 import app.bosunarr.feature.usenet.isUsenet
 import app.bosunarr.feature.torrent.isTorrentClient
 import app.bosunarr.ui.common.rememberLoader
+import app.bosunarr.ui.design.CenteredContent
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.ListDetailLayout
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.fabContentPadding
+import app.bosunarr.ui.design.isExpandedWindow
+import app.bosunarr.ui.theme.Spacing
+import androidx.compose.ui.unit.Dp
 import kotlinx.coroutines.launch
 import app.bosunarr.feature.cleanuparr.StrikeBadgesEffect
 
@@ -122,9 +131,13 @@ fun ActivityScreen(nav: NavController) {
     val torrentData = torrentLoader.value
     val queueData = queueLoader.value
     val noServices = appState != null && arrs.isEmpty() && qbits.isEmpty() && usenet.isEmpty()
+    // Expanded windows: the Torrents page lays itself out as list + detail across the window.
+    val expandedWindow = isExpandedWindow()
 
     AppScaffold(
         title = "Activity",
+        large = true,
+        contentMaxWidth = if (expandedWindow) Dp.Unspecified else Spacing.maxContentWidth,
         actions = {
             if (!noServices) OverflowMenu(
                 qbits = qbits,
@@ -146,8 +159,8 @@ fun ActivityScreen(nav: NavController) {
     ) { p ->
         Box(Modifier.padding(p).fillMaxSize()) {
             when {
-                appState == null -> LoadingBox()
-                noServices -> MessageBox(
+                appState == null -> LoadingState()
+                noServices -> EmptyState(
                     Icons.Rounded.Download,
                     "Nothing to show yet",
                     hint = "Add Sonarr, Radarr or a download client in Settings to see downloads here.",
@@ -164,7 +177,7 @@ fun ActivityScreen(nav: NavController) {
                                     selected = pager.currentPage == i,
                                     onClick = { scope.launch { pager.animateScrollToPage(i) } },
                                     text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs + 2.dp)) {
                                             Text(label, maxLines = 1)
                                             if (count != null && count > 0) Badge(
                                                 containerColor = if (pager.currentPage == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -176,8 +189,9 @@ fun ActivityScreen(nav: NavController) {
                             }
                     }
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { it }) { page ->
-                        if (page == 0) QueuePage(arrs, queueLoader, queue, queueList, nav)
-                        else if (page == 2) UsenetQueueList(usenet, Modifier.fillMaxSize())
+                        // Queue and Usenet keep a readable width on wide windows; Torrents spans it (list + detail).
+                        if (page == 0) CenteredContent(Modifier.fillMaxSize()) { QueuePage(arrs, queueLoader, queue, queueList, nav) }
+                        else if (page == 2) CenteredContent(Modifier.fillMaxSize()) { UsenetQueueList(usenet, Modifier.fillMaxSize()) }
                         else TorrentsPage(qbits, torrentLoader, torrents, listState, torrentList, nav, onAdd = { addInitial = null; showAdd = true })
                     }
                     // Re-tapping the Activity tab scrolls the visible page back to the top.
@@ -240,7 +254,7 @@ private fun QueuePage(
     nav: NavController,
 ) {
     if (arrs.isEmpty()) {
-        MessageBox(
+        EmptyState(
             Icons.Rounded.DownloadDone,
             "No Sonarr or Radarr",
             hint = "Add Sonarr or Radarr in Settings to see their download queues here.",
@@ -257,21 +271,16 @@ private fun QueuePage(
         val list = controller.apply(data.entries)
         val unreachable = list.isEmpty() && data.errors.size >= arrs.size
         val error = (errorText(data.errors) ?: loader.state.error).takeIf { !unreachable }
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListPadding) {
-            if (error != null) item("error") { ErrorBanner(error, Modifier.padding(top = 8.dp)) }
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.s)) {
+            if (error != null) item("error") { ErrorBanner(error, Modifier.padding(bottom = Spacing.s)) }
             if (unreachable) item("unreachable") {
-                MessageBox(
-                    Icons.Rounded.CloudOff,
-                    "Foggy waters",
-                    hint = "Can't reach ${data.errors.joinToString(", ") { it.service }}. " +
-                        (data.errors.firstOrNull()?.message?.takeUnless { "unreachable" in it || "timed out" in it } ?: "Check your network or VPN."),
-                    action = "Try again",
-                    onAction = { loader.refresh() },
-                    scene = SeaScene.Fog,
-                    modifier = Modifier.fillParentMaxSize(),
+                ErrorState(
+                    errorText(data.errors) ?: "Couldn't reach ${arrNames(arrs)}",
+                    Modifier.fillParentMaxSize(),
+                    onRetry = { loader.refresh() },
                 )
             } else if (list.isEmpty()) item("empty") {
-                MessageBox(
+                EmptyState(
                     Icons.Rounded.DownloadDone,
                     "Calm seas",
                     hint = "Nothing downloading. New grabs from ${arrNames(arrs)} sail in here.",
@@ -306,7 +315,7 @@ private fun TorrentsPage(
     onAdd: () -> Unit,
 ) {
     if (qbits.isEmpty()) {
-        MessageBox(
+        EmptyState(
             Icons.Rounded.Dns,
             "No download client",
             hint = "Add qBittorrent, Transmission or Deluge in Settings to manage torrents here.",
@@ -368,63 +377,95 @@ fun TorrentListBody(
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     val open = openKey?.let { k -> all.firstOrNull { it.key == k } }
     LaunchedEffect(openKey, open == null) { if (openKey != null && open == null) openKey = null }
+    // Expanded windows: list on the left, the torrent's details in a pane on the right (no sheet).
+    val twoPane = isExpandedWindow()
 
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = ListPadding) {
-            if (error != null) item("error") { ErrorBanner(error, Modifier.padding(top = 8.dp)) }
-            header()
-            val unreachable = all.isEmpty() && data.clients.isEmpty() && data.errors.isNotEmpty()
-            // Search and status chips only mean something once there are torrents to narrow down.
-            if (!unreachable && all.isNotEmpty()) item("toolbar") { TorrentToolbar(state, searched, Modifier.padding(vertical = 4.dp).animateItem(), leadingChips) }
-            when {
-                unreachable -> item("unreachable") {
-                    MessageBox(
-                        Icons.Rounded.CloudOff,
-                        "Foggy waters",
-                        hint = "Can't reach ${data.errors.joinToString(", ") { it.service }}. " +
-                            (data.errors.first().message.takeUnless { "unreachable" in it || "timed out" in it } ?: "Check your network or VPN."),
-                        action = "Try again",
-                        onAction = onRetry,
-                        scene = SeaScene.Fog,
-                        modifier = Modifier.fillParentMaxSize(),
-                    )
+    val list: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.xs)) {
+                if (error != null) item("error") { ErrorBanner(error, Modifier.padding(bottom = Spacing.s)) }
+                header()
+                val unreachable = all.isEmpty() && data.clients.isEmpty() && data.errors.isNotEmpty()
+                // Search and status chips only mean something once there are torrents to narrow down.
+                if (!unreachable && all.isNotEmpty()) item("toolbar") {
+                    TorrentToolbar(state, searched, Modifier.padding(top = Spacing.xs, bottom = Spacing.s).animateItem(), leadingChips)
                 }
-                // The screen's FAB is the one way to add: no second button in the empty state.
-                all.isEmpty() -> item("empty") {
-                    MessageBox(
-                        Icons.Rounded.Download,
-                        "Empty dock",
-                        hint = if (onAdd != null) "No torrents yet. Tap Add torrent to paste a magnet link or pick a .torrent file." else "This client has no torrents.",
-                        modifier = Modifier.fillParentMaxSize().animateItem(),
-                        scene = SeaScene.EmptyDock,
-                    )
+                when {
+                    unreachable -> item("unreachable") {
+                        ErrorState(
+                            errorText(data.errors) ?: "Couldn't reach the download client",
+                            Modifier.fillParentMaxSize(),
+                            onRetry = onRetry,
+                        )
+                    }
+                    all.isEmpty() -> item("empty") {
+                        EmptyState(
+                            Icons.Rounded.Download,
+                            "Empty dock",
+                            hint = if (onAdd != null) "No torrents yet. Add a magnet link or a .torrent file." else "This client has no torrents.",
+                            action = if (onAdd != null) "Add torrent" else null,
+                            onAction = onAdd,
+                            modifier = Modifier.fillParentMaxSize().animateItem(),
+                            scene = SeaScene.EmptyDock,
+                        )
+                    }
+                    visible.isEmpty() -> item("nomatch") {
+                        MessageBox(
+                            Icons.Rounded.SearchOff,
+                            when {
+                                state.query.isNotBlank() -> "No torrents match “${state.query.trim()}”"
+                                state.filter != TorrentFilter.All -> "No ${state.filter.label.lowercase()} torrents"
+                                else -> "No torrents here"
+                            },
+                            action = "Show all",
+                            onAction = { state.query = ""; state.filter = TorrentFilter.All; onResetFilter?.invoke() },
+                            scene = SeaScene.Spyglass,
+                            artSize = 120.dp,
+                        )
+                    }
                 }
-                visible.isEmpty() -> item("nomatch") {
-                    MessageBox(
-                        Icons.Rounded.SearchOff,
-                        when {
-                            state.query.isNotBlank() -> "No torrents match “${state.query.trim()}”"
-                            state.filter != TorrentFilter.All -> "No ${state.filter.label.lowercase()} torrents"
-                            else -> "No torrents here"
-                        },
-                        action = "Show all",
-                        onAction = { state.query = ""; state.filter = TorrentFilter.All; onResetFilter?.invoke() },
-                        scene = SeaScene.Spyglass,
-                        artSize = 120.dp,
-                    )
-                }
+                torrentRows(visible, state, showClient, onOpen = { openKey = it.key }, openKey = if (twoPane) openKey else null)
             }
-            torrentRows(visible, state, showClient, onOpen = { openKey = it.key })
+            // Selection mode: the floating toolbar over the list (the screen hides its FAB meanwhile).
+            SelectionBar(
+                state, visible, controller,
+                categories = { t -> data.categoriesOf(t.serviceId) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
-        SelectionBar(
-            state, visible, controller,
-            categories = { t -> data.categoriesOf(t.serviceId) },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-        )
     }
 
-    if (open != null) {
-        TorrentDetailSheet(open, data.categoriesOf(open.serviceId), controller, onDismiss = { openKey = null })
+    if (twoPane) {
+        val detail: (@Composable () -> Unit)? = if (open != null) {
+            {
+                TorrentDetailContent(
+                    torrent = open,
+                    categories = data.categoriesOf(open.serviceId),
+                    controller = controller,
+                    closeThen = { after -> openKey = null; after() },
+                    // The screen's FAB sits over the pane's bottom corner.
+                    contentPadding = fabContentPadding(top = Spacing.l),
+                    onClose = { openKey = null },
+                )
+            }
+        } else null
+        ListDetailLayout(
+            list = list,
+            detail = detail,
+            emptyDetail = {
+                EmptyState(
+                    Icons.Rounded.Download,
+                    "Select a download",
+                    hint = "Its progress, trackers and files show up here.",
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            },
+        )
+    } else {
+        list()
+        if (open != null) {
+            TorrentDetailSheet(open, data.categoriesOf(open.serviceId), controller, onDismiss = { openKey = null })
+        }
     }
 }
 

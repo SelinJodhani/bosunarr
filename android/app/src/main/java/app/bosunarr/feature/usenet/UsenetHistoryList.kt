@@ -71,6 +71,17 @@ import app.bosunarr.ui.common.eta
 import app.bosunarr.ui.common.expandTopBarFirst
 import app.bosunarr.ui.common.relative
 import app.bosunarr.ui.common.rememberLoader
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Shape
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.ProgressRow
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.statusColors
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -142,10 +153,7 @@ fun UsenetHistoryList(
             val data = st.value
             LazyColumn(Modifier.fillMaxSize().expandTopBarFirst(), contentPadding = contentPadding) {
                 item("filter") {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
                         FilterChip(selected = !failedOnly, onClick = { failedOnly = false }, label = { Text("All") })
                         FilterChip(selected = failedOnly, onClick = { failedOnly = true }, label = { Text("Failed") })
                     }
@@ -155,14 +163,22 @@ fun UsenetHistoryList(
                         (listOfNotNull(st.error) + data.errors).distinct().forEach { e -> item("err:$e") { InlineError(e, compact = true) } }
                         val items = data.items.filter { it.key !in hidden }
                         if (items.isEmpty()) item("empty") {
-                            MessageBox(Icons.Rounded.History, if (failedOnly) "No failed downloads" else "History is empty", hint = if (failedOnly) "Nice." else "Finished downloads show up here.")
+                            EmptyState(Icons.Rounded.History, if (failedOnly) "No failed downloads" else "History is empty", hint = if (failedOnly) "Nice." else "Finished downloads show up here.")
                         }
-                        items(items, key = { it.key }, contentType = { "hist" }) { h ->
-                            HistoryRow(h, showClient, onClick = { open = h.key }, modifier = Modifier.animateItem())
+                        val n = items.size
+                        itemsIndexed(items, key = { _, h -> h.key }, contentType = { _, _ -> "hist" }) { i, h ->
+                            HistoryRow(
+                                h, showClient, onClick = { open = h.key },
+                                modifier = Modifier
+                                    .animateItem()
+                                    .padding(horizontal = Spacing.l)
+                                    .padding(top = if (i == 0) 0.dp else Spacing.segmentGap),
+                                shape = segmentShape(i, n),
+                            )
                         }
                     }
-                    st.error != null -> item("error") { ErrorBox(st.error, onRetry = { loader.refresh() }) }
-                    else -> item("loading") { LoadingBox() }
+                    st.error != null -> item("error") { ErrorState(st.error, onRetry = { loader.refresh() }) }
+                    else -> item("loading") { LoadingState() }
                 }
             }
         }
@@ -184,37 +200,31 @@ private fun outcomeLook(o: NzbOutcome): Pair<ImageVector, Color> = when (o) {
 
 private fun whenText(epochSec: Long): String? = epochSec.takeIf { it > 0 }?.let { relative(Instant.ofEpochSecond(it)) }
 
+/** One finished job ([ProgressRow] without a bar): outcome icon, name on one line, "Failed · reason · 4 GB · 2h ago". */
 @Composable
-fun HistoryRow(item: NzbHistoryItem, showClient: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun HistoryRow(item: NzbHistoryItem, showClient: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape = AppShapes.inner) {
     val cs = MaterialTheme.colorScheme
     val (icon, color) = outcomeLook(item.outcome)
-    Row(
-        modifier.fillMaxWidth().background(cs.surface).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(icon, item.stateLabel, tint = color, modifier = Modifier.padding(top = 2.dp, end = 12.dp).size(20.dp))
-        Column(Modifier.weight(1f)) {
-            Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.reason != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(item.reason, style = MaterialTheme.typography.bodySmall, color = if (item.outcome == NzbOutcome.Failed) cs.error else cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                listOfNotNull(
-                    item.stateLabel,
-                    item.size.takeIf { it > 0 }?.let { bytes(it) },
-                    whenText(item.completedAt),
-                    item.category.takeIf { it.isNotEmpty() },
-                    if (showClient) item.serviceName else null,
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall.tabular(),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    ProgressRow(
+        title = item.name,
+        status = listOfNotNull(
+            item.stateLabel,
+            item.reason,
+            item.size.takeIf { it > 0 }?.let { bytes(it) },
+            whenText(item.completedAt),
+            item.category.takeIf { it.isNotEmpty() },
+            if (showClient) item.serviceName else null,
+        ).joinToString(" · "),
+        modifier = modifier,
+        shape = shape,
+        statusColor = when (item.outcome) {
+            NzbOutcome.Failed -> MaterialTheme.statusColors.error.color
+            NzbOutcome.Warning -> MaterialTheme.statusColors.warning.color
+            else -> cs.onSurfaceVariant
+        },
+        onClick = onClick,
+        leading = { Icon(icon, item.stateLabel, tint = color, modifier = Modifier.size(24.dp)) },
+    )
 }
 
 private val DATE_TIME = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)

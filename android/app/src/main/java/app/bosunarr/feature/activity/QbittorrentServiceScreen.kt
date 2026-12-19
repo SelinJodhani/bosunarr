@@ -1,21 +1,9 @@
 package app.bosunarr.feature.activity
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -23,52 +11,50 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.navigation.NavController
-import app.bosunarr.ui.common.toggleRow
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.data.ServiceType
 import app.bosunarr.feature.activity.qbit.QbitServer
 import app.bosunarr.feature.activity.qbit.Torrent
 import app.bosunarr.feature.activity.qbit.categoryLabel
-import app.bosunarr.feature.library.horizontalFadingEdges
-import app.bosunarr.feature.torrent.TorrentClients
-import app.bosunarr.data.ServiceType
-import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.feature.services.ActionGroup
+import app.bosunarr.feature.services.InfoGroup
+import app.bosunarr.feature.services.InfoItem
+import app.bosunarr.feature.services.ServiceAction
 import app.bosunarr.feature.services.ServiceFrame
-import app.bosunarr.ui.common.SectionTitle
+import app.bosunarr.feature.services.ServiceStats
+import app.bosunarr.feature.services.StatTile
+import app.bosunarr.feature.torrent.TorrentClients
 import app.bosunarr.ui.common.bytes
+import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.speed
-import app.bosunarr.ui.theme.statusColors
 import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.isExpandedWindow
 import app.bosunarr.ui.design.rememberFabExpanded
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,7 +64,9 @@ private const val UNCATEGORIZED = "\u0000none"
 
 /**
  * A torrent client's own screen (opened from ServiceScreen dispatch): qBittorrent, and Transmission and Deluge, whose
- * data is mapped onto the same model by [TorrentClients].
+ * data is mapped onto the same model by [TorrentClients]. The shared service template: headline numbers
+ * ([ServiceStats]), facts ([InfoGroup]), the alt-speed switch, actions ([ActionGroup]), then the torrents (list +
+ * detail pane on expanded windows).
  */
 @Composable
 fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
@@ -135,6 +123,8 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
             val expanded = rememberFabExpanded(listState)
             if (!torrentState.selecting) CollapsingFab("Add torrent", Icons.Rounded.Add, expanded, onClick = { showAdd = true })
         },
+        // Expanded windows: the torrent list and its detail pane use the whole width.
+        contentMaxWidth = if (isExpandedWindow()) Dp.Unspecified else Spacing.maxContentWidth,
     ) { p ->
         PolledContent(loader, Modifier.padding(p)) { d ->
             val c = d.clients.firstOrNull()
@@ -158,34 +148,31 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                 onResetFilter = { category = null },
                 header = {
                     if (c != null) {
-                        item("transfer") { TransferCard(c.server, s.serviceType, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                        item("stats") { TransferStats(c.server, Modifier.padding(bottom = Spacing.s)) }
+                        item("info") { InfoGroup(transferInfo(c.server, s.serviceType)) }
                         if (TorrentClients.supportsAltSpeed(s.serviceType)) item("alt") {
-                            AltSpeedCard(
+                            AltSpeedSwitch(
                                 on = altPending ?: c.server.altSpeed,
                                 busy = altPending != null,
                                 server = c.server,
                                 onChange = ::setAlt,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(top = Spacing.m),
                             )
                         }
                         item("bulk") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilledTonalButton(onClick = { controller.startAll(torrents) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Resume all", maxLines = 1)
-                                }
-                                OutlinedButton(onClick = { controller.stopAll(torrents) }, modifier = Modifier.weight(1f)) {
-                                    Icon(Icons.Rounded.Pause, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Pause all", maxLines = 1)
-                                }
-                            }
+                            ActionGroup(
+                                listOf(
+                                    ServiceAction("Resume all", Icons.Rounded.PlayArrow) { controller.startAll(torrents) },
+                                    ServiceAction("Pause all", Icons.Rounded.Pause) { controller.stopAll(torrents) },
+                                ),
+                                Modifier.padding(top = Spacing.m),
+                                title = null,
+                            )
                         }
                         if (cats.isNotEmpty() || counts.containsKey(UNCATEGORIZED)) {
-                            item("cats-title") { SectionTitle("Categories") }
+                            item("cats-title") { SectionHeader("Categories", Modifier.padding(top = Spacing.s)) }
                             item("cats") {
-                                val catScroll = rememberScrollState()
-                                Row(
-                                    Modifier.fillMaxWidth().horizontalFadingEdges(catScroll).horizontalScroll(catScroll).padding(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
+                                FilterChipRow {
                                     CountChip("All", torrents.size, category == null) { category = null }
                                     cats.forEach { cat -> CountChip(categoryLabel(cat), counts[cat] ?: 0, category == cat) { category = if (category == cat) null else cat } }
                                     if (counts.containsKey(UNCATEGORIZED) || category == UNCATEGORIZED) {
@@ -194,7 +181,7 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                                 }
                             }
                         }
-                        item("torrents-title") { SectionTitle("Torrents") }
+                        item("torrents-title") { SectionHeader("Torrents", Modifier.padding(top = Spacing.s)) }
                     }
                 },
             )
@@ -226,96 +213,68 @@ private fun CountChip(label: String, count: Int, selected: Boolean, onClick: () 
         onClick = onClick,
         label = {
             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(Spacing.xs))
             Text(count.toString(), style = MaterialTheme.typography.labelLarge.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         },
     )
 }
 
+/** Headline numbers: live speeds (with their limits) and free space. */
 @Composable
-private fun TransferCard(sv: QbitServer, type: ServiceType?, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth()) {
-                BigSpeed(true, sv.down, sv.downLimit, Modifier.weight(1f))
-                BigSpeed(false, sv.up, sv.upLimit, Modifier.weight(1f))
-            }
-            HorizontalDivider(Modifier.padding(vertical = 14.dp), color = cs.outlineVariant.copy(alpha = 0.6f))
-            // Deluge has no all-time totals or global ratio; Transmission reports no DHT node count.
-            val stats = listOfNotNull(
-                "Session" to "↓ ${bytes(sv.sessionDown)}  ↑ ${bytes(sv.sessionUp)}",
-                ("All-time" to "↓ ${bytes(sv.allTimeDown)}  ↑ ${bytes(sv.allTimeUp)}").takeIf { type != ServiceType.Deluge },
-                ("Ratio" to (sv.ratio?.let { ratio(it) } ?: "—")).takeIf { type != ServiceType.Deluge },
-                "Free space" to (sv.freeSpace?.let { bytes(it) } ?: "—"),
-                ("DHT nodes" to sv.dhtNodes.toString()).takeIf { type != ServiceType.Transmission },
-                "Peers" to sv.peers.toString(),
-            )
-            stats.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                    pair.forEach { (label, value) ->
-                        Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                            Text(value, style = MaterialTheme.typography.bodyMedium.tnum(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
+private fun TransferStats(sv: QbitServer, modifier: Modifier = Modifier) {
+    ServiceStats(modifier) {
+        StatTile(
+            if (sv.downLimit > 0) "Download · limit ${speed(sv.downLimit)}" else "Download",
+            speed(sv.down),
+            Modifier.weight(1f),
+            icon = Icons.Rounded.ArrowDownward,
+        )
+        StatTile(
+            if (sv.upLimit > 0) "Upload · limit ${speed(sv.upLimit)}" else "Upload",
+            speed(sv.up),
+            Modifier.weight(1f),
+            icon = Icons.Rounded.ArrowUpward,
+        )
+        StatTile("Free space", sv.freeSpace?.let { bytes(it) } ?: "—", Modifier.weight(1f), icon = Icons.Rounded.Storage)
+    }
+}
+
+/** Session / all-time totals and connection health. Deluge has no all-time totals or global ratio; Transmission no DHT count. */
+private fun transferInfo(sv: QbitServer, type: ServiceType?): List<InfoItem> = listOfNotNull(
+    InfoItem("This session", "↓ ${bytes(sv.sessionDown)}  ↑ ${bytes(sv.sessionUp)}"),
+    InfoItem(
+        "All time",
+        "↓ ${bytes(sv.allTimeDown)}  ↑ ${bytes(sv.allTimeUp)}" + (sv.ratio?.let { " · ratio ${ratio(it)}" } ?: ""),
+    ).takeIf { type != ServiceType.Deluge },
+    InfoItem(
+        "Connection",
+        listOfNotNull(
             // Transmission's RPC has no connection status: say nothing rather than "unknown" forever.
-            if (sv.connection != "unknown" || type == ServiceType.QBittorrent) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val (color, label) = when (sv.connection) {
-                    "connected" -> MaterialTheme.statusColors.online.color to "Connected"
-                    "firewalled" -> MaterialTheme.statusColors.warning.color to "Firewalled — incoming connections are blocked"
-                    "disconnected" -> cs.error to "Disconnected"
-                    else -> cs.outline to "Connection status unknown"
-                }
-                Box(Modifier.size(8.dp).background(color, CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text(label, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
+            when (sv.connection) {
+                "connected" -> "Connected"
+                "firewalled" -> "Firewalled — incoming connections are blocked"
+                "disconnected" -> "Disconnected"
+                else -> if (type == ServiceType.QBittorrent) "Connection status unknown" else null
+            },
+            if (type != ServiceType.Transmission) "${sv.dhtNodes} DHT nodes" else null,
+            "${sv.peers} peers",
+        ).joinToString(" · "),
+    ),
+)
 
+/** The alternative speed limits switch as a one-item segmented group (the whole row toggles). */
 @Composable
-private fun BigSpeed(down: Boolean, bps: Long, limit: Long, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Column(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (down) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward, null, tint = if (down) cs.primary else cs.tertiary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
-            Text(if (down) "Download" else "Upload", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(speed(bps), style = MaterialTheme.typography.headlineSmall.tnum(), fontWeight = FontWeight.Medium, maxLines = 1)
-        Text(if (limit > 0) "Limit ${speed(limit)}" else "No limit", style = MaterialTheme.typography.bodySmall.tnum(), color = cs.onSurfaceVariant, maxLines = 1)
-    }
-}
-
-@Composable
-private fun AltSpeedCard(on: Boolean, busy: Boolean, server: QbitServer, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Card(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = if (on) cs.secondaryContainer else cs.surfaceContainer),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().toggleRow(on, enabled = !busy, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Rounded.Speed, null, tint = if (on) cs.onSecondaryContainer else cs.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text("Alternative speed limits", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    if (on) "On — ↓ ${if (server.downLimit > 0) speed(server.downLimit) else "∞"}  ↑ ${if (server.upLimit > 0) speed(server.upLimit) else "∞"}" else "Off",
-                    style = MaterialTheme.typography.bodySmall.tnum(),
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Switch(checked = on, onCheckedChange = null, enabled = !busy)
+private fun AltSpeedSwitch(on: Boolean, busy: Boolean, server: QbitServer, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    SegmentedGroup(modifier.padding(horizontal = Spacing.l)) {
+        item { shape ->
+            SegmentedItem(
+                title = "Alternative speed limits",
+                shape = shape,
+                supporting = if (on) "On — ↓ ${if (server.downLimit > 0) speed(server.downLimit) else "∞"}  ↑ ${if (server.upLimit > 0) speed(server.upLimit) else "∞"}" else "Off",
+                icon = Icons.Rounded.Speed,
+                onClick = { if (!busy) onChange(!on) },
+                trailing = { Switch(checked = on, onCheckedChange = null, enabled = !busy) },
+            )
         }
     }
 }

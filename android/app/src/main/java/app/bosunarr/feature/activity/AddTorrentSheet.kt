@@ -57,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -71,6 +70,9 @@ import app.bosunarr.feature.activity.qbit.Qbit
 import app.bosunarr.feature.torrent.TorrentClients
 import app.bosunarr.feature.activity.qbit.categoryLabel
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -178,10 +180,10 @@ fun AddTorrentSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            Text("Add torrent", style = MaterialTheme.typography.titleLarge)
+            Text("Add torrent", style = MaterialTheme.typography.headlineSmall.emphasized())
 
             if (clients.size > 1) {
                 if (clients.size <= 3) {
@@ -224,12 +226,12 @@ fun AddTorrentSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { picker.launch(arrayOf("application/x-bittorrent", "application/octet-stream", "*/*")) }) {
                     Icon(Icons.Rounded.AttachFile, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
+                    Spacer(Modifier.size(Spacing.s))
                     Text(".torrent file")
                 }
             }
             if (files.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     files.forEach { f ->
                         InputChip(
                             selected = false,
@@ -253,7 +255,7 @@ fun AddTorrentSheet(
                 else "Imported into your library when it finishes if this is a Radarr or Sonarr category and the movie or show is already there.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = Spacing.xs),
             )
 
             OutlinedTextField(
@@ -268,7 +270,7 @@ fun AddTorrentSheet(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleRow(paused) { paused = it }.padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().clip(AppShapes.inner).toggleRow(paused) { paused = it }.padding(vertical = Spacing.xs),
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Start paused", style = MaterialTheme.typography.bodyLarge)
@@ -279,17 +281,17 @@ fun AddTorrentSheet(
 
             if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Row(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
                 TextButton(onClick = { scope.launch { sheet.hide(); onDismiss() } }) { Text("Cancel") }
                 Button(onClick = ::submit, enabled = !busy && client != null && (links.isNotBlank() || files.isNotEmpty())) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.size(8.dp))
+                        Spacer(Modifier.size(Spacing.s))
                     }
                     Text("Add")
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

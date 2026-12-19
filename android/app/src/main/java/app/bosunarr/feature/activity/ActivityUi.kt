@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,10 +47,18 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import app.bosunarr.feature.activity.qbit.Torrent
 import app.bosunarr.feature.activity.qbit.TorrentGroup
 import app.bosunarr.feature.activity.queue.QueueHealth
 import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.statusRole
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.statusColors
 
 /** Same style with tabular figures, so changing numbers don't shift the layout. */
 fun TextStyle.tnum(): TextStyle = copy(fontFeatureSettings = "tnum")
@@ -122,15 +129,15 @@ fun TransferSummary(data: TorrentData, modifier: Modifier = Modifier, onOpen: ((
     val seeding = remember(torrents) { torrents.count(TorrentFilter.Seeding.test) }
     val errored = remember(torrents) { torrents.count(TorrentFilter.Errored.test) }
     val alt = data.clients.any { it.server.altSpeed }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = AppShapes.card
     val body: @Composable () -> Unit = {
-        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.padding(start = Spacing.l, end = Spacing.m, top = Spacing.m, bottom = Spacing.m)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BigRate(true, data.down, cs.primary, Modifier.weight(1f))
-                BigRate(false, data.up, cs.tertiary, Modifier.weight(1f))
+                BigRate(false, data.up, MaterialTheme.statusColors.seeding.color, Modifier.weight(1f))
                 if (onOpen != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
             }
-            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
                         torrents.isEmpty() -> "No torrents"
@@ -147,18 +154,12 @@ fun TransferSummary(data: TorrentData, modifier: Modifier = Modifier, onOpen: ((
                     modifier = Modifier.weight(1f),
                 )
                 if (alt) {
-                    Surface(color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(start = 8.dp)) {
-                        Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Speed, null, Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Alt speed on", style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
-                    }
+                    StatusPill("Alt speed on", StatusKind.Info, Modifier.padding(start = Spacing.s), icon = Icons.Rounded.Speed)
                 }
             }
         }
     }
-    val m = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+    val m = modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
     if (onOpen != null) Surface(onClick = onOpen, shape = shape, color = cs.surfaceContainerLow, modifier = m, content = body)
     else Surface(shape = shape, color = cs.surfaceContainerLow, modifier = m, content = body)
 }
@@ -182,23 +183,65 @@ private fun BigRate(down: Boolean, bps: Long, tint: Color, modifier: Modifier = 
     }
 }
 
+/** Progress / accent colour of a torrent group: seeding, warning (stalled) and error roles from the theme. */
 @Composable
 fun groupColor(g: TorrentGroup): Color {
     val cs = MaterialTheme.colorScheme
+    val st = MaterialTheme.statusColors
     return when (g) {
         TorrentGroup.Downloading -> cs.primary
-        TorrentGroup.Stalled -> cs.primary.copy(alpha = 0.6f)
-        TorrentGroup.Seeding -> cs.tertiary
+        TorrentGroup.Stalled -> st.warning.color
+        TorrentGroup.Seeding -> st.seeding.color
         TorrentGroup.Queued, TorrentGroup.Checking -> cs.secondary
         TorrentGroup.Paused, TorrentGroup.Completed -> cs.outline
         TorrentGroup.Errored -> cs.error
     }
 }
 
+/** Colour of a torrent's status line: only problems and seeding get a status colour, the rest stays quiet. */
+@Composable
+fun groupStatusColor(g: TorrentGroup): Color {
+    val st = MaterialTheme.statusColors
+    return when (g) {
+        TorrentGroup.Seeding -> st.seeding.color
+        TorrentGroup.Stalled -> st.warning.color
+        TorrentGroup.Errored -> st.error.color
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+}
+
+/** [StatusPill] kind for a torrent group. */
+fun groupKind(g: TorrentGroup): StatusKind = when (g) {
+    TorrentGroup.Seeding -> StatusKind.Seeding
+    TorrentGroup.Stalled -> StatusKind.Warning
+    TorrentGroup.Errored -> StatusKind.Error
+    TorrentGroup.Downloading -> StatusKind.Info
+    else -> StatusKind.Neutral
+}
+
+/** Actively transferring data towards completion: the only state that gets the wavy progress bar. */
+fun isDownloadingNow(t: Torrent): Boolean = !t.isDone && !t.isStopped && t.group == TorrentGroup.Downloading
+
+/**
+ * Leading icon of a transfer row (Files by Google's file-type tile): [icon] in a circle tinted with the status role
+ * ([kind]); neutral when nothing special is going on.
+ */
+@Composable
+fun TransferIcon(icon: ImageVector, kind: StatusKind, modifier: Modifier = Modifier, contentDescription: String? = null) {
+    val role = statusRole(kind)
+    val cs = MaterialTheme.colorScheme
+    Box(
+        modifier.size(40.dp).clip(AppShapes.pill).background(role?.container ?: cs.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription, tint = role?.onContainer ?: cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
+    }
+}
+
 @Composable
 fun healthColor(h: QueueHealth, fallback: Color = MaterialTheme.colorScheme.primary): Color = when (h) {
     QueueHealth.Error -> MaterialTheme.colorScheme.error
-    QueueHealth.Warning -> MaterialTheme.colorScheme.tertiary
+    QueueHealth.Warning -> MaterialTheme.statusColors.warning.color
     QueueHealth.Ok -> fallback
 }
 
@@ -223,11 +266,11 @@ fun SearchPill(value: String, onValueChange: (String) -> Unit, placeholder: Stri
     val focus = LocalFocusManager.current
     val cs = MaterialTheme.colorScheme
     Row(
-        modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(cs.surfaceContainerHigh).padding(start = 14.dp),
+        modifier.height(48.dp).clip(AppShapes.pill).background(cs.surfaceContainerHigh).padding(start = Spacing.l),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Box(Modifier.weight(1f).padding(start = 10.dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).padding(start = Spacing.m), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = value,
