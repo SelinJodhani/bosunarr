@@ -37,7 +37,8 @@ clear_dialogs() {
   done
 }
 shot() { sleep "${2:-4}"; clear_dialogs; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
-# Bottom navigation slot n (1-5) on a 1080x2400 Pixel 7; tabs are icon-only, so tap by position.
+# Bottom navigation slot n (1-5) on a 1080x2400 Pixel 7 (five equal slots; the labels repeat across screens, so
+# tap by position rather than by text).
 tab() { clear_dialogs; adb shell input tap $(( 100 + ($1 - 1) * 220 )) 2232; }
 FAILS=0
 # The screen on display must contain $2 (text or content-desc), else the tour fails at the end.
@@ -84,6 +85,19 @@ open dashboard; shot font130-home 6
 open activity;  shot font130-activity 5; expect "font130 activity" 'text="Queue'
 open "service:demo-sonarr"; shot font130-sonarr 5
 adb shell settings put system font_scale 1.0
+
+# Tablet-size pass: 1600x2560 at 320 dpi is 800 dp wide (medium), so the app shows the navigation rail instead of
+# the bottom bar. Only deep links here, since the tab slots move to the rail.
+adb shell wm size 1600x2560
+adb shell wm density 320
+sleep 5; clear_dialogs
+open dashboard;              shot tablet-01-home 6;     expect "tablet home" 'text="Services"'
+open calendar;               shot tablet-04-calendar 5
+open activity;               shot tablet-05-activity 5; expect "tablet activity" 'text="Queue'
+open "service:demo-sonarr";  shot tablet-svc-sonarr 5
+open settings;               shot tablet-09-settings 4; expect "tablet settings" 'text="Settings"'
+adb shell wm size reset
+adb shell wm density reset
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt"; then
