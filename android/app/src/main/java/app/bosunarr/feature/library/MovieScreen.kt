@@ -45,17 +45,21 @@ import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.nav.ReleaseSearchRoute
-import app.bosunarr.ui.common.ErrorBox
-import app.bosunarr.ui.common.LoadingBox
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.SectionTitle
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.back
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.date
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.runtime
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.HeroHeader
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -137,59 +141,74 @@ fun MovieScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceCo
                 PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 64.dp))
             },
         ) {
-            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + 32.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + Spacing.xxl), modifier = Modifier.fillMaxSize()) {
                 item("header") {
-                    DetailHeader(
+                    HeroHeader(
                         service,
-                        fanart = m?.let { arrImage(service, it.images, "fanart", ownerId = it.id) },
-                        poster = m?.let { arrImage(service, it.images, "poster", 500, it.id) } ?: cached?.poster,
+                        backdropPath = m?.let { arrImage(service, it.images, "fanart", ownerId = it.id) },
+                        posterPath = m?.let { arrImage(service, it.images, "poster", 500, it.id) } ?: cached?.poster,
                         title = title,
-                        lines = listOf(
-                            listOfNotNull((m?.year ?: cached?.year)?.takeIf { it > 0 }?.toString(), m?.certification?.takeIf { it.isNotBlank() }, m?.let { runtime(it.runtime) }).filter { it.isNotEmpty() }.joinToString(" · "),
-                            m?.studio ?: cached?.network ?: "",
-                        ),
-                    )
-                }
-                when {
-                    d == null && state.error != null -> item("error") { ErrorBox(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
-                    d == null || m == null -> item("loading") { LoadingBox() }
-                    else -> {
-                        item("actions") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp)) {
-                                DetailAction(if (m.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (m.monitored) "Monitored" else "Unmonitored", ::toggleMonitored, selected = m.monitored, toggle = true)
-                                DetailAction(Icons.Rounded.Search, "Search", { busyAction("search", "Searching for ${m.title}") { LibraryApi.searchMovie(service, id) } }, busy = busy["search"] == true)
-                                DetailAction(Icons.Rounded.Refresh, "Refresh", {
+                        kind = MediaKind.Movie,
+                        backdropHeight = HeaderHeight,
+                        metadata = listOfNotNull(
+                            (m?.year ?: cached?.year)?.takeIf { it > 0 }?.toString(),
+                            m?.certification?.takeIf { it.isNotBlank() },
+                            m?.let { runtime(it.runtime) }?.takeIf { it.isNotEmpty() },
+                            m?.studio?.takeIf { it.isNotBlank() } ?: cached?.network,
+                        ).joinToString(" · ").ifEmpty { null },
+                        actions = {
+                            if (m != null) {
+                                HeroPrimaryAction(
+                                    Icons.Rounded.Search, "Search",
+                                    { busyAction("search", "Searching for ${m.title}") { LibraryApi.searchMovie(service, id) } },
+                                    busy = busy["search"] == true,
+                                )
+                                HeroToggleAction(
+                                    if (m.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    if (m.monitored) "Monitored" else "Not monitored",
+                                    checked = m.monitored, onToggle = ::toggleMonitored,
+                                )
+                                HeroIconAction(Icons.Rounded.Refresh, "Refresh and rescan", {
                                     busyAction("refresh", "Refreshing and rescanning") {
                                         LibraryApi.refreshMovie(service, id)
                                         app.scope.launch(Dispatchers.Main) { delay(5000); loader.refresh() }
                                     }
                                 }, busy = busy["refresh"] == true)
-                                DetailAction(Icons.AutoMirrored.Rounded.ManageSearch, "Pick release", ::pickRelease)
+                                HeroIconAction(Icons.AutoMirrored.Rounded.ManageSearch, "Pick a release", ::pickRelease)
                             }
-                        }
-                        item("facts") {
-                            val cs = MaterialTheme.colorScheme
+                        },
+                    )
+                }
+                when {
+                    d == null && state.error != null -> item("error") { ErrorState(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
+                    d == null || m == null -> item("loading") { LoadingState() }
+                    else -> {
+                        readableItem("facts") {
                             val status = movieStatus(m)
-                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                when (status) {
-                                    LibStatus.Downloaded -> Tag(status.label, container = cs.primaryContainer, content = cs.onPrimaryContainer)
-                                    LibStatus.Missing -> Tag(status.label, container = cs.errorContainer, content = cs.onErrorContainer)
-                                    else -> Tag(status.label)
-                                }
-                                m.movieFile?.quality?.quality?.name?.let { Tag(it) }
-                                if (m.diskSize > 0) Tag(bytes(m.diskSize))
-                                d.profile?.let { Tag(it) }
-                                m.ratings?.best?.let { r -> Tag("★ ${String.format(Locale.getDefault(), "%.1f", r)}${m.ratings.source?.let { " $it" } ?: ""}") }
+                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                StatusPill(
+                                    status.label,
+                                    when (status) {
+                                        LibStatus.Downloaded -> StatusKind.Online
+                                        LibStatus.Missing -> StatusKind.Error
+                                        else -> StatusKind.Neutral
+                                    },
+                                )
+                                m.movieFile?.quality?.quality?.name?.let { StatusPill(it, StatusKind.Neutral) }
+                                if (m.diskSize > 0) StatusPill(bytes(m.diskSize), StatusKind.Neutral)
+                                d.profile?.let { StatusPill(it, StatusKind.Neutral) }
+                                m.ratings?.best?.let { r -> StatusPill("★ ${String.format(Locale.getDefault(), "%.1f", r)}${m.ratings.source?.let { " $it" } ?: ""}", StatusKind.Neutral) }
                             }
                         }
-                        if (!m.overview.isNullOrBlank()) item("overview") { ExpandableText(m.overview, Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth()) }
-                        if (m.genres.isNotEmpty()) item("genres") {
+                        if (!m.overview.isNullOrBlank()) readableItem("overview") { ExpandableText(m.overview, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.l).fillMaxWidth()) }
+                        if (m.genres.isNotEmpty()) readableItem("genres") {
                             Text(
                                 m.genres.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.s),
                             )
                         }
-                        item("info") {
+                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.s)) }
+                        readableItem("info") {
                             InfoCard(
                                 listOf(
                                     "Status" to releaseStatusLabel(m.status),
@@ -198,14 +217,14 @@ fun MovieScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceCo
                                     "Physical" to m.physicalRelease?.let { releaseDate(it) },
                                     "Available from" to releaseStatusLabel(m.minimumAvailability),
                                     "Added" to m.added?.let { date(it) },
-                                    "Path" to m.path,
-                                    "Instance" to service.name,
+                                    "Folder" to m.path,
+                                    "Server" to service.name,
                                 ),
                             )
                         }
                         m.movieFile?.let { f ->
-                            item("file-title") { SectionTitle("File", Modifier.padding(top = 8.dp)) }
-                            item("file") {
+                            readableItem("file-title") { SectionHeader("File", Modifier.padding(top = Spacing.section)) }
+                            readableItem("file") {
                                 val mi = f.mediaInfo
                                 val channels = mi?.audioChannels?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f", it) }
                                 InfoCard(

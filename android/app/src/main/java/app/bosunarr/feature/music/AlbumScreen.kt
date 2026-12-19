@@ -10,12 +10,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -30,6 +31,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -39,6 +41,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,21 +51,30 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.toRoute
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
-import app.bosunarr.feature.library.DetailAction
-import app.bosunarr.feature.library.DetailHeader
 import app.bosunarr.feature.library.DetailScaffold
 import app.bosunarr.feature.library.ExpandableText
+import app.bosunarr.feature.library.HeaderHeight
+import app.bosunarr.feature.library.HeroIconAction
+import app.bosunarr.feature.library.HeroPrimaryAction
+import app.bosunarr.feature.library.HeroToggleAction
 import app.bosunarr.feature.library.InfoCard
 import app.bosunarr.feature.library.LibStatus
+import app.bosunarr.feature.library.readableItem
 import app.bosunarr.feature.library.releaseDate
 import app.bosunarr.feature.library.runAction
 import app.bosunarr.nav.ArtistRoute
-import app.bosunarr.ui.common.ErrorBox
-import app.bosunarr.ui.common.LoadingBox
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.SectionTitle
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.back
+import app.bosunarr.ui.design.CenteredContent
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.HeroHeader
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.date
 import app.bosunarr.ui.common.rememberLoader
@@ -134,80 +146,96 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
                 PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 64.dp))
             },
         ) {
-            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + 32.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + Spacing.xxl), modifier = Modifier.fillMaxSize()) {
                 item("header") {
-                    DetailHeader(
+                    HeroHeader(
                         service,
-                        fanart = artist?.let { artistFanart(service, it) },
-                        poster = al?.let { albumCover(service, it.images, it.id) },
+                        backdropPath = artist?.let { artistFanart(service, it) },
+                        posterPath = al?.let { albumCover(service, it.images, it.id) },
                         title = title,
-                        lines = listOf(
-                            artist?.artistName.orEmpty(),
-                            listOfNotNull(
-                                al?.releaseDate?.take(4)?.takeIf { it.length == 4 && it != "0001" },
-                                al?.albumType?.takeIf { it.isNotBlank() },
-                                al?.let { albumLength(it.duration) }?.takeIf { it.isNotEmpty() },
-                            ).joinToString(" · "),
-                        ),
-                        square = true,
-                        placeholderIcon = Icons.Rounded.Album,
-                    )
-                }
-                when {
-                    d == null && state.error != null -> item("error") { ErrorBox(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
-                    d == null || al == null -> item("loading") { LoadingBox() }
-                    else -> {
-                        item("actions") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp)) {
-                                DetailAction(if (al.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (al.monitored) "Monitored" else "Unmonitored", ::toggleMonitored, selected = al.monitored, toggle = true)
-                                DetailAction(Icons.Rounded.Search, "Search", { busyAction("search", "Searching for ${al.title}") { MusicApi.searchAlbums(service, listOf(id)) } }, busy = busy["search"] == true)
-                                DetailAction(Icons.Rounded.Refresh, "Refresh", {
+                        kind = MediaKind.Music,
+                        backdropHeight = HeaderHeight,
+                        metadata = listOfNotNull(
+                            artist?.artistName?.takeIf { it.isNotBlank() },
+                            al?.releaseDate?.take(4)?.takeIf { it.length == 4 && it != "0001" },
+                            al?.albumType?.takeIf { it.isNotBlank() },
+                            al?.let { albumLength(it.duration) }?.takeIf { it.isNotEmpty() },
+                        ).joinToString(" · ").ifEmpty { null },
+                        actions = {
+                            if (al != null) {
+                                HeroPrimaryAction(
+                                    Icons.Rounded.Search, "Search",
+                                    { busyAction("search", "Searching for ${al.title}") { MusicApi.searchAlbums(service, listOf(id)) } },
+                                    busy = busy["search"] == true,
+                                )
+                                HeroToggleAction(
+                                    if (al.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    if (al.monitored) "Monitored" else "Not monitored",
+                                    checked = al.monitored, onToggle = ::toggleMonitored,
+                                )
+                                HeroIconAction(Icons.Rounded.Refresh, "Refresh album", {
                                     busyAction("refresh", "Refreshing album") {
                                         MusicApi.refreshAlbum(service, id)
                                         app.scope.launch(Dispatchers.Main) { delay(5000); loader.refresh() }
                                     }
                                 }, busy = busy["refresh"] == true)
-                                if ((artist?.id ?: al.artistId) > 0) DetailAction(Icons.Rounded.Person, "Artist", ::openArtist)
+                                if ((artist?.id ?: al.artistId) > 0) HeroIconAction(Icons.Rounded.Person, "Open artist", ::openArtist)
                             }
-                        }
-                        item("facts") {
-                            val cs = MaterialTheme.colorScheme
+                        },
+                    )
+                }
+                when {
+                    d == null && state.error != null -> item("error") { ErrorState(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
+                    d == null || al == null -> item("loading") { LoadingState() }
+                    else -> {
+                        readableItem("facts") {
                             val st = al.statistics
                             val status = albumStatus(al)
-                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                when (status) {
-                                    LibStatus.Downloaded -> Tag(status.label, container = cs.primaryContainer, content = cs.onPrimaryContainer)
-                                    LibStatus.Missing -> Tag(status.label, container = cs.errorContainer, content = cs.onErrorContainer)
-                                    else -> Tag(status.label)
-                                }
+                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                StatusPill(
+                                    status.label,
+                                    when (status) {
+                                        LibStatus.Downloaded -> StatusKind.Online
+                                        LibStatus.Missing -> StatusKind.Error
+                                        else -> StatusKind.Neutral
+                                    },
+                                )
                                 val want = st?.trackCount?.takeIf { it > 0 } ?: st?.totalTrackCount ?: d.tracks.size
-                                if (want > 0) Tag("${st?.trackFileCount ?: d.tracks.count { it.hasFile }}/$want tracks")
-                                if ((st?.sizeOnDisk ?: 0) > 0) Tag(bytes(st?.sizeOnDisk))
-                                al.ratings?.value?.takeIf { it > 0 }?.let { Tag("★ ${String.format(Locale.getDefault(), "%.1f", it)}") }
+                                if (want > 0) StatusPill("${st?.trackFileCount ?: d.tracks.count { it.hasFile }} of $want tracks", StatusKind.Neutral)
+                                if ((st?.sizeOnDisk ?: 0) > 0) StatusPill(bytes(st?.sizeOnDisk), StatusKind.Neutral)
+                                al.ratings?.value?.takeIf { it > 0 }?.let { StatusPill("★ ${String.format(Locale.getDefault(), "%.1f", it)}", StatusKind.Neutral) }
                             }
                         }
-                        if (!al.overview.isNullOrBlank()) item("overview") { ExpandableText(al.overview, Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth()) }
-                        item("info") {
+                        if (!al.overview.isNullOrBlank()) readableItem("overview") { ExpandableText(al.overview, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.l).fillMaxWidth()) }
+                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.s)) }
+                        readableItem("info") {
                             InfoCard(
                                 listOf(
                                     "Released" to al.releaseDate?.let { releaseDate(it) },
                                     "Genres" to al.genres.take(4).joinToString(", "),
                                     "Discs" to al.mediumCount.takeIf { it > 1 }?.toString(),
-                                    "Instance" to service.name,
+                                    "Server" to service.name,
                                 ),
-                                Modifier.padding(top = 16.dp),
                             )
                         }
                         val discs = d.tracks.groupBy { it.mediumNumber }
-                        item("tracks-title") { SectionTitle("Tracks", Modifier.padding(top = 8.dp)) }
-                        if (d.tracks.isEmpty()) item("tracks-empty") {
-                            Text("No tracks listed yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                        readableItem("tracks-title") { SectionHeader("Tracks", Modifier.padding(top = Spacing.section)) }
+                        if (d.tracks.isEmpty()) readableItem("tracks-empty") {
+                            Text("No tracks listed yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
                         }
                         discs.forEach { (disc, tracks) ->
-                            if (discs.size > 1) item("disc$disc") {
-                                Text("Disc $disc", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+                            if (discs.size > 1) readableItem("disc$disc") {
+                                Text("Disc $disc", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Spacing.xl, top = Spacing.m, bottom = Spacing.xs))
                             }
-                            items(tracks, key = { "t${it.id}" }, contentType = { "track" }) { t -> TrackRow(t, d.files[t.trackFileId]) }
+                            itemsIndexed(tracks, key = { _, t -> "t${t.id}" }, contentType = { _, _ -> "track" }) { index, t ->
+                                CenteredContent {
+                                    TrackRow(
+                                        t, d.files[t.trackFileId],
+                                        shape = segmentShape(index, tracks.size),
+                                        modifier = Modifier.padding(horizontal = Spacing.l).padding(top = if (index == 0) 0.dp else Spacing.segmentGap),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -217,9 +245,10 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
 }
 
 @Composable
-private fun TrackRow(t: LidarrTrack, file: LidarrTrackFile?) {
+private fun TrackRow(t: LidarrTrack, file: LidarrTrackFile?, shape: Shape, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(shape = shape, color = cs.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         Text(
             t.trackNumber?.takeIf { it.isNotBlank() } ?: t.absoluteTrackNumber.takeIf { it > 0 }?.toString().orEmpty(),
             style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant, textAlign = TextAlign.End,
@@ -237,5 +266,6 @@ private fun TrackRow(t: LidarrTrack, file: LidarrTrackFile?) {
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (t.hasFile) Icon(Icons.Rounded.CheckCircle, "Downloaded", tint = cs.primary, modifier = Modifier.size(20.dp))
+    }
     }
 }

@@ -33,9 +33,9 @@ import app.bosunarr.nav.SeriesRoute
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.FullScreenScroll
 import app.bosunarr.ui.common.AppScaffold
-import app.bosunarr.ui.common.LoadingBox
-import app.bosunarr.ui.common.MessageBox
 import app.bosunarr.ui.common.back
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.LoadingState
 
 /** Registers Library, SeriesRoute, MovieRoute, ArtistRoute, AlbumRoute and LibraryAddRoute ("music" → Lidarr). [tabFrame] wraps the tab root (adds the nav bar). */
 fun NavGraphBuilder.libraryGraph(nav: NavController, tabFrame: @Composable (@Composable () -> Unit) -> Unit) {
@@ -76,10 +76,10 @@ private fun WithArrService(nav: NavController, id: String, types: Set<ServiceTyp
     val s = services.firstOrNull { it.id == id && it.serviceType in types }
     when {
         s != null -> content(s)
-        loaded == null -> AppScaffold(title, onBack = { nav.back() }) { p -> LoadingBox(Modifier.padding(p)) }
+        loaded == null -> AppScaffold(title, onBack = { nav.back() }) { p -> LoadingState(Modifier.padding(p)) }
         else -> AppScaffold(title, onBack = { nav.back() }) { p ->
             FullScreenScroll(Modifier.padding(p)) { m ->
-                MessageBox(Icons.Rounded.Dns, "${type.label} not found", m, hint = "This ${type.label} service was removed from Bosunarr.", action = "Go back", onAction = { nav.back() }, scene = SeaScene.Compass)
+                EmptyState(Icons.Rounded.Dns, "${type.label} not found", m, hint = "This ${type.label} service was removed from Bosunarr.", action = "Go back", onAction = { nav.back() }, scene = SeaScene.Compass)
             }
         }
     }

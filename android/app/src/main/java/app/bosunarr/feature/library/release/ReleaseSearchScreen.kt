@@ -38,9 +38,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -82,8 +79,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
-import app.bosunarr.feature.library.horizontalFadingEdges
 import app.bosunarr.feature.library.runAction
+import app.bosunarr.ui.design.ConfirmSheet
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.net.userMessage
 import app.bosunarr.nav.ReleaseSearchRoute
 import app.bosunarr.ui.art.SeaScene
@@ -252,17 +253,17 @@ fun ReleaseSearchScreen(nav: NavController, service: ServiceConfig, route: Relea
                                 (if (shown.size == all.size) plural(all.size, "release") else "Showing ${shown.size} of ${all.size}") +
                                     (if (rejectedCount > 0) " · $rejectedCount rejected" else ""),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                             )
                             if (shown.isEmpty()) {
-                                MessageBox(
+                                EmptyState(
                                     Icons.Rounded.Search, "No releases match", hint = "Clear the search or filters to see all ${all.size}.",
                                     action = "Clear filters", onAction = { query = ""; qualities = emptySet(); protocol = null; hideRejected = false },
                                 )
                             } else {
                                 val list = rememberLazyListState()
-                                LazyColumn(state = list, contentPadding = PaddingValues(bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
-                                    items(shown, key = { it.key }) { r ->
+                                LazyColumn(state = list, contentPadding = PaddingValues(bottom = Spacing.fabClearance), modifier = Modifier.fillMaxSize()) {
+                                    items(shown, key = { it.key }, contentType = { "release" }) { r ->
                                         ReleaseRow(
                                             r,
                                             open = r.key in expanded,
@@ -272,7 +273,7 @@ fun ReleaseSearchScreen(nav: NavController, service: ServiceConfig, route: Relea
                                             onGrab = { if (r.rejected) confirm = r else grab(r) },
                                             modifier = Modifier.animateItem(),
                                         )
-                                        HorizontalDivider(Modifier.padding(start = 16.dp))
+                                        HorizontalDivider(Modifier.padding(start = Spacing.l))
                                     }
                                 }
                             }
@@ -284,19 +285,20 @@ fun ReleaseSearchScreen(nav: NavController, service: ServiceConfig, route: Relea
     }
 
     confirm?.let { r ->
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            icon = { Icon(Icons.Rounded.Block, null) },
-            title = { Text("Grab anyway?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${service.name} rejected this release:")
-                    r.rejections.ifEmpty { listOf("No reason given") }.forEach { Text("•  $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-                    Text("It will be sent to the download client regardless. ${service.name} may still refuse to import it afterwards (e.g. if it's not an upgrade).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ConfirmSheet(
+            title = "Grab anyway?",
+            confirm = "Grab anyway",
+            onConfirm = { grab(r) },
+            onDismiss = { confirm = null },
+            text = "${service.name} rejected this release. It will be sent to the download client regardless; ${service.name} may still refuse to import it afterwards (for example if it's not an upgrade).",
+            icon = Icons.Rounded.Block,
+            extra = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    r.rejections.ifEmpty { listOf("No reason given") }.forEach {
+                        Text("•  $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             },
-            confirmButton = { Button(onClick = { confirm = null; grab(r) }) { Text("Grab anyway") } },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
 }
@@ -345,7 +347,7 @@ private fun ReleaseFilters(
         leadingIcon = { Icon(Icons.Rounded.Search, null) },
         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, "Clear filter") } },
         singleLine = true,
-        shape = RoundedCornerShape(28.dp),
+        shape = AppShapes.pill,
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
@@ -355,14 +357,9 @@ private fun ReleaseFilters(
         ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
     )
-    val scroll = rememberScrollState()
-    Row(
-        Modifier.fillMaxWidth().horizontalFadingEdges(scroll).horizontalScroll(scroll).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FilterChipRow {
         // Sort: pick a key; picking the current one again flips the direction.
         Box {
             var open by remember { mutableStateOf(false) }

@@ -2,9 +2,7 @@ package app.bosunarr.feature.music
 
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -12,15 +10,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.ServiceImage
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.mediaPlaceholderIcon
+import app.bosunarr.ui.theme.AppShapes
 
-/** Square, rounded album cover (or artist photo) from Lidarr. */
+/** Square, rounded album cover (or artist photo) from Lidarr, with the music placeholder while it loads. */
 @Composable
 fun SquareCover(service: ServiceConfig?, path: String?, size: Dp, title: String?, modifier: Modifier = Modifier) {
     ServiceImage(
         service, path,
-        modifier.width(size).aspectRatio(1f).clip(RoundedCornerShape(if (size < 64.dp) 8.dp else 12.dp)),
+        modifier.width(size).aspectRatio(1f).clip(if (size < 64.dp) MaterialTheme.shapes.small else AppShapes.poster),
         contentDescription = title,
-        placeholderIcon = Icons.Rounded.Album,
+        placeholderIcon = mediaPlaceholderIcon(MediaKind.Music),
     )
 }
 
