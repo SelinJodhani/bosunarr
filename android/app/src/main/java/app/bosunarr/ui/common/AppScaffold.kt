@@ -13,7 +13,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.navigation.NavController
+import androidx.compose.ui.unit.Dp
 import app.bosunarr.ui.design.ScreenScaffold
+import app.bosunarr.ui.theme.Spacing
 
 /**
  * State of the collapsing (large) top app bar of the enclosing [ScreenScaffold], or null when it uses the small bar.
@@ -42,8 +44,11 @@ fun AppScaffold(
     large: Boolean = false,
     /** Optional icon before the title of the small bar (e.g. a service logo). */
     titleIcon: (@Composable () -> Unit)? = null,
+    /** See [ScreenScaffold]: centred readable width by default, [Dp.Unspecified] for full-width layouts. */
+    contentMaxWidth: Dp = Spacing.maxContentWidth,
     content: @Composable (PaddingValues) -> Unit,
 ) = ScreenScaffold(
+    contentMaxWidth = contentMaxWidth,
     title = title,
     modifier = modifier,
     subtitle = subtitle,

@@ -1,6 +1,13 @@
 package app.bosunarr.ui.design
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.Dp
+import app.bosunarr.ui.theme.Spacing
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -50,6 +57,11 @@ fun ScreenScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     large: Boolean = false,
     titleIcon: (@Composable () -> Unit)? = null,
+    /**
+     * Single-pane screens keep a readable width on tablets and landscape: the content is centred and at most this
+     * wide. Pass [Dp.Unspecified] for screens that lay themselves out across the window (two panes, poster grids).
+     */
+    contentMaxWidth: Dp = Spacing.maxContentWidth,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val barState = rememberTopAppBarState()
@@ -105,6 +117,11 @@ fun ScreenScaffold(
         },
         floatingActionButton = floatingActionButton,
     ) { padding ->
-        CompositionLocalProvider(LocalCollapsingTopBar provides if (large) barState else null, LocalTopBarState provides barState) { content(padding) }
+        CompositionLocalProvider(LocalCollapsingTopBar provides if (large) barState else null, LocalTopBarState provides barState) {
+            if (contentMaxWidth == Dp.Unspecified) content(padding)
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = contentMaxWidth).fillMaxWidth().fillMaxHeight()) { content(padding) }
+            }
+        }
     }
 }

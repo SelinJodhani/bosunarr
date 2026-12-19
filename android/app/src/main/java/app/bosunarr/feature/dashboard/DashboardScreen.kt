@@ -107,6 +107,7 @@ import app.bosunarr.ui.design.SegmentedGroup
 import app.bosunarr.ui.design.SegmentedItem
 import app.bosunarr.ui.design.ServiceTile
 import app.bosunarr.ui.design.TileNote
+import androidx.compose.ui.unit.Dp
 import app.bosunarr.ui.theme.windowWidth
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -147,6 +148,8 @@ fun DashboardScreen(nav: NavController) {
         title,
         large = true,
         subtitle = if (hasServices) summary else null,
+        // Home sizes itself: readable width, or two columns of cards on expanded windows.
+        contentMaxWidth = Dp.Unspecified,
         actions = {
             DemoChip(nav)
             IconButton(onClick = { nav.navigate(SettingsRoute) }) { Icon(Icons.Rounded.Settings, "Settings") }

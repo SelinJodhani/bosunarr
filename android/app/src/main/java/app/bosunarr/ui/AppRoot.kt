@@ -33,8 +33,16 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
+import app.bosunarr.nav.SettingsRoute
+import app.bosunarr.ui.common.AppMark
+import app.bosunarr.ui.theme.Spacing
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
@@ -280,20 +288,33 @@ private fun AppNavigationBar(nav: NavController, current: KClass<*>) {
     }
 }
 
+/**
+ * Rail for medium and wider windows, top-aligned like Gmail / Files on tablets: a header with the app mark and
+ * Settings (always one tap away on big screens), then the destinations with room between them.
+ */
 @Composable
 private fun AppNavigationRail(nav: NavController, current: KClass<*>) {
-    NavigationRail {
-        // Destinations centred vertically, as on large-screen Google apps.
-        Spacer(Modifier.weight(1f))
+    NavigationRail(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        header = {
+            Spacer(Modifier.height(Spacing.m))
+            AppMark(size = 40.dp)
+            Spacer(Modifier.height(Spacing.m))
+            FilledTonalIconButton(onClick = { nav.navigate(SettingsRoute) { launchSingleTop = true } }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+            }
+            Spacer(Modifier.height(Spacing.l))
+        },
+    ) {
         TABS.forEach { t ->
             val selected = t.cls == current
             NavigationRailItem(
                 selected = selected,
                 onClick = { nav.selectTab(t, selected) },
-                icon = { Icon(if (selected) t.selectedIcon else t.icon, contentDescription = null) },
+                icon = { Icon(if (selected) t.selectedIcon else t.icon, contentDescription = null, modifier = Modifier.size(26.dp)) },
                 label = { Text(t.label, maxLines = 1) },
+                modifier = Modifier.padding(vertical = Spacing.xs),
             )
         }
-        Spacer(Modifier.weight(1f))
     }
 }
