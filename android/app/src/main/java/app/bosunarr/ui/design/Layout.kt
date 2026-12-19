@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
-import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.theme.windowWidth
 
 /* ================================================================ widths */
@@ -108,7 +108,7 @@ fun SelectionToolbar(
             IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Cancel selection") }
             Text(
                 "$count selected",
-                style = MaterialTheme.typography.titleSmall.emphasized(),
+                style = MaterialTheme.typography.rowTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = Spacing.s).align(Alignment.CenterVertically),

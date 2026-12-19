@@ -15,7 +15,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.text.font.FontWeight
+import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.rowTitle
 
 /**
  * Whether an extended FAB over [state] should show its label: yes at the top and while scrolling back up, no
@@ -29,15 +33,18 @@ fun rememberFabExpanded(state: ScrollableState): Boolean {
 
 /**
  * Extended FAB that shrinks to its icon when [expanded] is false (see [rememberFabExpanded]). TalkBack still reads
- * [text] when only the icon shows.
+ * [text] when only the icon shows. Mockup `.fab`: 56 dp, 18 dp corners, primaryContainer, 15 sp SemiBold label.
  */
 @Composable
 fun CollapsingFab(text: String, icon: ImageVector, expanded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     ExtendedFloatingActionButton(
-        text = { Text(text) },
+        text = { Text(text, style = MaterialTheme.typography.rowTitle.copy(fontWeight = FontWeight.SemiBold)) },
         icon = { Icon(icon, null) },
         onClick = onClick,
         expanded = expanded,
+        shape = AppShapes.appTile,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = modifier.semantics { contentDescription = text },
     )
 }

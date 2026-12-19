@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -75,9 +76,11 @@ import app.bosunarr.ui.common.toggleRow
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.SegmentedGroup
 import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.SegmentedSwitchItem
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
-import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -92,30 +95,33 @@ val NotificationsIcon: ImageVector get() = Icons.Rounded.Notifications
 
 /** The "Notifications" segment on the main Settings list ([shape] from its segmented group); opens this screen. */
 @Composable
-fun NotificationsSettingsItem(shape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun NotificationsSettingsItem(
+    shape: Shape,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    // Tertiary circle, as in the approved Settings mockup ("Your server" → Notifications).
+    iconContainer: Color = MaterialTheme.colorScheme.tertiaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.onTertiaryContainer,
+) {
     val ctx = LocalContext.current
     val s by remember { NotifyPrefs.get(ctx) }.settings.collectAsState()
     SegmentedItem(
         "Notifications", shape,
         modifier = modifier,
-        supporting = if (s.enabled) "On · checks every ${s.intervalMin} min" else "Off",
+        supporting = if (s.enabled) "Downloads, failures, requests · every ${s.intervalMin} min" else "Off",
         icon = NotificationsIcon,
+        iconContainer = iconContainer,
+        iconTint = iconTint,
         onClick = onClick,
     )
 }
 
 /* ------------------------------------------------------------------ rows */
 
-/** A switch row as one segment: the whole row is the toggle target (one TalkBack item, toggle haptic). */
+/** A switch row as one segment: the whole row is the toggle target (one TalkBack item, `Modifier.toggleable`). */
 @Composable
 private fun ToggleItem(shape: Shape, icon: ImageVector, title: String, text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    SegmentedItem(
-        title, shape,
-        modifier = Modifier.clip(shape).toggleRow(checked, enabled = enabled, onValueChange = onChange),
-        supporting = text,
-        icon = icon,
-        trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
-    )
+    SegmentedSwitchItem(title, checked, onChange, shape, supporting = text, icon = icon, enabled = enabled)
 }
 
 /** Small "opens elsewhere" mark for rows that leave the app. */
@@ -210,7 +216,7 @@ fun NotificationSettingsScreen(nav: NavController) {
                         .toggleRow(s.enabled) { setMaster(it) },
                 ) {
                     Row(Modifier.heightIn(min = 72.dp).padding(horizontal = Spacing.xl, vertical = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Use notifications", style = MaterialTheme.typography.titleLarge.emphasized(), modifier = Modifier.weight(1f))
+                        Text("Use notifications", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(Spacing.m))
                         Switch(checked = s.enabled, onCheckedChange = null)
                     }
@@ -228,20 +234,20 @@ fun NotificationSettingsScreen(nav: NavController) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.NotificationsOff, null)
                             Spacer(Modifier.width(Spacing.m))
-                            Text("Android is blocking Bosunarr's notifications", style = MaterialTheme.typography.titleSmall.emphasized())
+                            Text("Android is blocking Bosunarr's notifications", style = MaterialTheme.typography.rowTitle)
                         }
-                        Text("Allow them in system settings, then come back.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Allow them in system settings, then come back.", style = MaterialTheme.typography.rowMeta)
                         FilledTonalButton(onClick = { openSystemNotificationSettings(ctx) }) { Text("Open settings") }
                     }
                 }
             }
 
-            item("h:interval") { SectionHeader("Check every", Modifier.padding(top = Spacing.s)) }
+            item("h:interval") { SectionHeader("Check every") }
             item("interval") {
                 SegmentedGroup(group) {
                     item { shape ->
-                        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(Spacing.l)) {
+                        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.rowVertical)) {
                                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                     NotifyPrefs.INTERVALS.forEachIndexed { i, m ->
                                         SegmentedButton(
@@ -258,7 +264,7 @@ fun NotificationSettingsScreen(nav: NavController) {
                                 Spacer(Modifier.height(Spacing.m))
                                 Text(
                                     if (status.lastRun > 0) "Last check ${ago(status.lastRun)}" + (status.summary?.let { " · $it" } ?: "") else "Not checked yet",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.rowMeta,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -267,7 +273,7 @@ fun NotificationSettingsScreen(nav: NavController) {
                 }
             }
 
-            item("h:events") { SectionHeader("Tell me when", Modifier.padding(top = Spacing.s)) }
+            item("h:events") { SectionHeader("Tell me when") }
             item("events") {
                 val on = s.enabled
                 SegmentedGroup(group) {
@@ -283,7 +289,7 @@ fun NotificationSettingsScreen(nav: NavController) {
                 }
             }
 
-            item("h:test") { SectionHeader("Try it", Modifier.padding(top = Spacing.s)) }
+            item("h:test") { SectionHeader("Try it") }
             item("actions") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     OutlinedButton(
@@ -332,17 +338,17 @@ fun NotificationSettingsScreen(nav: NavController) {
                             "There's no Bosunarr server: your phone checks your services in the background, every " +
                                 "${s.intervalMin} minutes at best. Android can delay checks further when the battery is low or " +
                                 "the phone is idle, and nothing arrives while the phone can't reach your services.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.rowMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             "The first check only notes what's already there; you're told about what changes after that.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.rowMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             "Coming next: instant push through ntfy, set up in your *arrs and Seerr with one tap. Still no server of ours.",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.rowMeta,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

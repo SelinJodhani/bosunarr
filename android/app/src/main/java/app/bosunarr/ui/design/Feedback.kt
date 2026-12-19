@@ -40,7 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
-import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.AppSizes
 import kotlinx.coroutines.launch
 
 /**
@@ -77,14 +77,15 @@ fun ConfirmSheet(
         ) {
             if (icon != null) {
                 Box(
-                    Modifier.size(56.dp).clip(AppShapes.pill).background(if (destructive) cs.errorContainer else cs.secondaryContainer),
+                    Modifier.size(AppSizes.appTile).clip(AppShapes.pill).background(if (destructive) cs.errorContainer else cs.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) { Icon(icon, null, tint = if (destructive) cs.onErrorContainer else cs.onSecondaryContainer) }
                 Spacer(Modifier.height(Spacing.l))
             }
             Text(
                 title,
-                style = MaterialTheme.typography.headlineSmall.emphasized(),
+                // Calm: the M3 dialog headline at its regular weight (no emphasized type in direction A).
+                style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )

@@ -21,6 +21,7 @@ import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.MessageBox
 import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.rowMeta
 
 /**
  * First-load state: the M3 Expressive morphing [LoadingIndicator] (Google Clock / Recorder style), with an
@@ -30,13 +31,13 @@ import app.bosunarr.ui.theme.Spacing
 @Composable
 fun LoadingState(modifier: Modifier = Modifier, label: String? = null) {
     Box(
-        modifier.fillMaxWidth().padding(vertical = 64.dp).semantics { contentDescription = label ?: "Loading" },
+        modifier.fillMaxWidth().padding(vertical = Spacing.xxl * 2).semantics { contentDescription = label ?: "Loading" },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             LoadingIndicator()
             if (label != null) {
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                Text(label, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
     }

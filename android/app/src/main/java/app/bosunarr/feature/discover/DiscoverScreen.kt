@@ -76,6 +76,7 @@ import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
 import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SearchField
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.screenMargin
@@ -146,27 +147,18 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
         },
     ) { p ->
         Column(Modifier.fillMaxSize().padding(top = p.calculateTopPadding())) {
-            TextField(
+            // The design-system search pill (52 dp, surfaceContainer), as on Library.
+            SearchField(
                 value = vm.text,
                 onValueChange = { vm.text = it.take(100) },
-                placeholder = { Text("Search movies and series") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    if (vm.text.isNotEmpty()) IconButton(onClick = { vm.text = "" }) { Icon(Icons.Rounded.Close, "Clear search") }
-                },
-                singleLine = true,
-                shape = AppShapes.pill,
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
+                placeholder = "Search movies and series",
+                modifier = Modifier.padding(vertical = Spacing.s),
+                horizontalMargin = margin,
+                onSearch = {
                     val q = vm.text.trim()
                     if (q != vm.state.query) vm.search(s, q)
                     keyboard?.hide()
-                }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = margin, vertical = Spacing.s),
+                },
             )
             Box(Modifier.weight(1f)) {
                 if (vm.text.isNotBlank() || vm.state.query.isNotEmpty()) SearchResults(nav, s, vm)

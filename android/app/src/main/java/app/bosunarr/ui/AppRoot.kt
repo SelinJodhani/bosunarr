@@ -43,6 +43,8 @@ import androidx.compose.material3.NavigationRail
 import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.common.AppMark
 import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.AppSizes
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
@@ -282,7 +284,9 @@ private fun AppNavigationBar(nav: NavController, current: KClass<*>) {
                 onClick = { nav.selectTab(t, selected) },
                 // The label names the tab for TalkBack, so the icon stays silent.
                 icon = { Icon(if (selected) t.selectedIcon else t.icon, contentDescription = null) },
-                label = { Text(t.label, maxLines = 1) },
+                // Mockup `.nav .on`: the selected tab's label is bold (the bar's default colours already match:
+                // surfaceContainer bar, secondaryContainer pill).
+                label = { Text(t.label, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else null) },
             )
         }
     }
@@ -298,9 +302,9 @@ private fun AppNavigationRail(nav: NavController, current: KClass<*>) {
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         header = {
             Spacer(Modifier.height(Spacing.m))
-            AppMark(size = 40.dp)
+            AppMark(size = AppSizes.rowLeading)
             Spacer(Modifier.height(Spacing.m))
-            FilledTonalIconButton(onClick = { nav.navigate(SettingsRoute) { launchSingleTop = true } }, modifier = Modifier.size(56.dp)) {
+            FilledTonalIconButton(onClick = { nav.navigate(SettingsRoute) { launchSingleTop = true } }, modifier = Modifier.size(AppSizes.appTile)) {
                 Icon(Icons.Rounded.Settings, contentDescription = "Settings")
             }
             Spacer(Modifier.height(Spacing.l))
@@ -312,7 +316,7 @@ private fun AppNavigationRail(nav: NavController, current: KClass<*>) {
                 selected = selected,
                 onClick = { nav.selectTab(t, selected) },
                 icon = { Icon(if (selected) t.selectedIcon else t.icon, contentDescription = null, modifier = Modifier.size(26.dp)) },
-                label = { Text(t.label, maxLines = 1) },
+                label = { Text(t.label, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else null) },
                 modifier = Modifier.padding(vertical = Spacing.xs),
             )
         }

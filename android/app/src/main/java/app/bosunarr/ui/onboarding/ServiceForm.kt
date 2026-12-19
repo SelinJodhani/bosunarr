@@ -83,7 +83,7 @@ import app.bosunarr.security.ProxyExtras
 import app.bosunarr.ui.design.ServiceIcon
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
-import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.theme.statusColors
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -280,7 +280,7 @@ internal fun connectedText(version: String?, ms: Int?): String =
 internal fun ServiceFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
     val type = form.type
     var show by remember(type.id) { mutableStateOf(false) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
         if (type.credentials == Credentials.Ssh) SshFormFields(form, onEdited, onSubmit)
         else OutlinedTextField(
             form.url, { form.url = it; onEdited() },
@@ -357,13 +357,13 @@ internal fun ServiceFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit
             modifier = Modifier.fillMaxWidth(),
         )
 
-        TextButton(onClick = { form.more = !form.more }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+        TextButton(onClick = { form.more = !form.more }, contentPadding = PaddingValues(horizontal = Spacing.xs)) {
             Icon(if (form.more) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(Spacing.xs))
             Text("More options")
         }
         AnimatedVisibility(form.more, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 OutlinedTextField(form.name, { form.name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     form.altUrl, { form.altUrl = it; onEdited() },
@@ -395,7 +395,7 @@ internal fun ProbeResult(probe: Probe, type: ServiceType, onSaveAnyway: (() -> U
                 Row(Modifier.fillMaxWidth().padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.CheckCircle, null, tint = okColor())
                     Spacer(Modifier.width(Spacing.m))
-                    Text(r.text, style = MaterialTheme.typography.titleSmall)
+                    Text(r.text, style = MaterialTheme.typography.rowTitle)
                 }
             }
             is Probe.Failed -> FailurePanel(r.message, type, onSaveAnyway)
@@ -411,7 +411,7 @@ private fun FailurePanel(msg: String, type: ServiceType, onSaveAnyway: (() -> Un
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Error, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                 Spacer(Modifier.width(Spacing.s))
-                Text("Couldn't connect", style = MaterialTheme.typography.titleSmall.emphasized(), color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("Couldn't connect", style = MaterialTheme.typography.rowTitle, color = MaterialTheme.colorScheme.onErrorContainer)
             }
             Spacer(Modifier.height(Spacing.xs))
             Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
@@ -424,7 +424,7 @@ private fun FailurePanel(msg: String, type: ServiceType, onSaveAnyway: (() -> Un
                 else -> null
             }
             if (help != null) {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Spacing.xs))
                 Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f))
             }
             if (onSaveAnyway != null) TextButton(onClick = onSaveAnyway, contentPadding = PaddingValues(0.dp)) { Text("Save anyway") }
@@ -514,7 +514,7 @@ internal fun SetupStep(
                 Spacer(Modifier.height(Spacing.l))
             }
         }
-        Surface(tonalElevation = 2.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onDone(null) }) { Text(skipLabel) }
                 Spacer(Modifier.weight(1f))

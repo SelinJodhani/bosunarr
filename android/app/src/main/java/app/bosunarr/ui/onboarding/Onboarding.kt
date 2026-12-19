@@ -97,10 +97,17 @@ import app.bosunarr.ui.art.seaCalmTop
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.AppMark
 import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
 import app.bosunarr.ui.design.ServiceIcon
+import app.bosunarr.ui.design.ThinProgress
 import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.AppSizes
 import app.bosunarr.ui.theme.Spacing
-import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.greeting
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.screenTitle
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -226,7 +233,7 @@ internal fun WelcomeHero(title: String, text: String, modifier: Modifier = Modif
         Spacer(Modifier.height(Spacing.xl))
         Text(
             title,
-            style = MaterialTheme.typography.displaySmall.emphasized(),
+            style = MaterialTheme.typography.greeting,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 560.dp).semantics { heading() },
         )
@@ -273,10 +280,10 @@ internal fun StepHeader(title: String, subtitle: String, progress: Float?, onBac
         Row(Modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.l, top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Spacer(Modifier.width(Spacing.s))
-            if (progress != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.weight(1f).height(6.dp).clip(AppShapes.pill))
+            if (progress != null) ThinProgress(p, Modifier.weight(1f))
         }
-        Column(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.l)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium.emphasized(), modifier = Modifier.semantics { heading() })
+        Column(Modifier.padding(horizontal = Spacing.titleInset, vertical = Spacing.l)) {
+            Text(title, style = MaterialTheme.typography.screenTitle, modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(Spacing.xs))
             Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -288,45 +295,39 @@ private fun PickStep(picked: MutableList<String>, onBack: () -> Unit, onNext: ()
     val existing = remember { app.services.value.mapNotNull { it.serviceType }.toSet() }
     Column(Modifier.fillMaxSize()) {
         StepHeader("What do you run?", "Pick the services you want in Bosunarr. You can add more later in Settings.", 0.15f, onBack)
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(150.dp),
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.cardGap),
-            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+        // One segmented list of services (Pixel-Settings rows with the service's app icon), a checkbox per row.
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l, vertical = Spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            items(ServiceType.offered, key = { it.id }) { t ->
-                val on = t.id in picked
-                val added = t in existing
-                Surface(
-                    onClick = { if (on) picked.remove(t.id) else picked.add(t.id) },
-                    shape = AppShapes.card,
-                    color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Column(Modifier.padding(Spacing.l).fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ServiceIcon(t, size = 44.dp)
-                            Spacer(Modifier.weight(1f))
-                            if (on) Icon(Icons.Rounded.CheckCircle, "Selected", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        Spacer(Modifier.height(Spacing.m))
-                        Text(t.label, style = MaterialTheme.typography.titleSmall.emphasized())
-                        Text(if (added) "Already added" else t.role, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            SegmentedGroup(Modifier.widthIn(max = Spacing.maxContentWidth)) {
+                ServiceType.offered.forEach { t ->
+                    item { shape ->
+                        val on = t.id in picked
+                        val cs = MaterialTheme.colorScheme
+                        SegmentedItem(
+                            t.label, shape,
+                            modifier = Modifier.semantics { stateDescription = if (on) "Selected" else "Not selected" },
+                            supporting = if (t in existing) "Already added" else t.role,
+                            leading = { ServiceIcon(t, size = AppSizes.rowLeading) },
+                            containerColor = if (on) cs.secondaryContainer else cs.surfaceContainerLow,
+                            onClick = { if (on) picked.remove(t.id) else picked.add(t.id) },
+                            trailing = { Checkbox(checked = on, onCheckedChange = null) },
+                        )
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(Spacing.s)) }
+            Spacer(Modifier.height(Spacing.l))
         }
-        Surface(tonalElevation = 2.dp) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (picked.isEmpty()) "Nothing selected" else "${picked.size} selected",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.rowMeta,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = onNext, enabled = picked.isNotEmpty(), modifier = Modifier.height(48.dp)) { Text("Continue") }
+                Button(onClick = onNext, enabled = picked.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text("Continue") }
             }
         }
     }
@@ -349,7 +350,7 @@ private fun DoneStep(connected: List<Connected>, onFinish: () -> Unit) {
         ) {
             Text(
                 if (connected.isEmpty()) "You're ready to set sail" else "You're all set",
-                style = MaterialTheme.typography.headlineLarge.emphasized(), color = text.title, textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.screenTitle, color = text.title, textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(Spacing.s))
@@ -364,17 +365,12 @@ private fun DoneStep(connected: List<Connected>, onFinish: () -> Unit) {
                 SegmentedGroup {
                     connected.forEach { c ->
                         item { shape ->
-                            Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-                                Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-                                    ServiceIcon(c.type, size = 40.dp)
-                                    Spacer(Modifier.width(Spacing.l))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(c.name, style = MaterialTheme.typography.bodyLarge)
-                                        Text(c.version?.let { "Connected · ${if (it.startsWith("v")) it else "v$it"}" } ?: "Saved", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
+                            SegmentedItem(
+                                c.name, shape,
+                                supporting = c.version?.let { "Connected · ${if (it.startsWith("v")) it else "v$it"}" } ?: "Saved",
+                                leading = { ServiceIcon(c.type, size = AppSizes.rowLeading) },
+                                trailing = { Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) },
+                            )
                         }
                     }
                 }

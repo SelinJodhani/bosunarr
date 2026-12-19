@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 import java.io.PrintWriter
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import java.io.StringWriter
 import java.time.Instant
 import kotlin.system.exitProcess
@@ -118,7 +120,7 @@ fun CrashReportPrompt() {
                     "Sorry about that. Reporting it helps get it fixed: it opens a GitHub issue with the error details " +
                         "and your app and Android versions, which you can review before posting. Nothing is sent automatically.",
                 )
-                TextButton(onClick = { details = !details }, modifier = Modifier.padding(top = 4.dp)) { Text(if (details) "Hide details" else "Show details") }
+                TextButton(onClick = { details = !details }, modifier = Modifier.padding(top = Spacing.xs)) { Text(if (details) "Hide details" else "Show details") }
                 if (details) {
                     Text(
                         text,
@@ -127,11 +129,11 @@ fun CrashReportPrompt() {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 220.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(AppShapes.inner)
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .verticalScroll(rememberScrollState())
                             .horizontalScroll(rememberScrollState())
-                            .padding(12.dp),
+                            .padding(Spacing.m),
                     )
                 }
             }

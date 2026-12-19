@@ -75,7 +75,10 @@ import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.feature.services.SkeletonBox
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.theme.AppShapes
@@ -266,11 +269,10 @@ private fun RequestsContent(nav: NavController, all: List<ServiceConfig>, s: Ser
             FilterChipRow(Modifier.padding(vertical = Spacing.xs)) {
                 ReqFilter.entries.forEach { f ->
                     val n = counts.value?.pending?.takeIf { f == ReqFilter.Pending && it > 0 }
-                    FilterChip(
+                    AppFilterChip(
                         selected = f == filter,
                         onClick = { if (f != filter) vm.select(s, f) },
-                        label = { Text(if (n != null) "${f.label} · $n" else f.label) },
-                        leadingIcon = if (f == filter) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                        label = if (n != null) "${f.label} · $n" else f.label,
                     )
                 }
             }
@@ -300,7 +302,7 @@ private fun RequestsContent(nav: NavController, all: List<ServiceConfig>, s: Ser
                         }
                         else -> {
                             if (st.error != null) item(key = "banner") {
-                                Text(st.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Spacing.xs))
+                                Text(st.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.rowMeta, modifier = Modifier.padding(horizontal = Spacing.xs))
                             }
                             items(st.items, key = { "req-${it.id}" }, contentType = { "request" }) { r ->
                                 RequestRow(
@@ -399,7 +401,7 @@ private fun RequestRow(
     val info = rememberTitle(s, r.mediaType, tmdbId)
     val title = info?.let { it.title ?: it.name } ?: "TMDb $tmdbId"
     val year = yearOf(info?.releaseDate ?: info?.firstAirDate)
-    Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+    Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
         Row(Modifier.clickable(onClick = onOpen).padding(Spacing.m)) {
             Poster(s, tmdbImage(info?.posterPath, "w185"), width = 64.dp, title = title)
             Column(Modifier.weight(1f).padding(start = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -407,7 +409,7 @@ private fun RequestRow(
                     Box(Modifier.weight(1f).padding(top = Spacing.xxs)) {
                         if (info == null) SkeletonBox(Modifier.fillMaxWidth(0.7f).height(18.dp))
                         else Text(
-                            title + (year?.let { " ($it)" } ?: ""), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                            title + (year?.let { " ($it)" } ?: ""), style = MaterialTheme.typography.rowTitle,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -420,12 +422,12 @@ private fun RequestRow(
                 }
                 Text(
                     listOfNotNull(if (r.mediaType == "tv") "Series" else "Movie", seasonsLabel(r.seasons.map { it.seasonNumber })).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 RequesterLine(s, r)
                 val mod = r.modifiedBy
                 if (mod != null && mod.id != r.requestedBy?.id && (r.reqStatus == ReqStatus.Approved || r.reqStatus == ReqStatus.Declined)) {
-                    Text("${r.reqStatus.label} by ${mod.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${r.reqStatus.label} by ${mod.label}", style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (canManage && (r.reqStatus == ReqStatus.Pending || r.reqStatus == ReqStatus.Failed)) {
                     Row(Modifier.fillMaxWidth().padding(top = Spacing.xxs), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
@@ -465,7 +467,7 @@ private fun RowMenu(enabled: Boolean, onDelete: () -> Unit) {
 
 @Composable
 private fun RequestSkeleton() {
-    Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(Spacing.m)) {
             SkeletonBox(Modifier.width(64.dp).height(96.dp), shape = AppShapes.poster)
             Column(Modifier.weight(1f).padding(start = Spacing.m, top = Spacing.xxs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {

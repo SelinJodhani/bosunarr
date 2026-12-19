@@ -49,6 +49,7 @@ import app.bosunarr.nav.MediaRoute
 import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.HeaderStyle
 import app.bosunarr.ui.design.MediaKind
 import app.bosunarr.ui.design.PosterCard
 import app.bosunarr.ui.design.SectionHeader
@@ -182,7 +183,7 @@ fun MediaCardSkeleton(width: Dp = 112.dp) {
 fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>, nav: NavController, modifier: Modifier = Modifier) {
     val margin = screenMargin()
     Column(modifier) {
-        SectionHeader(title, Modifier.padding(top = Spacing.m), horizontalPadding = margin)
+        SectionHeader(title, Modifier.padding(top = Spacing.s), horizontalPadding = margin, style = HeaderStyle.Content)
         LazyRow(contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             items(items, key = { it.key }, contentType = { "poster" }) { item ->
                 MediaCard(service, item, onClick = { nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) })
