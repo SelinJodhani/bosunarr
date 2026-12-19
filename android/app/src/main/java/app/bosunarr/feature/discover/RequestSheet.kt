@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -58,6 +57,8 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.plural
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -167,7 +168,7 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text(
                 "Request ${m.item.title}", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
+                modifier = Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.s),
             )
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 if (showSwitch) {
@@ -265,15 +266,15 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
                 }
 
                 error?.let {
-                    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        Text("Couldn't request: $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = AppShapes.inner,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.s)) {
+                        Text("Couldn't request: $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(Spacing.m))
                     }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.m),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = { close() }, enabled = !busy) { Text("Cancel") }
@@ -295,7 +296,7 @@ private fun canSubmitAtAll(m: MediaDetail, is4k: Boolean): Boolean =
 
 @Composable
 private fun Note(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.s))
 }
 
 /** Labelled dropdown (options are value → label). */
@@ -303,8 +304,8 @@ private fun Note(text: String) {
 private fun Picker(label: String, options: List<Pair<String, String>>, value: String?, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedCard(onClick = { if (options.isNotEmpty()) open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedCard(onClick = { if (options.isNotEmpty()) open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = AppShapes.inner) {
+            Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(options.firstOrNull { it.first == value }?.second ?: if (options.isEmpty()) "None available" else "Choose…",

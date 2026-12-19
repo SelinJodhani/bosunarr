@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -86,18 +85,37 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ConfirmDialog
-import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.LocalSnackbar
 import app.bosunarr.ui.common.Poster
-import app.bosunarr.ui.common.SectionTitle
 import app.bosunarr.ui.common.ServiceImage
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.back
 import app.bosunarr.ui.common.date
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.relative
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.runtime
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.bosunarr.feature.services.InfoGroup
+import app.bosunarr.feature.services.InfoItem
+import app.bosunarr.feature.services.SkeletonBox
+import app.bosunarr.ui.design.CenteredContent
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.HeroHeader
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.screenMargin
+import app.bosunarr.ui.theme.statusColors
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -229,29 +247,40 @@ private fun MediaContent(nav: NavController, s: ServiceConfig, type: String, id:
 
     val list = rememberLazyListState()
     val density = LocalDensity.current
-    val solid by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { 140.dp.toPx() } } }
+    val solid by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > with(density) { (HeroBackdrop - 96.dp).toPx() } } }
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Light status-bar icons while the backdrop is behind them; the theme's own once the bar turns solid.
     LightStatusBarIcons(!solid)
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navBottom + 32.dp)) {
-                item(key = "hero") { Hero(s, item, m) }
-                item(key = "status") { StatusAndActions(m, item, ratings.value.orEmpty(), onRequest = { uhd -> sheetFor = uhd; sheetOpen = true }) }
+            LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navBottom + Spacing.xxl)) {
+                item(key = "hero") {
+                    HeroHeader(
+                        s,
+                        backdropPath = tmdbImage(item?.backdropPath, "w1280"),
+                        posterPath = tmdbImage(item?.posterPath, "w342"),
+                        title = item?.title.orEmpty(),
+                        kind = if (type == "tv") MediaKind.Series else MediaKind.Movie,
+                        metadata = item?.let { metaLine(it, m) },
+                        backdropHeight = HeroBackdrop,
+                        actions = { HeroActions(m, onRequest = { uhd -> sheetFor = uhd; sheetOpen = true }) },
+                    )
+                }
+                item(key = "status") { CenteredContent { StatusRow(item, ratings.value.orEmpty()) } }
                 when {
                     m != null -> {
                         overviewSection(m)
-                        if (m.seasons.isNotEmpty()) item(key = "seasons") { SeasonsCard(m) }
+                        if (m.seasons.isNotEmpty()) item(key = "seasons") { CenteredContent { SeasonsSection(m) } }
                         if (m.requests.isNotEmpty()) item(key = "requests") {
-                            RequestsCard(s, m, busyRequest, onApprove = { act(it, Seerr.Action.Approve) }, onDecline = { confirmDecline = it })
+                            CenteredContent { RequestsSection(s, m, busyRequest, onApprove = { act(it, Seerr.Action.Approve) }, onDecline = { confirmDecline = it }) }
                         }
                         val cast = m.d.credits.cast.sortedBy { it.order }.distinctBy { it.id }.take(20)
                         if (cast.isNotEmpty()) item(key = "cast") { CastRow(s, cast) }
-                        item(key = "details") { DetailsCard(m, onOpen = { url -> runCatching { uri.openUri(url) } }) }
+                        item(key = "details") { CenteredContent { DetailsSection(m, onOpen = { url -> runCatching { uri.openUri(url) } }) } }
                     }
-                    loader.state.error != null -> item(key = "error") { ErrorBox(loader.state.error!!, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
-                    else -> item(key = "skeleton") { DetailSkeleton() }
+                    loader.state.error != null -> item(key = "error") { ErrorState(loader.state.error!!, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
+                    else -> item(key = "skeleton") { CenteredContent { DetailSkeleton() } }
                 }
                 related.value?.let { (recs, similar) ->
                     if (recs.isNotEmpty()) item(key = "recs") { MediaCarousel("Recommendations", s, recs, nav) }
@@ -328,41 +357,8 @@ internal fun LightStatusBarIcons(enabled: Boolean) {
 
 /* ------------------------------------------------------------------ Sections */
 
-@Composable
-private fun Hero(s: ServiceConfig, item: MediaItem?, m: MediaDetail?) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val backdropH = min(maxWidth * 9f / 16f, 320.dp)
-        val surface = MaterialTheme.colorScheme.surface
-        Box(Modifier.fillMaxWidth().height(backdropH).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            val path = tmdbImage(item?.backdropPath, "w1280")
-            if (path != null) ServiceImage(s, path, Modifier.fillMaxSize())
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.45f), 0.3f to Color.Transparent, 0.55f to Color.Transparent, 1f to surface,
-                    ),
-                ),
-            )
-        }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = backdropH - 88.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.width(116.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))) {
-                Poster(s, tmdbImage(item?.posterPath, "w342"), Modifier.fillMaxWidth(), title = item?.title)
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
-                if (item != null) {
-                    Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Text(metaLine(item, m), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                } else {
-                    SkeletonLine(0.8f, 24)
-                    Spacer(Modifier.height(8.dp))
-                    SkeletonLine(0.5f, 14)
-                }
-            }
-        }
-    }
-}
+/** Backdrop height of the hero; the top bar turns solid once it has scrolled away. */
+private val HeroBackdrop = 280.dp
 
 private fun metaLine(item: MediaItem, m: MediaDetail?): String {
     val parts = mutableListOf(if (item.mediaType == "movie") "Movie" else "Series")
@@ -375,57 +371,64 @@ private fun metaLine(item: MediaItem, m: MediaDetail?): String {
     return parts.joinToString(" · ")
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The hero's actions: the request as a filled button (explicit about which copy), a second tonal "4K" action when
+ * both copies of a movie are still open. A quiet placeholder while the detail loads.
+ */
 @Composable
-private fun StatusAndActions(m: MediaDetail?, item: MediaItem?, ratings: List<Seerr.Rating>, onRequest: (Boolean?) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Status per copy (further-along copy first) + ratings. From the list item too, so it's there on the first frame.
-        val chips = buildList {
-            if (item != null) {
-                val both = item.status != Avail.None && item.status4k != Avail.None
-                val copies = listOf(false to item.status, true to item.status4k).filter { it.second != Avail.None }
-                val ordered = if (headline(item.status, item.status4k).second) copies.reversed() else copies
-                ordered.forEach { (uhd, a) -> add(copyLabel(a, uhd, both) to a.tone) }
-            }
-        }
-        val tmdb = item?.rating
-        if (chips.isNotEmpty() || tmdb != null || ratings.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                chips.forEach { (text, tone) -> StatusBadge(text, tone, large = true) }
-                if (tmdb != null) RatingChip("TMDb", String.format(Locale.US, "%.1f", tmdb), star = true)
-                ratings.forEach { RatingChip(it.label, it.value, it.star) }
-            }
-        }
-        when {
-            m == null -> Box(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-            !m.canRequest -> Unit
-            else -> {
-                val buttons = requestButtons(m)
-                if (buttons.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    buttons.forEach { b ->
-                        Button(onClick = { onRequest(b.uhd) }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(b.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    // A second, explicit 4K action when both copies are still open (movie: HD + 4K).
-                    if (m.isMovie && buttons.first().uhd == false && m.uhdOpen) {
-                        FilledTonalButton(onClick = { onRequest(true) }) { Text("4K") }
-                    }
+private fun RowScope.HeroActions(m: MediaDetail?, onRequest: (Boolean?) -> Unit) {
+    when {
+        m == null -> SkeletonBox(Modifier.width(160.dp).height(40.dp), shape = RoundedCornerShape(percent = 50))
+        !m.canRequest -> Unit
+        else -> {
+            val buttons = requestButtons(m)
+            buttons.forEach { b ->
+                Button(onClick = { onRequest(b.uhd) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Icon(Icons.Rounded.Add, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(b.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            // A second, explicit 4K action when both copies are still open (movie: HD + 4K).
+            if (m.isMovie && buttons.firstOrNull()?.uhd == false && m.uhdOpen) {
+                FilledTonalButton(onClick = { onRequest(true) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Request 4K" }) { Text("4K") }
             }
         }
     }
 }
 
+/** Status per copy (further-along copy first) and ratings. From the list item too, so it's there on the first frame. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StatusRow(item: MediaItem?, ratings: List<Seerr.Rating>) {
+    val chips = buildList {
+        if (item != null) {
+            val both = item.status != Avail.None && item.status4k != Avail.None
+            val copies = listOf(false to item.status, true to item.status4k).filter { it.second != Avail.None }
+            val ordered = if (headline(item.status, item.status4k).second) copies.reversed() else copies
+            ordered.forEach { (uhd, a) -> add(copyLabel(a, uhd, both) to a.tone) }
+        }
+    }
+    val tmdb = item?.rating
+    if (chips.isEmpty() && tmdb == null && ratings.isEmpty()) return
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+    ) {
+        chips.forEach { (text, tone) -> StatusBadge(text, tone, large = true) }
+        if (tmdb != null) RatingChip("TMDb", String.format(Locale.US, "%.1f", tmdb), star = true)
+        ratings.forEach { RatingChip(it.label, it.value, it.star) }
+    }
+}
+
 @Composable
 private fun RatingChip(label: String, value: String, star: Boolean) {
-    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(shape = AppShapes.pill, color = MaterialTheme.colorScheme.surfaceContainerHigh, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs + 1.dp), verticalAlignment = Alignment.CenterVertically) {
             if (star) {
-                Icon(Icons.Rounded.Star, null, Modifier.size(16.dp), tint = Color(0xFFF5C518))
-                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Rounded.Star, null, Modifier.size(16.dp), tint = MaterialTheme.statusColors.warning.color)
+                Spacer(Modifier.width(Spacing.xs))
             }
             Text("$label $value", style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
@@ -433,81 +436,85 @@ private fun RatingChip(label: String, value: String, star: Boolean) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-private fun androidx.compose.foundation.lazy.LazyListScope.overviewSection(m: MediaDetail) {
+private fun LazyListScope.overviewSection(m: MediaDetail) {
     val d = m.d
     if (d.overview.isNullOrBlank() && d.tagline.isNullOrBlank() && d.genres.isEmpty()) return
     item(key = "overview") {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!d.tagline.isNullOrBlank()) Text(d.tagline, style = MaterialTheme.typography.titleSmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!d.overview.isNullOrBlank()) {
-                var expanded by rememberSaveable { mutableStateOf(false) }
-                var overflows by remember { mutableStateOf(false) }
-                Text(
-                    d.overview, style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
-                )
-                if (overflows || expanded) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                    Text(if (expanded) "Show less" else "Show more")
+        CenteredContent {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(top = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                if (!d.tagline.isNullOrBlank()) Text(d.tagline, style = MaterialTheme.typography.titleSmall, fontStyle = FontStyle.Italic, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!d.overview.isNullOrBlank()) {
+                    var expanded by rememberSaveable { mutableStateOf(false) }
+                    var overflows by remember { mutableStateOf(false) }
+                    Text(
+                        d.overview, style = MaterialTheme.typography.bodyMedium,
+                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+                    )
+                    if (overflows || expanded) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        Text(if (expanded) "Show less" else "Show more")
+                    }
+                }
+                if (d.genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    d.genres.distinctBy { it.id }.forEach { StatusPill(it.name, StatusKind.Neutral) }
                 }
             }
-            if (d.genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                d.genres.distinctBy { it.id }.forEach { Tag(it.name) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Card(title: String, content: @Composable () -> Unit) {
-    ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            content()
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SeasonsCard(m: MediaDetail) {
-    Card("Seasons") {
-        m.seasons.forEach { se ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(se.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(plural(se.episodes, "episode"), yearOf(se.airDate)?.toString()).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(start = 8.dp)) {
-                    if (se.status != Avail.None) StatusBadge(se.status.label, se.status.tone)
-                    if (se.status4k != Avail.None) StatusBadge(copyLabel(se.status4k, true), se.status4k.tone)
-                }
+private fun SeasonsSection(m: MediaDetail) {
+    Column {
+        SectionHeader("Seasons", Modifier.padding(top = Spacing.section))
+        SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+            m.seasons.forEach { se ->
+                row(
+                    se.name,
+                    supporting = listOfNotNull(plural(se.episodes, "episode"), yearOf(se.airDate)?.toString()).joinToString(" · "),
+                    trailing = {
+                        if (se.status != Avail.None || se.status4k != Avail.None) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs, Alignment.End), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                if (se.status != Avail.None) StatusBadge(se.status.label, se.status.tone)
+                                if (se.status4k != Avail.None) StatusBadge(copyLabel(se.status4k, true), se.status4k.tone)
+                            }
+                        }
+                    },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun RequestsCard(s: ServiceConfig, m: MediaDetail, busy: Int?, onApprove: (SeerrRequest) -> Unit, onDecline: (SeerrRequest) -> Unit) {
-    Card("Requests") {
-        m.requests.forEach { r ->
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusBadge(r.reqStatus.label, r.reqStatus.tone)
-                    if (r.is4k) Tag("4K")
-                    seasonsLabel(r.seasons.map { it.seasonNumber })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+private fun RequestsSection(s: ServiceConfig, m: MediaDetail, busy: Int?, onApprove: (SeerrRequest) -> Unit, onDecline: (SeerrRequest) -> Unit) {
+    Column {
+        SectionHeader("Requests", Modifier.padding(top = Spacing.section))
+        SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+            m.requests.forEach { r ->
+                item { shape -> RequestItem(s, r, shape, canManage = m.canManage, busy = busy == r.id, onApprove = { onApprove(r) }, onDecline = { onDecline(r) }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequestItem(s: ServiceConfig, r: SeerrRequest, shape: Shape, canManage: Boolean, busy: Boolean, onApprove: () -> Unit, onDecline: () -> Unit) {
+    Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                StatusBadge(r.reqStatus.label, r.reqStatus.tone)
+                if (r.is4k) StatusPill("4K", StatusKind.Neutral)
+                seasonsLabel(r.seasons.map { it.seasonNumber })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            RequesterLine(s, r)
+            if (canManage && r.reqStatus == ReqStatus.Pending) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
+                OutlinedButton(onClick = onDecline, enabled = !busy) {
+                    Icon(Icons.Rounded.Close, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text("Decline")
                 }
-                RequesterLine(s, r)
-                if (m.canManage && r.reqStatus == ReqStatus.Pending) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onDecline(r) }, enabled = busy != r.id) {
-                        Icon(Icons.Rounded.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Decline")
-                    }
-                    FilledTonalButton(onClick = { onApprove(r) }, enabled = busy != r.id) {
-                        Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Approve")
-                    }
+                FilledTonalButton(onClick = onApprove, enabled = !busy) {
+                    Icon(Icons.Rounded.Check, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text("Approve")
                 }
             }
         }
@@ -545,13 +552,14 @@ fun seasonsLabel(s: List<Int>): String? {
 
 @Composable
 private fun CastRow(s: ServiceConfig, cast: List<SeerrCast>) {
+    val margin = screenMargin()
     Column {
-        SectionTitle("Cast")
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(cast, key = { it.id }) { c ->
+        SectionHeader("Cast", Modifier.padding(top = Spacing.section), horizontalPadding = margin)
+        LazyRow(contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            items(cast, key = { it.id }, contentType = { "person" }) { c ->
                 Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     ServiceImage(s, tmdbImage(c.profilePath, "w185"), Modifier.size(76.dp).clip(CircleShape), contentDescription = c.name, placeholderIcon = Icons.Rounded.Person)
-                    Text(c.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                    Text(c.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = Spacing.s))
                     Text(c.character.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
@@ -561,22 +569,22 @@ private fun CastRow(s: ServiceConfig, cast: List<SeerrCast>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailsCard(m: MediaDetail, onOpen: (String) -> Unit) {
+private fun DetailsSection(m: MediaDetail, onOpen: (String) -> Unit) {
     val d = m.d
     val rows = buildList {
-        d.status?.takeIf { it.isNotBlank() }?.let { add("Status" to it) }
-        date(if (m.isMovie) d.releaseDate else d.firstAirDate).takeIf { it.isNotEmpty() }?.let { add((if (m.isMovie) "Release" else "First aired") to it) }
-        (if (m.isMovie) d.productionCompanies.firstOrNull()?.name else d.networks.firstOrNull()?.name)?.takeIf { it.isNotBlank() }?.let { add((if (m.isMovie) "Studio" else "Network") to it) }
-        d.credits.crew.firstOrNull { it.job == "Director" }?.name?.let { add("Director" to it) }
+        d.status?.takeIf { it.isNotBlank() }?.let { add(InfoItem("Status", it)) }
+        date(if (m.isMovie) d.releaseDate else d.firstAirDate).takeIf { it.isNotEmpty() }?.let { add(InfoItem(if (m.isMovie) "Release" else "First aired", it)) }
+        (if (m.isMovie) d.productionCompanies.firstOrNull()?.name else d.networks.firstOrNull()?.name)?.takeIf { it.isNotBlank() }?.let { add(InfoItem(if (m.isMovie) "Studio" else "Network", it)) }
+        d.credits.crew.firstOrNull { it.job == "Director" }?.name?.let { add(InfoItem("Director", it)) }
     }
-    Card("Details") {
-        rows.forEach { (k, v) ->
-            Row {
-                Text(k, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(104.dp))
-                Text(v, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
+        SectionHeader("Details", Modifier.padding(top = Spacing.section))
+        InfoGroup(rows)
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.l).padding(top = Spacing.m),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
             d.externalIds.imdbId?.takeIf { it.isNotBlank() }?.let { imdb -> LinkButton("IMDb") { onOpen("https://www.imdb.com/title/$imdb/") } }
             LinkButton("TMDb") { onOpen("https://www.themoviedb.org/${m.type}/${m.item.tmdbId}") }
             d.externalIds.tvdbId?.let { tvdb -> LinkButton("TVDB") { onOpen("https://thetvdb.com/?tab=series&id=$tvdb") } }
@@ -587,20 +595,18 @@ private fun DetailsCard(m: MediaDetail, onOpen: (String) -> Unit) {
 @Composable
 private fun LinkButton(label: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick) {
-        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(label)
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text(label)
     }
 }
 
 @Composable
-private fun SkeletonLine(fraction: Float, heightDp: Int) {
-    Box(Modifier.fillMaxWidth(fraction).height(heightDp.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-}
-
-@Composable
 private fun DetailSkeleton() {
-    Column(Modifier.fillMaxWidth().padding(16.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SkeletonLine(1f, 14); SkeletonLine(1f, 14); SkeletonLine(1f, 14); SkeletonLine(0.6f, 14)
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+    Column(Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        SkeletonBox(Modifier.fillMaxWidth().height(14.dp))
+        SkeletonBox(Modifier.fillMaxWidth().height(14.dp))
+        SkeletonBox(Modifier.fillMaxWidth().height(14.dp))
+        SkeletonBox(Modifier.fillMaxWidth(0.6f).height(14.dp))
+        Spacer(Modifier.height(Spacing.m))
+        SkeletonBox(Modifier.fillMaxWidth().height(120.dp), shape = AppShapes.card)
     }
 }

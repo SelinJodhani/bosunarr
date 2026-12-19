@@ -68,11 +68,19 @@ import app.bosunarr.nav.RequestsRoute
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ErrorBanner
-import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.ListPadding
-import app.bosunarr.ui.common.MessageBox
+import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.ScrollToTopOnReselect
+import app.bosunarr.ui.common.expandTopBarFirst
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.screenMargin
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.bosunarr.ui.common.rememberLoader
 import kotlinx.coroutines.CancellationException
@@ -85,7 +93,7 @@ fun DiscoverScreen(nav: NavController) {
     val list = rememberSeerrServices()
     val service = list?.let { currentSeerr(it) }
     if (list == null || service == null) {
-        AppScaffold("Discover") { p -> if (list != null) NoSeerr(nav, Modifier.padding(p)) }
+        AppScaffold("Discover", large = true) { p -> if (list != null) NoSeerr(nav, Modifier.padding(p)) }
         return
     }
     key(service.id) { DiscoverContent(nav, list, service) }
@@ -110,24 +118,28 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
     }
     BackHandler(enabled = vm.text.isNotEmpty()) { vm.text = "" }
 
+    val margin = screenMargin()
     AppScaffold(
         "Discover",
         subtitle = if (list.size > 1) s.name else null,
+        large = true,
+        // Rails and the search grid use the whole window.
+        contentMaxWidth = Dp.Unspecified,
         actions = {
             SeerrPicker(list, s)
             // A labelled tonal button (not a bare inbox icon), with the pending count as a badge.
             val n = pending.value ?: 0
             BadgedBox(
                 badge = { if (n > 0) Badge { Text(if (n > 99) "99+" else "$n") } },
-                modifier = Modifier.padding(end = 8.dp),
+                modifier = Modifier.padding(end = Spacing.s),
             ) {
                 FilledTonalButton(
                     onClick = { nav.navigate(RequestsRoute) },
-                    contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+                    contentPadding = PaddingValues(start = Spacing.m, end = Spacing.l),
                     modifier = Modifier.height(36.dp).semantics { contentDescription = if (n > 0) "Requests, $n pending" else "Requests" },
                 ) {
-                    Icon(Icons.Rounded.Inbox, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Inbox, null, Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Requests", maxLines = 1)
                 }
             }
@@ -143,7 +155,7 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
                     if (vm.text.isNotEmpty()) IconButton(onClick = { vm.text = "" }) { Icon(Icons.Rounded.Close, "Clear search") }
                 },
                 singleLine = true,
-                shape = CircleShape,
+                shape = AppShapes.pill,
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -154,7 +166,7 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
                     if (q != vm.state.query) vm.search(s, q)
                     keyboard?.hide()
                 }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = margin, vertical = Spacing.s),
             )
             Box(Modifier.weight(1f)) {
                 if (vm.text.isNotBlank() || vm.state.query.isNotEmpty()) SearchResults(nav, s, vm)
@@ -166,22 +178,22 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Home(nav: NavController, s: ServiceConfig, home: app.bosunarr.ui.common.Loader<List<Seerr.HomeRow>>, onRefresh: () -> Unit) {
+private fun Home(nav: NavController, s: ServiceConfig, home: Loader<List<Seerr.HomeRow>>, onRefresh: () -> Unit) {
     val st = home.state
     // The spinner is for the user's pull only (not for the quiet reload after a request elsewhere).
     val list = rememberLazyListState()
     ScrollToTopOnReselect(list)
     PullToRefreshBox(isRefreshing = st.userRefreshing && st.value != null, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = ListPadding) {
+        LazyColumn(Modifier.fillMaxSize().expandTopBarFirst(), state = list, contentPadding = ListPadding) {
             val rows = st.value
             when {
                 rows != null -> {
                     if (st.error != null) item(key = "error") { ErrorBanner(st.error) }
-                    if (rows.isEmpty()) item(key = "empty") { MessageBox(Icons.Rounded.SearchOff, "Nothing in sight", Modifier.fillParentMaxSize(), hint = "${s.name} didn't return any titles.", scene = SeaScene.Spyglass) }
-                    items(rows, key = { it.id }) { row -> MediaCarousel(row.title, s, row.items, nav, Modifier.animateItem()) }
+                    if (rows.isEmpty()) item(key = "empty") { EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", Modifier.fillParentMaxSize(), hint = "${s.name} didn't return any titles.", scene = SeaScene.Spyglass) }
+                    items(rows, key = { it.id }, contentType = { "rail" }) { row -> MediaCarousel(row.title, s, row.items, nav, Modifier.animateItem()) }
                 }
-                st.error != null -> item(key = "error") { ErrorBox(st.error, Modifier.fillParentMaxSize(), onRetry = { home.refresh() }) }
-                else -> items(5, key = { "sk$it" }) { CarouselSkeleton() }
+                st.error != null -> item(key = "error") { ErrorState(st.error, Modifier.fillParentMaxSize(), onRetry = { home.refresh() }) }
+                else -> items(5, key = { "sk$it" }, contentType = { "skeleton" }) { CarouselSkeleton() }
             }
         }
     }
@@ -204,25 +216,26 @@ private fun SearchResults(nav: NavController, s: ServiceConfig, vm: SearchVm) {
     }
     val waiting = st.query != vm.text.trim().take(100) && st.items.isEmpty()
     if (!st.loading && !waiting && st.error == null && st.page >= 1 && st.items.isEmpty()) {
-        MessageBox(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No results for “${st.query}”.", scene = SeaScene.Spyglass, fullBleed = false)
+        EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No results for “${st.query}”.", scene = SeaScene.Spyglass, fullBleed = false)
         return
     }
+    val margin = screenMargin()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(104.dp),
+        columns = GridCells.Adaptive(112.dp),
         state = grid,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize().expandTopBarFirst(),
+        contentPadding = PaddingValues(start = margin, end = margin, top = Spacing.s, bottom = Spacing.fabClearance),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        verticalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
-        items(st.items, key = { it.key }) { item ->
+        items(st.items, key = { it.key }, contentType = { "poster" }) { item ->
             MediaCard(s, item, onClick = { nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) }, Modifier.animateItem(), width = null)
         }
-        if (st.loading || (waiting && st.error == null)) item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        if (st.loading || (waiting && st.error == null)) item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
+            LoadingState(Modifier.padding(vertical = 0.dp))
         }
-        if (st.error != null) item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (st.error != null) item(key = "error", span = { GridItemSpan(maxLineSpan) }, contentType = "error") {
+            Column(Modifier.fillMaxWidth().padding(Spacing.l), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(friendlyMessage(st.error), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { vm.retry(s) }) { Text("Try again") }
             }
