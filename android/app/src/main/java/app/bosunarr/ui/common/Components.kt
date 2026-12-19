@@ -374,7 +374,7 @@ fun ErrorBox(
 private fun isUnreachable(raw: String): Boolean {
     val l = raw.lowercase()
     if ("certificate" in l || "ssl" in l || "handshake" in l || "trust anchor" in l) return false
-    return l.startsWith("network error") || listOf("unreachable", "timed out", "timeout", "unable to resolve", "no address associated", "couldn't reach", "can't reach", "refused", "failed to connect").any { it in l }
+    return l.startsWith("network error") || listOf("unreachable", "timed out", "timeout", "unable to resolve", "no address associated", "couldn't reach", "can't reach", "can't find", "refused", "failed to connect").any { it in l }
 }
 
 /** "Details" toggle revealing the technical error text (selectable, so it can be copied into a bug report). */

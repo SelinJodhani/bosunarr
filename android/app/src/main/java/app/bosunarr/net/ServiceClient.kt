@@ -249,7 +249,7 @@ class ServiceClient(base: OkHttpClient) {
         val res = try {
             http.newCall(builder.build()).await()
         } catch (e: IOException) {
-            throw Unreachable(if (e is SocketTimeoutException) "${s.name} timed out" else "${s.name} is unreachable", mayRetryOnAlternate(method, e))
+            throw Unreachable(describeNetworkError(s.name, e), mayRetryOnAlternate(method, e))
         }
         res.use {
             val text = it.body?.string().orEmpty()
@@ -271,13 +271,15 @@ class ServiceClient(base: OkHttpClient) {
                 return requestAt(s, base, path, method, body, true)
             }
             if (it.code in 300..399) throw ServiceException("${s.name} redirected to another page (a login?) — check the URL")
-            if (it.code == 401 || it.code == 403) throw ServiceException("${s.name} rejected the credentials", 401)
+            if (it.code == 401 || it.code == 403) throw ServiceException(httpAccessMessage(s.name, it.code).orEmpty(), it.code)
             if (it.isSuccessful && s.serviceType == ServiceType.Sabnzbd) sabError(s, text)?.let { e -> throw e }
             if (it.isSuccessful && s.serviceType == ServiceType.Tautulli) app.bosunarr.feature.tautulli.tautulliError(s.name, text)?.let { e -> throw e }
             if (!it.isSuccessful) {
                 val detail = runCatching {
                     val el = AppJson.parseToJsonElement(text)
-                    (el as? kotlinx.serialization.json.JsonObject)?.let { o ->
+                    // Bazarr answers errors with a bare JSON string: "Episode file not found. Path mapping issue?"
+                    (el as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content
+                        ?: (el as? kotlinx.serialization.json.JsonObject)?.let { o ->
                         (o["message"] ?: o["error"] ?: o["errorMessage"])?.let { m -> (m as? kotlinx.serialization.json.JsonPrimitive)?.content }
                     } ?: (el as? kotlinx.serialization.json.JsonArray)?.firstOrNull()?.let { f ->
                         ((f as? kotlinx.serialization.json.JsonObject)?.get("errorMessage") as? kotlinx.serialization.json.JsonPrimitive)?.content
@@ -318,7 +320,7 @@ class ServiceClient(base: OkHttpClient) {
                 http.newCall(req).await()
             } catch (e: IOException) {
                 // Only the login failed; the caller's own request hasn't been sent yet, so trying elsewhere is safe.
-                throw Unreachable(if (e is SocketTimeoutException) "${s.name} timed out" else "${s.name} is unreachable", true)
+                throw Unreachable(describeNetworkError(s.name, e), true)
             }
             res.use {
                 val text = it.body?.string().orEmpty().trim()
@@ -359,7 +361,7 @@ class ServiceClient(base: OkHttpClient) {
                 http.newCall(req).await()
             } catch (e: IOException) {
                 // Only the login failed; the caller's own request hasn't been sent yet, so trying elsewhere is safe.
-                throw Unreachable(if (e is SocketTimeoutException) "${s.name} timed out" else "${s.name} is unreachable", true)
+                throw Unreachable(describeNetworkError(s.name, e), true)
             }
             res.use {
                 val text = it.body?.string().orEmpty()

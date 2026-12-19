@@ -22,6 +22,7 @@ fun friendlyError(raw: String): FriendlyError {
         val msg = when {
             c == 404 -> "$name couldn't find that. Check the address in Settings, including any base path."
             c == 429 -> "$name is busy. Try again in a moment."
+            c == 502 || c == 503 || c == 504 -> "$name (or the proxy in front of it) isn't responding. Try again in a moment, or check that it's running."
             c in 500..599 -> "$name ran into a problem on its side. Try again, or check its logs."
             else -> "$name refused the request."
         }
