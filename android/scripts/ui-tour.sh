@@ -63,17 +63,17 @@ fi
 
 tour() {
   local mode=$1
-  open dashboard;               shot "$mode-01-home" 6
+  open dashboard;               shot "$mode-01-home" 6; expect "$mode home streaming" 'text="Streaming now'
   tab 2; shot "$mode-02-library" 5
   tab 3; shot "$mode-03-discover" 6
   open calendar;                shot "$mode-04-calendar" 5
-  open activity;                shot "$mode-05-activity" 5; expect "$mode activity" 'text="Queue'
+  open activity;                shot "$mode-05-activity" 5; expect "$mode activity" 'text="Media'
   for s in sonarr radarr lidarr prowlarr bazarr jellyseerr qbittorrent jellyfin jellystat wizarr cleanuparr; do
     open "service:demo-$s";     shot "$mode-svc-$s" 5
   done
   open settings;                shot "$mode-09-settings" 4; expect "$mode settings" 'text="Settings"'
   # Regression: a widget/tile link to a tab must land on the tab root, not on Settings restored above it.
-  open activity;                shot "$mode-10-activity-again" 4; expect "$mode activity after settings" 'text="Queue'
+  open activity;                shot "$mode-10-activity-again" 4; expect "$mode activity after settings" 'text="Media'
   open dashboard;               shot "$mode-11-home-again" 4; expect "$mode home after settings" 'text="Services"'
 }
 
@@ -82,7 +82,7 @@ adb shell cmd uimode night yes; tour dark
 adb shell cmd uimode night no
 adb shell settings put system font_scale 1.3
 open dashboard; shot font130-home 6
-open activity;  shot font130-activity 5; expect "font130 activity" 'text="Queue'
+open activity;  shot font130-activity 5; expect "font130 activity" 'text="Media'
 open "service:demo-sonarr"; shot font130-sonarr 5
 adb shell settings put system font_scale 1.0
 
@@ -93,7 +93,7 @@ adb shell wm density 320
 sleep 5; clear_dialogs
 open dashboard;              shot tablet-01-home 6;     expect "tablet home" 'text="Services"'
 open calendar;               shot tablet-04-calendar 5
-open activity;               shot tablet-05-activity 5; expect "tablet activity" 'text="Queue'
+open activity;               shot tablet-05-activity 5; expect "tablet activity" 'text="Media'
 open "service:demo-sonarr";  shot tablet-svc-sonarr 5
 open settings;               shot tablet-09-settings 4; expect "tablet settings" 'text="Settings"'
 adb shell wm size reset

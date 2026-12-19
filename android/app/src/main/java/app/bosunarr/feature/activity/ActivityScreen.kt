@@ -74,6 +74,7 @@ import app.bosunarr.ui.design.rememberFabExpanded
 import app.bosunarr.ui.common.LoadingBox
 import app.bosunarr.ui.common.LocalSnackbar
 import app.bosunarr.ui.common.MessageBox
+import app.bosunarr.ui.theme.rowMeta
 import app.bosunarr.ui.common.OnTabReselected
 import app.bosunarr.feature.usenet.UsenetQueueList
 import app.bosunarr.feature.usenet.isUsenet
@@ -211,9 +212,10 @@ fun ActivityScreen(nav: NavController) {
                     scene = SeaScene.Harbor,
                 )
                 else -> Column(Modifier.fillMaxSize()) {
-                    // "Queue | Torrents | Usenet" as an M3 segmented button (selected: secondaryContainer + check).
-                    // The labels stay plain ("Queue" is what scripts/ui-tour.sh looks for).
-                    val pages = listOf("Queue", "Torrents") + (if (usenet.isNotEmpty()) listOf("Usenet") else emptyList())
+                    // "Media | Torrents | Usenet" as an M3 segmented button (selected: secondaryContainer + check).
+                    // "Media" is the arrs' download queue; the others are the raw client lists. The labels stay
+                    // plain ("Media" is what scripts/ui-tour.sh looks for).
+                    val pages = listOf(MEDIA_TAB, "Torrents") + (if (usenet.isNotEmpty()) listOf("Usenet") else emptyList())
                     SingleChoiceSegmentedButtonRow(
                         Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
                     ) {
@@ -230,7 +232,8 @@ fun ActivityScreen(nav: NavController) {
                         torrentData != null && qbits.isNotEmpty() -> torrents.apply(torrentData.torrents).count { isDownloadingNow(it) }
                         else -> queueData?.let { d -> queue.apply(d.entries).count { it.state == "downloading" } } ?: 0
                     }
-                    if (torrentData != null || queueData != null) ActivityStats(
+                    val mediaEmpty = arrs.isEmpty() || (queueData != null && queue.apply(queueData.entries).isEmpty())
+                    if ((torrentData != null || queueData != null) && showActivityStats(pager.currentPage, mediaEmpty)) ActivityStats(
                         down = torrentData?.down?.takeIf { torrentData.clients.isNotEmpty() },
                         up = torrentData?.up?.takeIf { torrentData.clients.isNotEmpty() },
                         active = activeCount,
@@ -319,7 +322,17 @@ private fun QueuePage(
         val list = controller.apply(data.entries)
         val unreachable = list.isEmpty() && data.errors.size >= arrs.size
         val error = (errorText(data.errors) ?: loader.state.error).takeIf { !unreachable }
+        val explainer = remember(arrs) { mediaExplainer(arrs.map { it.serviceType }) }
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.s)) {
+            // What this tab is, in one line (the empty state says it itself).
+            if (list.isNotEmpty()) item("explainer") {
+                Text(
+                    explainer,
+                    style = MaterialTheme.typography.rowMeta,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.titleInset).padding(bottom = Spacing.xs),
+                )
+            }
             if (error != null) item("error") { ErrorBanner(error, Modifier.padding(bottom = Spacing.s)) }
             if (unreachable) item("unreachable") {
                 ErrorState(
@@ -328,12 +341,14 @@ private fun QueuePage(
                     onRetry = { loader.refresh() },
                 )
             } else if (list.isEmpty()) item("empty") {
-                EmptyState(
+                // Compact (illustration capped at 160 dp) so the text is on screen without scrolling.
+                MessageBox(
                     Icons.Rounded.DownloadDone,
-                    "Calm seas",
-                    hint = "Nothing downloading. New grabs from ${arrNames(arrs)} sail in here.",
-                    modifier = Modifier.fillParentMaxSize().animateItem(),
+                    MEDIA_EMPTY_TITLE,
+                    hint = explainer,
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.l).animateItem(),
                     scene = SeaScene.CalmSeas,
+                    artSize = 160.dp,
                 )
             }
             queueRows(
