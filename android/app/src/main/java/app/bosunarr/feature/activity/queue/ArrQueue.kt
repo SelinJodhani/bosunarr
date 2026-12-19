@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.ServiceType
+import app.bosunarr.feature.services.episodeLabel
 import app.bosunarr.nav.AlbumRoute
 import app.bosunarr.nav.ArtistRoute
 import app.bosunarr.nav.MovieRoute
@@ -142,23 +143,22 @@ fun arrTimeLeft(t: String?): String? {
     }
 }
 
-private fun pad(n: Int) = n.toString().padStart(2, '0')
-
 object ArrQueue {
     private fun api(s: ServiceConfig) = if (s.serviceType == ServiceType.Lidarr) "/api/v1" else "/api/v3"
 
     suspend fun load(s: ServiceConfig): List<QueueEntry> {
         if (s.serviceType == ServiceType.Lidarr) {
-            val page = app.client.get<ArrQueuePage>(s, "/api/v1/queue?page=1&pageSize=1000&includeArtist=true&includeAlbum=true")
+            val page = app.client.get<ArrQueuePage>(s, "/api/v1/queue?page=1&pageSize=1000&includeArtist=true&includeAlbum=true&includeUnknownArtistItems=true")
             return page.records.map { q -> entry(s, q, false) }
         }
         val episode = s.serviceType == ServiceType.Sonarr
-        val include = if (episode) "includeSeries=true&includeEpisode=true" else "includeMovie=true"
+        // Unknown items are downloads the arr couldn't match to its library: exactly the ones that need attention.
+        val include = if (episode) "includeSeries=true&includeEpisode=true&includeUnknownSeriesItems=true" else "includeMovie=true&includeUnknownMovieItems=true"
         val page = app.client.get<ArrQueuePage>(s, "/api/v3/queue?page=1&pageSize=1000&$include")
         return page.records.map { q -> entry(s, q, episode) }
     }
 
-    private fun entry(s: ServiceConfig, q: ArrQueueRecord, episode: Boolean): QueueEntry {
+    internal fun entry(s: ServiceConfig, q: ArrQueueRecord, episode: Boolean): QueueEntry {
         val messages = buildList {
             q.errorMessage?.takeIf { it.isNotBlank() }?.let { add(it) }
             q.statusMessages.forEach { m -> if (m.messages.isNotEmpty()) addAll(m.messages) else m.title?.takeIf { it.isNotBlank() }?.let { add(it) } }
@@ -180,13 +180,14 @@ object ArrQueue {
         val size = q.size.toLong().coerceAtLeast(0)
         val left = q.sizeleft.toLong().coerceIn(0, maxOf(size, 0))
         val ep = q.episode
+        val releaseTitle = q.title.takeIf { it.isNotBlank() } ?: "Unknown download"
         if (s.serviceType == ServiceType.Lidarr) {
             val artist = q.artist?.artistName?.takeIf { it.isNotBlank() }
             val album = q.album?.title?.takeIf { it.isNotBlank() }
             return QueueEntry(
                 serviceId = s.id, serviceName = s.name, queueId = q.id, isEpisode = false,
-                title = listOfNotNull(artist, album).joinToString(" – ").ifBlank { q.title },
-                subtitle = q.title.takeIf { it.isNotBlank() },
+                title = listOfNotNull(artist, album).joinToString(" – ").ifBlank { releaseTitle },
+                subtitle = if (artist == null && album == null) "Not matched to your library" else q.title.takeIf { it.isNotBlank() },
                 progress = if (size > 0) (1f - left.toFloat() / size).coerceIn(0f, 1f) else 0f,
                 size = size, sizeLeft = left, state = state, health = health, messages = messages,
                 timeLeft = arrTimeLeft(q.timeleft), protocol = q.protocol, client = q.downloadClient?.takeIf { it.isNotBlank() },
@@ -201,11 +202,12 @@ object ArrQueue {
             serviceName = s.name,
             queueId = q.id,
             isEpisode = episode,
+            // Unmatched downloads have no series/movie: show the release title (then a generic name) instead of a blank row.
             title = q.series?.title?.takeIf { it.isNotBlank() }
                 ?: q.movie?.let { if (it.year > 0) "${it.title} (${it.year})" else it.title }?.takeIf { it.isNotBlank() }
-                ?: q.title,
-            subtitle = if (ep != null) "S${pad(ep.seasonNumber)}E${pad(ep.episodeNumber)}" + (ep.title?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
-            else q.title.takeIf { it.isNotBlank() },
+                ?: releaseTitle,
+            subtitle = ep?.let { episodeLabel(it.seasonNumber, it.episodeNumber, it.title) }
+                ?: if (q.series == null && q.movie == null) "Not matched to your library" else q.title.takeIf { it.isNotBlank() },
             progress = if (size > 0) (1f - left.toFloat() / size).coerceIn(0f, 1f) else 0f,
             size = size,
             sizeLeft = left,

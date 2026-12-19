@@ -63,6 +63,16 @@ object CrashReporter {
         }
     }
 
+    /**
+     * An error that was caught by a safety net (e.g. the app scope's exception handler) rather than killing the app.
+     * Logged and kept in `last_nonfatal.txt` (redacted, newest only, never uploaded); it doesn't trigger the crash prompt.
+     */
+    fun logNonFatal(error: Throwable) {
+        runCatching { android.util.Log.e("Bosunarr", "Unhandled error in background work", error) }
+        val dir = file?.parentFile ?: return
+        runCatching { File(dir, "last_nonfatal.txt").writeText(report(Thread.currentThread(), error)) }
+    }
+
     fun clear() {
         _pending.value = null
         runCatching { file?.delete() }

@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# UI tour on an emulator: install the debug APK, enter the demo, visit every main screen in light and
+# dark mode (plus a large font pass), save screenshots and fail on any crash / ANR in logcat.
+# Run from android/ with an emulator attached (see .github/workflows/ui-tour.yml).
+set -uo pipefail
+PKG=app.bosunarr.debug
+ACT=app.bosunarr.MainActivity
+OUT=${OUT:-ui-tour}
+mkdir -p "$OUT"
+APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+
+adb install -r -g "$APK"
+adb logcat -c
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml; }
+
+# Tap the first node whose text or content-desc is exactly $1. Returns 1 when not on screen.
+tap_text() {
+  local xml b
+  xml=$(dump)
+  b=$(printf '%s' "$xml" | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+')
+  [ -z "$b" ] && return 1
+  set -- $b
+  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+}
+
+# System "isn't responding" dialogs (slow CI emulators) block the screen: wait them out.
+clear_dialogs() {
+  local i
+  for i in 1 2 3; do
+    dump | grep -q "isn.t responding" || return 0
+    tap_text "Wait" || adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  done
+}
+shot() { sleep "${2:-4}"; clear_dialogs; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+# Bottom navigation slot n (1-5) on a 1080x2400 Pixel 7; tabs are icon-only, so tap by position.
+tab() { clear_dialogs; adb shell input tap $(( 100 + ($1 - 1) * 220 )) 2232; }
+FAILS=0
+# The screen on display must contain $2 (text or content-desc), else the tour fails at the end.
+expect() {
+  if ! dump | grep -q "$2"; then echo "::error::$1: expected '$2' on screen"; FAILS=$((FAILS + 1)); fi
+}
+open() { adb shell am start -n "$PKG/$ACT" --es bosunarr.open "$1" -f 0x34000000 >/dev/null; }
+
+# Let the freshly booted system settle so the launcher doesn't ANR over the app.
+adb shell input keyevent KEYCODE_HOME; sleep 45; clear_dialogs
+adb shell am start -n "$PKG/$ACT" >/dev/null
+shot 00-welcome 8
+# The demo button may sit below the fold on small screens.
+for i in 1 2 3 4; do tap_text "Try the demo" && break; adb shell input swipe 540 1800 540 600 300; sleep 1; done
+sleep 8
+# Android 13+ notification prompt, if the app asks.
+tap_text "Allow" || tap_text "Don’t allow" || true
+clear_dialogs
+if ! dump | grep -qi "demo"; then
+  echo "::error::Could not enter the demo"; dump > "$OUT/no-demo.xml"; adb exec-out screencap -p > "$OUT/no-demo.png"; exit 1
+fi
+
+tour() {
+  local mode=$1
+  open dashboard;               shot "$mode-01-home" 6
+  tab 2; shot "$mode-02-library" 5
+  tab 3; shot "$mode-03-discover" 6
+  open calendar;                shot "$mode-04-calendar" 5
+  open activity;                shot "$mode-05-activity" 5; expect "$mode activity" 'text="Queue'
+  for s in sonarr radarr lidarr prowlarr bazarr jellyseerr qbittorrent jellyfin jellystat wizarr cleanuparr; do
+    open "service:demo-$s";     shot "$mode-svc-$s" 5
+  done
+  open settings;                shot "$mode-09-settings" 4; expect "$mode settings" 'text="Settings"'
+  # Regression: a widget/tile link to a tab must land on the tab root, not on Settings restored above it.
+  open activity;                shot "$mode-10-activity-again" 4; expect "$mode activity after settings" 'text="Queue'
+  open dashboard;               shot "$mode-11-home-again" 4; expect "$mode home after settings" 'text="Services"'
+}
+
+adb shell cmd uimode night no;  tour light
+adb shell cmd uimode night yes; tour dark
+adb shell cmd uimode night no
+adb shell settings put system font_scale 1.3
+open dashboard; shot font130-home 6
+open activity;  shot font130-activity 5; expect "font130 activity" 'text="Queue'
+open "service:demo-sonarr"; shot font130-sonarr 5
+adb shell settings put system font_scale 1.0
+
+adb logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt"; then
+  echo "::error::Crash or ANR during the UI tour"; grep -A25 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -80
+  exit 1
+fi
+if [ "$FAILS" -gt 0 ]; then echo "::error::$FAILS screen check(s) failed"; exit 1; fi
+echo "UI tour clean: $(ls "$OUT"/*.png | wc -l) screenshots"

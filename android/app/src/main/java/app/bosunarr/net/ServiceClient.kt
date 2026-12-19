@@ -225,12 +225,16 @@ class ServiceClient(base: OkHttpClient) {
                 }
             } catch (e: Unreachable) {
                 lastError = ServiceException(e.message ?: "${s.name} is unreachable", 504)
+                // A request that may already have reached the server (e.g. a POST that timed out while waiting for
+                // the answer) must not be sent again to the other address: it could be added or deleted twice.
+                if (!e.safeToRetry) break
             }
         }
         throw lastError ?: ServiceException("${s.name} is unreachable", 504)
     }
 
-    private class Unreachable(message: String) : Exception(message)
+    /** [safeToRetry]: the request can go to the alternate address without risk of being applied twice. */
+    private class Unreachable(message: String, val safeToRetry: Boolean) : Exception(message)
 
     private suspend fun requestAt(s: ServiceConfig, base: String, path: String, method: String, body: RequestBody?, retried: Boolean): String {
         val isQbit = s.serviceType == ServiceType.QBittorrent
@@ -245,7 +249,7 @@ class ServiceClient(base: OkHttpClient) {
         val res = try {
             http.newCall(builder.build()).await()
         } catch (e: IOException) {
-            throw Unreachable(if (e is SocketTimeoutException) "${s.name} timed out" else "${s.name} is unreachable")
+            throw Unreachable(describeNetworkError(s.name, e), mayRetryOnAlternate(method, e))
         }
         res.use {
             val text = it.body?.string().orEmpty()
@@ -267,13 +271,15 @@ class ServiceClient(base: OkHttpClient) {
                 return requestAt(s, base, path, method, body, true)
             }
             if (it.code in 300..399) throw ServiceException("${s.name} redirected to another page (a login?) — check the URL")
-            if (it.code == 401 || it.code == 403) throw ServiceException("${s.name} rejected the credentials", 401)
+            if (it.code == 401 || it.code == 403) throw ServiceException(httpAccessMessage(s.name, it.code).orEmpty(), it.code)
             if (it.isSuccessful && s.serviceType == ServiceType.Sabnzbd) sabError(s, text)?.let { e -> throw e }
             if (it.isSuccessful && s.serviceType == ServiceType.Tautulli) app.bosunarr.feature.tautulli.tautulliError(s.name, text)?.let { e -> throw e }
             if (!it.isSuccessful) {
                 val detail = runCatching {
                     val el = AppJson.parseToJsonElement(text)
-                    (el as? kotlinx.serialization.json.JsonObject)?.let { o ->
+                    // Bazarr answers errors with a bare JSON string: "Episode file not found. Path mapping issue?"
+                    (el as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content
+                        ?: (el as? kotlinx.serialization.json.JsonObject)?.let { o ->
                         (o["message"] ?: o["error"] ?: o["errorMessage"])?.let { m -> (m as? kotlinx.serialization.json.JsonPrimitive)?.content }
                     } ?: (el as? kotlinx.serialization.json.JsonArray)?.firstOrNull()?.let { f ->
                         ((f as? kotlinx.serialization.json.JsonObject)?.get("errorMessage") as? kotlinx.serialization.json.JsonPrimitive)?.content
@@ -313,7 +319,8 @@ class ServiceClient(base: OkHttpClient) {
             val res = try {
                 http.newCall(req).await()
             } catch (e: IOException) {
-                throw Unreachable(if (e is SocketTimeoutException) "${s.name} timed out" else "${s.name} is unreachable")
+                // Only the login failed; the caller's own request hasn't been sent yet, so trying elsewhere is safe.
+                throw Unreachable(describeNetworkError(s.name, e), true)
             }
             res.use {
                 val text = it.body?.string().orEmpty().trim()
@@ -353,7 +360,8 @@ class ServiceClient(base: OkHttpClient) {
             val res = try {
                 http.newCall(req).await()
             } catch (e: IOException) {
-                throw Unreachable(if (e is SocketTimeoutException) "${s.name} timed out" else "${s.name} is unreachable")
+                // Only the login failed; the caller's own request hasn't been sent yet, so trying elsewhere is safe.
+                throw Unreachable(describeNetworkError(s.name, e), true)
             }
             res.use {
                 val text = it.body?.string().orEmpty()
@@ -388,6 +396,25 @@ class ServiceClient(base: OkHttpClient) {
         private val DELUGE_COOKIE = Regex("""(?:^|[\s,;])_session_id=([^;,\s]+)""")
         private const val TR_SESSION = "X-Transmission-Session-Id"
     }
+}
+
+/**
+ * Whether a failed request may be repeated against the alternate address: reads (GET/HEAD) always, anything else only
+ * when the connection was never established (so nothing can have reached the server).
+ */
+internal fun mayRetryOnAlternate(method: String, error: IOException): Boolean =
+    method.equals("GET", ignoreCase = true) || method.equals("HEAD", ignoreCase = true) || connectionNeverEstablished(error)
+
+internal fun connectionNeverEstablished(error: IOException): Boolean = when (error) {
+    is java.net.UnknownHostException, is java.net.ConnectException, is java.net.NoRouteToHostException -> true
+    // The TLS handshake fails before any request bytes are sent.
+    is javax.net.ssl.SSLHandshakeException, is javax.net.ssl.SSLPeerUnverifiedException -> true
+    // A connect timeout is a SocketTimeoutException too; a read timeout (request already sent) is not safe.
+    is SocketTimeoutException -> {
+        val m = error.message.orEmpty()
+        m.contains("connect", ignoreCase = true) && !m.contains("read", ignoreCase = true)
+    }
+    else -> false
 }
 
 data class TestResult(val version: String?, val ms: Int)

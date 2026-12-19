@@ -40,6 +40,19 @@ jobs:
           echo "BOSUNARR_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
           echo "BOSUNARR_VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
 
+      - name: Unit tests and lint
+        run: ./gradlew testDebugUnitTest lintDebug --no-daemon --stacktrace
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            android/app/build/reports/lint-results-debug.*
+            android/app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+
       - name: Signing key
         if: github.event_name != 'pull_request'
         env:

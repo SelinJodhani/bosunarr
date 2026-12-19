@@ -6,6 +6,9 @@ import app.bosunarr.data.ServiceType
 import app.bosunarr.net.AppJson
 import app.bosunarr.net.ServiceException
 import app.bosunarr.net.await
+import app.bosunarr.net.describeNetworkError
+import app.bosunarr.net.httpAccessMessage
+import app.bosunarr.net.mayRetryOnAlternate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -17,7 +20,6 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
-import java.io.InterruptedIOException
 import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
@@ -53,11 +55,13 @@ private suspend fun rawCallOnIo(s: ServiceConfig, path: String, method: String, 
             break
         } catch (e: IOException) {
             failure = e
+            // Same rule as ServiceClient: never replay a write on the other address after it may have been sent.
+            if (!mayRetryOnAlternate(method, e)) break
         }
     }
     if (res == null) {
         val e = failure
-        throw ServiceException(if (e is InterruptedIOException) "${s.name} timed out" else "${s.name} is unreachable", 504)
+        throw ServiceException(if (e != null) describeNetworkError(s.name, e) else "${s.name} is unreachable", 504)
     }
     return res.use { it.code to it.body?.string().orEmpty() }
 }
@@ -66,7 +70,7 @@ private suspend fun rawCallOnIo(s: ServiceConfig, path: String, method: String, 
 internal suspend fun longCall(s: ServiceConfig, path: String, method: String = "GET", json: String? = null, timeoutSec: Long = 90): String {
     val (code, text) = rawCall(s, path, method, json, timeoutSec)
     if (code in 200..299) return text
-    if (code == 401 || code == 403) throw ServiceException("${s.name} rejected the credentials", 401)
+    if (code == 401 || code == 403) throw ServiceException(httpAccessMessage(s.name, code).orEmpty(), code)
     if (code in 300..399) throw ServiceException("${s.name} redirected to another page (a login?) — check the URL", code)
     throw ServiceException(errorDetail(text) ?: "${s.name} returned HTTP $code", code)
 }
@@ -76,6 +80,8 @@ internal fun errorDetail(text: String): String? = runCatching {
     when (val el = AppJson.parseToJsonElement(text)) {
         is JsonObject -> (el["message"] ?: el["error"] ?: el["errorMessage"]).str()
         is JsonArray -> el.mapNotNull { (it as? JsonObject)?.get("errorMessage").str() }.distinct().joinToString(" · ").ifBlank { null }
+        // Bazarr answers errors with a bare JSON string.
+        is JsonPrimitive -> el.takeIf { it.isString }?.content
         else -> null
     }
 }.getOrNull()?.takeIf { it.isNotBlank() && it.length < 300 }
@@ -140,3 +146,11 @@ fun arrPoster(s: ServiceConfig, images: List<ArrImage>?, size: Int = 500, ownerI
 
 /** "S01E05" */
 fun episodeCode(season: Int, episode: Int): String = "S%02dE%02d".format(season, episode)
+
+/** "S01E02", or null when the episode has no numbers at all (season and episode both 0/missing: extras, by-date shows). */
+fun episodeCodeOrNull(season: Int?, episode: Int?): String? =
+    if (season == null || episode == null || (season == 0 && episode == 0)) null else episodeCode(season, episode)
+
+/** "S01E02 · Title", just the title or just the code; null when there's neither. "TBA" and blank titles are dropped. */
+fun episodeLabel(season: Int?, episode: Int?, title: String?): String? =
+    listOfNotNull(episodeCodeOrNull(season, episode), title?.takeIf { it.isNotBlank() && it != "TBA" }).joinToString(" · ").ifBlank { null }

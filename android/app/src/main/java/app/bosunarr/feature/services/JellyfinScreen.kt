@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.data.ServiceType
 import app.bosunarr.net.isMediaBrowserId
 import app.bosunarr.net.mediaBrowserLatestPath
 import app.bosunarr.net.mediaBrowserLibrariesPath
@@ -79,9 +80,14 @@ internal data class JfInfo(
     @SerialName("ServerName") val serverName: String? = null,
     @SerialName("Version") val version: String? = null,
     @SerialName("OperatingSystemDisplayName") val os: String? = null,
+    /** Newer servers leave the display name blank (it is deprecated); this one is always there. */
+    @SerialName("OperatingSystem") val osName: String? = null,
     @SerialName("HasPendingRestart") val restartPending: Boolean = false,
+    /** Emby only: Jellyfin deprecated this flag and never sets it, so it must not be read as "up to date". */
     @SerialName("HasUpdateAvailable") val updateAvailable: Boolean = false,
-)
+) {
+    val osLabel: String? get() = os?.takeIf { it.isNotBlank() } ?: osName?.takeIf { it.isNotBlank() }
+}
 
 @Serializable
 internal data class JfCounts(
@@ -263,7 +269,7 @@ internal fun nowPlaying(s: ServiceConfig, x: JfSession): NowPlaying? {
         user = x.user ?: "Someone",
         device = listOfNotNull(x.client, x.device).filter { d -> d.isNotBlank() }.joinToString(" · "),
         title = (if (isEp) it.seriesName else null) ?: it.name ?: "Unknown",
-        subtitle = if (isEp) "${episodeCode(it.season ?: 0, it.episode ?: 0)} · ${it.name.orEmpty()}" else it.year?.toString(),
+        subtitle = if (isEp) episodeLabel(it.season, it.episode, it.name) else it.year?.toString(),
         poster = posterOf(s, it),
         position = ((x.playState.position ?: 0) / TICKS).coerceAtLeast(0.0),
         runtime = ((it.runTimeTicks ?: 0) / TICKS).coerceAtLeast(0.0),
@@ -331,11 +337,12 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
                     SectionCard("Server", icon = Icons.Rounded.Dns) {
                         CardLoad(overview, placeholder = { SkeletonRows(2, rowHeight = 20.dp); StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), RoundedCornerShape(16.dp)) } } }) { o ->
                             InfoLine("Name", o.info.serverName ?: s.name)
-                            o.info.os?.let { InfoLine("System", it) }
-                            if (o.info.restartPending || o.info.updateAvailable) {
+                            o.info.osLabel?.let { InfoLine("System", it) }
+                            val updateAvailable = o.info.updateAvailable && s.serviceType == ServiceType.Emby
+                            if (o.info.restartPending || updateAvailable) {
                                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (o.info.restartPending) Tag("Restart pending", container = MaterialTheme.colorScheme.tertiaryContainer, content = MaterialTheme.colorScheme.onTertiaryContainer)
-                                    if (o.info.updateAvailable) Tag("Update available", container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    if (updateAvailable) Tag("Update available", container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             }
                             o.counts?.let { c ->

@@ -2,6 +2,7 @@ package app.bosunarr
 
 import android.app.Application
 import app.bosunarr.notify.NotifyScheduler
+import app.bosunarr.ui.common.CrashReporter
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -14,6 +15,8 @@ import coil3.request.crossfade
 class BosunarrApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        // First, so crashes in widgets, workers and tiles (which never open MainActivity) are captured too.
+        CrashReporter.install(this)
         container = AppContainer(this)
         NotifyScheduler.sync(this)
     }

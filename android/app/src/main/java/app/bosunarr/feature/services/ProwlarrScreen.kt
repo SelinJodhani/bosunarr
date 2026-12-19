@@ -134,19 +134,30 @@ private data class PTestResult(val id: Int = 0, val isValid: Boolean = true, val
 
 private data class IndexerRow(val i: PIndexer, val failingSince: Instant?, val disabledTill: Instant?)
 
-private data class ProwlarrOverview(val version: String?, val health: List<PHealth>, val indexers: List<IndexerRow>)
+/** [healthKnown] / [statusKnown] are false when Prowlarr's `/health` or `/indexerstatus` call failed: say "unknown", not "all good". */
+private data class ProwlarrOverview(
+    val version: String?,
+    val health: List<PHealth>,
+    val indexers: List<IndexerRow>,
+    val healthKnown: Boolean = true,
+    val statusKnown: Boolean = true,
+)
 
 private suspend fun loadProwlarr(s: ServiceConfig): ProwlarrOverview = coroutineScope {
     val c = app.client
     val status = async { runCatching { c.get<PStatus>(s, "/api/v1/system/status") }.getOrNull() }
-    val health = async { runCatching { c.get<List<PHealth>>(s, "/api/v1/health") }.getOrDefault(emptyList()) }
-    val statuses = async { runCatching { c.get<List<PIndexerStatus>>(s, "/api/v1/indexerstatus") }.getOrDefault(emptyList()) }
+    val health = async { runCatching { c.get<List<PHealth>>(s, "/api/v1/health") } }
+    val statuses = async { runCatching { c.get<List<PIndexerStatus>>(s, "/api/v1/indexerstatus") } }
     val list = c.get<List<PIndexer>>(s, "/api/v1/indexer")
     val now = Instant.now()
-    val byId = statuses.await().associateBy { it.indexerId }
+    val healthResult = health.await()
+    val statusResult = statuses.await()
+    val byId = statusResult.getOrDefault(emptyList()).associateBy { it.indexerId }
     ProwlarrOverview(
         version = status.await()?.version,
-        health = health.await().filter { !it.message.isNullOrBlank() && it.type?.lowercase() in setOf("notice", "warning", "error") },
+        healthKnown = healthResult.isSuccess,
+        statusKnown = statusResult.isSuccess,
+        health = healthResult.getOrDefault(emptyList()).filter { !it.message.isNullOrBlank() && it.type?.lowercase() in setOf("notice", "warning", "error") },
         indexers = list.map { i ->
             val st = byId[i.id]
             val till = parseInstant(st?.disabledTill)?.takeIf { it.isAfter(now) }
@@ -197,7 +208,8 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
                 StatTile("Indexers", o.indexers.size.toString(), Modifier.weight(1f))
                 StatTile("Enabled", o.indexers.count { it.i.enable }.toString(), Modifier.weight(1f))
                 val failing = o.indexers.count { it.failingSince != null }
-                StatTile("Failing", failing.toString(), Modifier.weight(1f), tint = if (failing > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                if (o.statusKnown) StatTile("Failing", failing.toString(), Modifier.weight(1f), tint = if (failing > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                else StatTile("Failing", "Unknown", Modifier.weight(1f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item("test") {
@@ -214,8 +226,10 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
                 Text(if (busy) "Testing indexers…" else "Test all indexers")
             }
         }
-        if (o != null && o.health.isNotEmpty()) item("health") {
+        if (o != null && (o.health.isNotEmpty() || !o.healthKnown || !o.statusKnown)) item("health") {
             SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
+                if (!o.healthKnown) HealthRow("warning", "Couldn't read Prowlarr's health checks, so its status is unknown. Pull to refresh.")
+                if (!o.statusKnown) HealthRow("warning", "Couldn't read which indexers are failing, so they're shown without a status. Pull to refresh.")
                 o.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = h.source) }
             }
         }
@@ -225,7 +239,7 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
                     if (ov.indexers.isEmpty()) CardEmpty("No indexers yet — add them in Prowlarr")
                     ov.indexers.forEachIndexed { idx, r ->
                         if (idx > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        IndexerItem(r)
+                        IndexerItem(r, ov.statusKnown)
                     }
                 }
             }
@@ -235,12 +249,13 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
 }
 
 @Composable
-private fun IndexerItem(r: IndexerRow) {
+private fun IndexerItem(r: IndexerRow, statusKnown: Boolean = true) {
     val i = r.i
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         StatusDot(
             when {
                 !i.enable -> MaterialTheme.colorScheme.outline
+                !statusKnown -> MaterialTheme.colorScheme.outline
                 r.failingSince != null -> MaterialTheme.colorScheme.error
                 else -> okColor()
             },

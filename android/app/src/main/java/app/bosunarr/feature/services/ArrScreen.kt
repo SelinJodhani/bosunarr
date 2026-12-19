@@ -516,7 +516,7 @@ private suspend fun loadHistory(s: ServiceConfig, filter: HistoryFilter): List<H
         HistoryRow(
             key = "h:${h.id}",
             title = if (sonarr) h.series?.title ?: "Unknown series" else h.movie?.let { m -> m.title + if (m.year > 0) " (${m.year})" else "" } ?: "Unknown movie",
-            subtitle = h.episode?.let { e -> episodeCode(e.seasonNumber, e.episodeNumber) + (e.title?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") },
+            subtitle = h.episode?.let { e -> episodeLabel(e.seasonNumber, e.episodeNumber, e.title) },
             event = label,
             tone = tone,
             source = h.sourceTitle,

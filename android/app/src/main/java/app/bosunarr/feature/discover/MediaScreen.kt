@@ -116,6 +116,8 @@ data class MediaDetail(
     val can4k: Boolean,
     val canManage: Boolean,
     val servers: List<ArrServer>,
+    /** The Seerr user may request (REQUEST permission, not just Manage requests). */
+    val canRequest: Boolean = true,
 ) {
     val isMovie get() = type == "movie"
     val regularOpen get() = if (isMovie) item.status == Avail.None else seasons.any { it.status == Avail.None }
@@ -126,13 +128,14 @@ data class MediaDetail(
 suspend fun loadDetail(s: ServiceConfig, type: String, id: Int): MediaDetail = coroutineScope {
     val servers = async { Seerr.servers(s, type) }
     val manage = async { Seerr.canManage(s) }
-    val d = Seerr.detail(s, type, id)
+    val request = async { Seerr.canRequest(s) }
+    val d =Seerr.detail(s, type, id)
     val item = SeerrResult(
         id = id, mediaType = type, title = d.title, name = d.name, posterPath = d.posterPath, backdropPath = d.backdropPath,
         releaseDate = d.releaseDate, firstAirDate = d.firstAirDate, voteAverage = d.voteAverage, mediaInfo = d.mediaInfo,
     ).toItem() ?: throw IllegalStateException("Not found")
     Peek.remember(listOf(item))
-    MediaDetail(type, d, item, seasonsOf(type, d), servers.await().any { it.is4k }, manage.await(), servers.await())
+    MediaDetail(type, d, item, seasonsOf(type, d), servers.await().any { it.is4k }, manage.await(), servers.await(), request.await())
 }
 
 /** Per-season status per copy; a pending/approved request counts even before Seerr updates the season rows. */
@@ -395,7 +398,7 @@ private fun StatusAndActions(m: MediaDetail?, item: MediaItem?, ratings: List<Se
         }
         when {
             m == null -> Box(Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-            !m.canManage -> Unit
+            !m.canRequest -> Unit
             else -> {
                 val buttons = requestButtons(m)
                 if (buttons.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -134,7 +134,8 @@ fun ActivityScreen(nav: NavController) {
             )
         },
         floatingActionButton = {
-            if (qbits.isNotEmpty() && !listState.selecting) {
+            // Page 2 is Usenet: "Add torrent" makes no sense there (NZBs are added from the Usenet service screen).
+            if (qbits.isNotEmpty() && !listState.selecting && pager.currentPage != 2) {
                 val atTop by remember {
                     derivedStateOf {
                         val l = if (pager.currentPage == 0) queueList else torrentList
@@ -423,7 +424,7 @@ fun TorrentListBody(
             torrentRows(visible, state, showClient, onOpen = { openKey = it.key })
         }
         SelectionBar(
-            state, base, controller,
+            state, visible, controller,
             categories = { t -> data.categoriesOf(t.serviceId) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
         )

@@ -13,6 +13,7 @@ import app.bosunarr.feature.music.LidarrAlbum
 import app.bosunarr.feature.music.albumCover
 import app.bosunarr.feature.music.albumStatus
 import app.bosunarr.feature.music.releaseDay
+import app.bosunarr.feature.services.episodeLabel
 import app.bosunarr.nav.AlbumRoute
 import app.bosunarr.nav.MovieRoute
 import app.bosunarr.nav.SeriesRoute
@@ -192,7 +193,8 @@ object CalendarApi {
                 releases = listOf(Release.Airing),
                 title = sr.title,
                 year = sr.year.takeIf { it > 0 },
-                episodeLabel = "S${pad(e.seasonNumber)}E${pad(e.episodeNumber)}" + (e.title?.takeIf { it.isNotBlank() && it != "TBA" }?.let { " · $it" } ?: ""),
+                // Never null for an episode (the screen counts rows with a label as episodes).
+                episodeLabel = episodeLabel(e.seasonNumber, e.episodeNumber, e.title) ?: "Episode",
                 marker = marker,
                 day = at.atZone(zone).toLocalDate(),
                 time = at,

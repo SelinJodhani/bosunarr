@@ -113,7 +113,7 @@ internal object WidgetData {
     private suspend fun whisparrHashes(): Set<String> {
         val ws = app.services.value.filter { it.serviceType == ServiceType.Whisparr }
         return fanOut(ws) { s ->
-            val page = app.client.json(s, "/api/v3/queue?page=1&pageSize=1000") as? JsonObject
+            val page = app.client.json(s, "/api/v3/queue?page=1&pageSize=1000&includeUnknownMovieItems=true") as? JsonObject
             (page?.get("records") as? JsonArray).orEmpty().mapNotNull { r ->
                 ((r as? JsonObject)?.get("downloadId") as? JsonPrimitive)?.content?.lowercase()
             }

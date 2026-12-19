@@ -8,6 +8,8 @@ import app.bosunarr.data.ServiceType
 import app.bosunarr.demo.Demo
 import app.bosunarr.demo.DemoInterceptor
 import app.bosunarr.net.ServiceClient
+import app.bosunarr.ui.common.CrashReporter
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +24,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Fire-and-forget work that throws is logged (see [CrashReporter.logNonFatal]) instead of crashing the app. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> CrashReporter.logNonFatal(e) })
     private val store = SecureStore(context)
 
     // The demo interceptor answers requests to the demo services (*.bosunarr.invalid) locally; others pass through.
@@ -37,6 +40,10 @@ class AppContainer(context: Context) {
     private val _services = MutableStateFlow<List<ServiceConfig>>(emptyList())
     val state: StateFlow<AppState?> = _state
     val services: StateFlow<List<ServiceConfig>> = _services
+
+    /** True when saved services had to be reset because the encryption key was lost (shown once to the user). */
+    val storeResetNotice: StateFlow<Boolean> get() = store.resetNotice
+    fun dismissStoreResetNotice() = store.dismissResetNotice()
 
     init {
         // One collector, services first: anything that sees `state != null` also sees the loaded services

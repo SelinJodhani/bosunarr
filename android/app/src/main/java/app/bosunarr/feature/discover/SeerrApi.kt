@@ -354,7 +354,9 @@ object Seerr {
     suspend fun servers(s: ServiceConfig, type: String): List<ArrServer> {
         val key = "${s.id}:$type"
         serverCache[key]?.takeIf { System.currentTimeMillis() - it.at < 600_000 }?.let { return it.value }
-        val list = runCatchingCancellable { app.client.get<List<ArrServer>>(s, "/api/v1/service/${if (type == "movie") "radarr" else "sonarr"}") }.getOrElse { emptyList() }
+        val result = runCatchingCancellable { app.client.get<List<ArrServer>>(s, "/api/v1/service/${if (type == "movie") "radarr" else "sonarr"}") }
+        // A failed lookup isn't cached: one transient error would hide the 4K and Advanced options for 10 minutes.
+        val list = result.getOrElse { return emptyList() }
         serverCache[key] = Timed(System.currentTimeMillis(), list)
         return list
     }
@@ -371,7 +373,23 @@ object Seerr {
     }
 
     /** Admin (2) or Manage requests (16). If we can't tell, assume yes: an API key acts as the admin. */
-    suspend fun canManage(s: ServiceConfig): Boolean = me(s)?.let { it.permissions and (2L or 16L) != 0L } ?: true
+    suspend fun canManage(s: ServiceConfig): Boolean = me(s)?.let { canManage(it.permissions) } ?: true
+
+    /** May this user make requests at all? If we can't tell, assume yes (an API key acts as the admin). */
+    suspend fun canRequest(s: ServiceConfig): Boolean = me(s)?.let { canRequest(it.permissions) } ?: true
+
+    internal fun canManage(permissions: Long): Boolean = permissions and (PERM_ADMIN or PERM_MANAGE_REQUESTS) != 0L
+
+    /** Admin, Request, Request 4K, or the movie-only / series-only request permissions (Overseerr/Jellyseerr bit flags). */
+    internal fun canRequest(permissions: Long): Boolean =
+        permissions and (PERM_ADMIN or PERM_REQUEST or PERM_REQUEST_4K or PERM_REQUEST_MOVIE or PERM_REQUEST_TV) != 0L
+
+    private const val PERM_ADMIN = 2L
+    private const val PERM_MANAGE_REQUESTS = 16L
+    private const val PERM_REQUEST = 32L
+    private const val PERM_REQUEST_4K = 1024L
+    private const val PERM_REQUEST_MOVIE = 262144L
+    private const val PERM_REQUEST_TV = 524288L
 
     suspend fun count(s: ServiceConfig): SeerrRequestCount = app.client.get(s, "/api/v1/request/count")
 

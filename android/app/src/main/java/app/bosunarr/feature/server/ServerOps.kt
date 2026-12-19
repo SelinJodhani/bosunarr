@@ -70,7 +70,9 @@ echo @@mem; cat /proc/meminfo
 """
 
 private val OVERVIEW_TAIL = """
-echo @@df; df -P -k -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null || df -P -k
+echo @@df; T=; command -v timeout >/dev/null 2>&1 && T="timeout -s KILL 5"
+${'$'}T df -P -k -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null; rc=${'$'}?
+if [ ${'$'}rc -ne 0 ] && [ ${'$'}rc -ne 124 ] && [ ${'$'}rc -ne 137 ]; then ${'$'}T df -P -k 2>/dev/null; fi
 echo @@temp; for z in /sys/class/thermal/thermal_zone*; do [ -r "${'$'}z/temp" ] && echo "${'$'}(cat "${'$'}z/type" 2>/dev/null) ${'$'}(cat "${'$'}z/temp")"; done 2>/dev/null
 echo @@hwmon; for h in /sys/class/hwmon/hwmon*; do n=${'$'}(cat "${'$'}h/name" 2>/dev/null); for t in "${'$'}h"/temp*_input; do [ -r "${'$'}t" ] && echo "${'$'}n ${'$'}(cat "${'$'}{t%_input}_label" 2>/dev/null | tr ' ' '_') ${'$'}(cat "${'$'}t")"; done; done 2>/dev/null
 echo @@end

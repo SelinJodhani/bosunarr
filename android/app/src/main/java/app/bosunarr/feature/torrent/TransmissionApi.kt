@@ -289,9 +289,30 @@ object Transmission {
     suspend fun delete(s: ServiceConfig, hashes: Collection<String>, deleteFiles: Boolean) =
         act(s, "torrent-remove", hashes, buildJsonObject { put("delete-local-data", deleteFiles) })
 
-    /** The "category" is the label list reduced to one label (or none). */
-    suspend fun setCategory(s: ServiceConfig, hashes: Collection<String>, category: String) =
-        act(s, "torrent-set", hashes, buildJsonObject { put("labels", if (category.isEmpty()) JsonArray(emptyList()) else strings(category)) })
+    /**
+     * The "category" is the first label. Changing it keeps the torrent's other labels (they show up as tags), so the
+     * current labels are fetched and torrents that end up with the same list are updated in one call.
+     */
+    suspend fun setCategory(s: ServiceConfig, hashes: Collection<String>, category: String) {
+        if (hashes.isEmpty()) return
+        val current = call(s, "torrent-get", buildJsonObject {
+            put("ids", ids(hashes))
+            put("fields", strings("hashString", "labels"))
+        })["torrents"].jArr().orEmpty().mapNotNull { it.jObj() }
+        val labelsByHash = current.mapNotNull { o ->
+            val h = o["hashString"].jText()?.lowercase() ?: return@mapNotNull null
+            h to o["labels"].jArr()?.mapNotNull { it.jText()?.trim()?.takeIf { l -> l.isNotEmpty() } }.orEmpty()
+        }.toMap()
+        hashes.groupBy { h -> withCategoryLabel(labelsByHash[h.lowercase()].orEmpty(), category) }.forEach { (labels, group) ->
+            act(s, "torrent-set", group, buildJsonObject { put("labels", strings(labels)) })
+        }
+    }
+
+    /** [labels] with only the first one (the category) swapped for [category]; an empty [category] just removes it. */
+    internal fun withCategoryLabel(labels: List<String>, category: String): List<String> {
+        val rest = labels.drop(1).filter { !it.equals(category, ignoreCase = true) }
+        return if (category.isEmpty()) rest else listOf(category) + rest
+    }
 
     /** qBittorrent priorities in: 0 skip, 1 normal, 6/7 high (Transmission has low/normal/high). */
     suspend fun setFilePriority(s: ServiceConfig, hash: String, indexes: Collection<Int>, priority: Int) {

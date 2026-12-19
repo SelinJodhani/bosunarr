@@ -21,14 +21,12 @@ import kotlinx.coroutines.launch
 import app.bosunarr.notify.NotifyLinks
 import app.bosunarr.ui.AppRoot
 import app.bosunarr.widget.DeepLink
-import app.bosunarr.ui.common.CrashReporter
 import app.bosunarr.update.Updater
 import app.bosunarr.ui.theme.BosunarrTheme
 
 // FragmentActivity (a ComponentActivity) because androidx.biometric's BiometricPrompt needs one for the app lock.
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        CrashReporter.install(this)
         val splash = installSplashScreen()
         // Hold the splash until the encrypted store is read (usually a few ms) so the first frame is the real
         // screen, never an empty one; capped so a slow disk can't keep the app on the splash.

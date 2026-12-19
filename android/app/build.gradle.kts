@@ -62,6 +62,13 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Lint reports in CI but doesn't fail the build yet: the first run's findings are triaged, then a baseline
+    // (lint-baseline.xml) is committed and abortOnError turned back on.
+    lint {
+        abortOnError = false
+        checkDependencies = false
+    }
 }
 
 kotlin {

@@ -7,7 +7,8 @@ import app.bosunarr.feature.services.ArrImage
 import app.bosunarr.feature.services.ImageRef
 import app.bosunarr.feature.services.arrPoster
 import app.bosunarr.feature.services.enc
-import app.bosunarr.feature.services.episodeCode
+import app.bosunarr.feature.services.episodeCodeOrNull
+import app.bosunarr.feature.services.episodeLabel
 import app.bosunarr.nav.MovieRoute
 import app.bosunarr.nav.SeriesRoute
 import app.bosunarr.net.ServiceException
@@ -218,7 +219,7 @@ suspend fun loadUpNext(arrs: List<ServiceConfig>, days: Long = 14, limit: Int = 
                 UpNextItem(
                     key = if (sr.tvdbId > 0) "e:${sr.tvdbId}:${e.seasonNumber}:${e.episodeNumber}" else "e:${s.id}:${e.id}",
                     title = sr.title,
-                    subtitle = episodeCode(e.seasonNumber, e.episodeNumber) + (e.title?.takeIf { it.isNotBlank() && it != "TBA" }?.let { " · $it" } ?: ""),
+                    subtitle = episodeLabel(e.seasonNumber, e.episodeNumber, e.title) ?: "Episode",
                     at = at,
                     allDay = false,
                     hasFile = e.hasFile,
@@ -377,7 +378,7 @@ suspend fun loadRecentFromArrs(arrs: List<ServiceConfig>, limit: Int = 16): Rece
                     RecentItem(
                         key = "s:${s.id}:$seriesId",
                         title = first.series!!.title,
-                        subtitle = if (recs.size > 1) "${recs.size} episodes" else ep?.let { episodeCode(it.seasonNumber, it.episodeNumber) },
+                        subtitle = if (recs.size > 1) "${recs.size} episodes" else ep?.let { episodeCodeOrNull(it.seasonNumber, it.episodeNumber) },
                         at = parseInstant(first.date),
                         service = s,
                         poster = arrPoster(s, first.series.images, ownerId = seriesId),
