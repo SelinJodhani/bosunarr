@@ -120,7 +120,7 @@ fun ScreenScaffold(
                         Row(Modifier.alpha(alpha), verticalAlignment = Alignment.CenterVertically) {
                             if (titleIcon != null) {
                                 titleIcon()
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(Spacing.m))
                             }
                             Column {
                                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)

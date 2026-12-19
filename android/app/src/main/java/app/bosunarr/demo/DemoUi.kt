@@ -56,6 +56,7 @@ import app.bosunarr.nav.OnboardingRoute
 import app.bosunarr.ui.design.ConfirmSheet
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.chipLabel
 import app.bosunarr.ui.theme.emphasized
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.heightIn
@@ -126,9 +127,9 @@ fun DemoBanner(nav: NavController, modifier: Modifier = Modifier) {
                 // Above the tab bar (80dp, drawn by each tab screen) and the gesture bar.
                 modifier = Modifier.navigationBarsPadding().padding(bottom = 92.dp),
             ) {
-                Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = Spacing.l, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Science, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(Spacing.s))
                     Text("Demo mode", style = MaterialTheme.typography.labelLarge)
                     Text(" · ", style = MaterialTheme.typography.labelLarge)
                     TextButton(onClick = { scope.launch { exitDemo(nav) } }) {
@@ -157,10 +158,10 @@ fun DemoChip(nav: NavController) {
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         modifier = Modifier.padding(end = Spacing.xs),
     ) {
-        Row(Modifier.padding(horizontal = Spacing.m, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs + Spacing.xxs), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Science, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Demo", style = MaterialTheme.typography.labelLarge.emphasized())
+            Spacer(Modifier.width(Spacing.xs + Spacing.xxs))
+            Text("Demo", style = MaterialTheme.typography.chipLabel)
         }
     }
     if (confirm) {

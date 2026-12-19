@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.R
 import app.bosunarr.data.ServiceType
+import app.bosunarr.ui.theme.ServiceIconDarkMix
+import app.bosunarr.ui.theme.ServiceIconUnknownBrand
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -61,10 +63,8 @@ fun serviceGlyph(type: ServiceType?): Int = when (type) {
 @Immutable
 data class ServiceIconColors(val container: Color, val glyph: Color)
 
-/** Neutral brand for unknown services (the Server grey-blue). */
-private val UnknownBrand = Color(0xFF7C8DA6)
-/** Dark-theme background the dark tint is mixed towards (icons.html: #0E1514). */
-private val DarkMix = Color(0xFF0E1514)
+private val UnknownBrand = ServiceIconUnknownBrand
+private val DarkMix = ServiceIconDarkMix
 
 /** 0–255 channels of [c]. */
 private fun channels(c: Color): IntArray = intArrayOf((c.red * 255f).roundToInt(), (c.green * 255f).roundToInt(), (c.blue * 255f).roundToInt())

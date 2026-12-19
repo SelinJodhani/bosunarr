@@ -17,8 +17,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.R
+import app.bosunarr.ui.theme.BrandMarkGradient
 
-private val MarkGradient = listOf(Color(0xFF5B45A8), Color(0xFF3B2A7A), Color(0xFF22184D))
+private val MarkGradient = BrandMarkGradient
 
 /**
  * The app icon drawn in-app (welcome, About, empty dashboard): the launcher's violet background and sailboat

@@ -12,6 +12,15 @@ import androidx.compose.ui.graphics.Color
  * surfaceContainer (--s2, chips/fields/nav), surfaceContainerHigh (--s3, row icon circles, tracks).
  */
 
+/** The launcher icon's violet background, for the in-app mark (ui/common/AppMark.kt). */
+val BrandMarkGradient: List<Color> = listOf(Color(0xFF5B45A8), Color(0xFF3B2A7A), Color(0xFF22184D))
+
+/** Brand colour for unknown service types in the tonal icon family (the Server grey-blue). */
+val ServiceIconUnknownBrand = Color(0xFF7C8DA6)
+
+/** Dark background the dark-theme service icon tint mixes towards (docs/design/icons.html: #0E1514). */
+val ServiceIconDarkMix = Color(0xFF0E1514)
+
 internal val BrandLight: ColorScheme = lightColorScheme(
     primary = Color(0xFF00696B),
     onPrimary = Color(0xFFFFFFFF),

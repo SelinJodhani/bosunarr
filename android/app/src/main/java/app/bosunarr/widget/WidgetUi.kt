@@ -45,6 +45,7 @@ import app.bosunarr.R
 import app.bosunarr.data.ServiceType
 import app.bosunarr.ui.design.serviceGlyph
 import app.bosunarr.ui.design.serviceIconColors
+import app.bosunarr.ui.theme.ServiceIconUnknownBrand
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -180,7 +181,7 @@ internal fun isRefreshing(since: Long): Boolean = since > 0 && System.currentTim
 @Composable
 internal fun WidgetServiceIcon(type: String, size: Dp, description: String?) {
     val t = ServiceType.of(type)
-    val brand = t?.color ?: Color(0xFF7C8DA6)
+    val brand = t?.color ?: ServiceIconUnknownBrand
     val light = serviceIconColors(brand, dark = false)
     val dark = serviceIconColors(brand, dark = true)
     Box(

@@ -44,6 +44,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.bosunarr.ui.common.AppMark
+import app.bosunarr.ui.theme.Spacing
 
 /**
  * BIOMETRIC_STRONG or the device credential. Android 10 doesn't support that combination (only from 11), so it
@@ -135,7 +136,7 @@ private fun LockScreen() {
     BackHandler { (ctx as? Activity ?: activity)?.moveTaskToBack(true) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppMark(size = 96.dp)
                 Spacer(Modifier.height(16.dp))

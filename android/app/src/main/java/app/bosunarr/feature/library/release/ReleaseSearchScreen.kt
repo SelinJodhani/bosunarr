@@ -551,7 +551,7 @@ private fun ReleaseRow(
             }
         }
         AnimatedVisibility(open) {
-            Column(Modifier.padding(top = 6.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(top = Spacing.s, end = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 if (r.rejected) r.rejections.forEach {
                     Text("•  $it", style = MaterialTheme.typography.bodySmall, color = cs.error, modifier = Modifier.padding(start = 22.dp))
                 }
