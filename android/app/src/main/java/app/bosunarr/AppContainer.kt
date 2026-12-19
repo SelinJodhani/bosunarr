@@ -38,6 +38,10 @@ class AppContainer(context: Context) {
     val state: StateFlow<AppState?> = _state
     val services: StateFlow<List<ServiceConfig>> = _services
 
+    /** True when saved services had to be reset because the encryption key was lost (shown once to the user). */
+    val storeResetNotice: StateFlow<Boolean> get() = store.resetNotice
+    fun dismissStoreResetNotice() = store.dismissResetNotice()
+
     init {
         // One collector, services first: anything that sees `state != null` also sees the loaded services
         // (no "no services yet" flash, and a magnet shared into a cold app isn't dropped).

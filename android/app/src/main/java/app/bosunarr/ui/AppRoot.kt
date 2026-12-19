@@ -78,6 +78,7 @@ import app.bosunarr.nav.LibraryRoute
 import app.bosunarr.nav.OnboardingRoute
 import app.bosunarr.nav.ServiceRoute
 import app.bosunarr.ui.common.CrashReportPrompt
+import app.bosunarr.ui.common.StorageResetPrompt
 import app.bosunarr.ui.common.LicencesRoute
 import app.bosunarr.ui.common.LicencesScreen
 import app.bosunarr.ui.common.LocalSnackbar
@@ -163,6 +164,7 @@ fun AppRoot() {
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
         UpdatePrompt()
         CrashReportPrompt()
+        StorageResetPrompt()
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             snackbarHost = {
