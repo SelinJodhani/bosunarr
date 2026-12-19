@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.net.ServiceException
 import app.bosunarr.net.userMessage
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -185,10 +187,10 @@ fun AddNzbSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            Text("Add NZB", style = MaterialTheme.typography.titleLarge)
+            Text("Add NZB", style = MaterialTheme.typography.headlineSmall.emphasized())
 
             if (clients.size > 1) {
                 if (clients.size <= 3) {
@@ -231,12 +233,12 @@ fun AddNzbSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { picker.launch(arrayOf("application/x-nzb", "application/xml", "text/xml", "application/octet-stream", "*/*")) }) {
                     Icon(Icons.Rounded.AttachFile, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
+                    Spacer(Modifier.size(Spacing.s))
                     Text(".nzb file")
                 }
             }
             if (files.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     files.forEach { f ->
                         InputChip(
                             selected = false,
@@ -273,17 +275,17 @@ fun AddNzbSheet(
 
             if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
 
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Row(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
                 TextButton(onClick = { scope.launch { sheet.hide(); onDismiss() } }) { Text("Cancel") }
                 Button(onClick = ::submit, enabled = !busy && client != null && (links.isNotBlank() || files.isNotEmpty())) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.size(8.dp))
+                        Spacer(Modifier.size(Spacing.s))
                     }
                     Text("Add")
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

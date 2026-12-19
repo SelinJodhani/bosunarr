@@ -1,58 +1,48 @@
 package app.bosunarr.feature.usenet
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.feature.services.ActionGroup
+import app.bosunarr.feature.services.InfoGroup
+import app.bosunarr.feature.services.InfoItem
+import app.bosunarr.feature.services.ServiceAction
 import app.bosunarr.feature.services.ServiceFrame
+import app.bosunarr.feature.services.ServiceStats
+import app.bosunarr.feature.services.StatTile
 import app.bosunarr.feature.services.TabbedBody
 import app.bosunarr.feature.services.warnColor
-import app.bosunarr.ui.common.SectionTitle
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.eta
 import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.rememberFabExpanded
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.delay
 
 /** SABnzbd's own screen (opened from ServiceScreen dispatch). */
@@ -65,7 +55,10 @@ fun NzbgetServiceScreen(service: ServiceConfig, nav: NavController) = UsenetServ
 
 private val PAUSE_FOR = listOf(15 to "For 15 minutes", 60 to "For 1 hour", 180 to "For 3 hours", 720 to "For 12 hours")
 
-/** Header with speed / time left / size left / disk free, pause-resume and speed limit; Queue and History tabs. */
+/**
+ * The shared service template: headline numbers ([ServiceStats]: speed, time left, left), facts ([InfoGroup]: limit,
+ * disk free, today), actions ([ActionGroup]: pause/resume, speed limit); Queue and History tabs.
+ */
 @Composable
 private fun UsenetServiceScreen(service: ServiceConfig, nav: NavController) {
     val services by app.services.collectAsState()
@@ -111,13 +104,8 @@ private fun UsenetServiceScreen(service: ServiceConfig, nav: NavController) {
         s, nav,
         subtitle = listOfNotNull(s.serviceType?.label, snap?.server?.version?.let { "v$it" }).joinToString(" · "),
         floatingActionButton = {
-            val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex < 3 } }
-            if (!controller.selecting) ExtendedFloatingActionButton(
-                text = { Text("Add NZB") },
-                icon = { Icon(Icons.Rounded.Add, null) },
-                onClick = { showAdd = true },
-                expanded = atTop,
-            )
+            val expanded = rememberFabExpanded(listState)
+            if (!controller.selecting) CollapsingFab("Add NZB", Icons.Rounded.Add, expanded, onClick = { showAdd = true })
         },
     ) { p ->
         TabbedBody(listOf("Queue", "History"), Modifier.padding(p)) { tab ->
@@ -125,17 +113,19 @@ private fun UsenetServiceScreen(service: ServiceConfig, nav: NavController) {
                 0 -> UsenetQueueContent(loader, controller, listState = listState) { data ->
                     val c = data.clients.firstOrNull()
                     if (c != null) {
-                        item("status") {
-                            StatusCard(
-                                server = c.server,
-                                paused = pausedOverride ?: c.server.paused,
+                        val paused = pausedOverride ?: c.server.paused
+                        item("stats") { ServerStats(c.server, paused, Modifier.padding(bottom = Spacing.s)) }
+                        item("info") { InfoGroup(serverInfo(c.server)) }
+                        item("actions") {
+                            ServerActions(
+                                paused = paused,
                                 onPause = { min -> setPaused(true, min) },
                                 onResume = { setPaused(false) },
                                 onLimit = { showLimit = true },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(top = Spacing.m),
                             )
                         }
-                        item("queue-title") { SectionTitle(if (c.items.isEmpty()) "Queue" else "Queue · ${c.items.size}") }
+                        item("queue-title") { SectionHeader(if (c.items.isEmpty()) "Queue" else "Queue · ${c.items.size}", Modifier.padding(top = Spacing.s)) }
                     }
                 }
                 else -> UsenetHistoryList(listOf(s), showClient = false)
@@ -162,89 +152,55 @@ private fun UsenetServiceScreen(service: ServiceConfig, nav: NavController) {
     }
 }
 
+/** Headline numbers: download speed, time left (or "Paused"), size left. */
 @Composable
-private fun StatusCard(
-    server: NzbServer,
+private fun ServerStats(server: NzbServer, paused: Boolean, modifier: Modifier = Modifier) {
+    ServiceStats(modifier) {
+        StatTile("Download", speed(server.down), Modifier.weight(1f), icon = Icons.Rounded.ArrowDownward)
+        StatTile(
+            "Time left",
+            when {
+                paused -> "Paused"
+                server.left <= 0 -> "—"
+                else -> server.timeLeft?.let { eta(it) } ?: "∞"
+            },
+            Modifier.weight(1f),
+            tint = if (paused) warnColor() else MaterialTheme.colorScheme.onSurface,
+            icon = Icons.Rounded.Schedule,
+        )
+        StatTile("Left", bytes(server.left), Modifier.weight(1f), icon = Icons.Rounded.Storage)
+    }
+}
+
+private fun serverInfo(server: NzbServer): List<InfoItem> = listOfNotNull(
+    InfoItem("Speed limit", if (server.limit > 0) speed(server.limit) else "No limit"),
+    InfoItem("Disk free", server.freeDisk?.let { bytes(it) } ?: "—"),
+    server.today?.let { InfoItem("Downloaded today", bytes(it)) },
+)
+
+/** Pause (with "for 15 minutes…" options) or resume, and the speed limit. */
+@Composable
+private fun ServerActions(
     paused: Boolean,
     onPause: (minutes: Int?) -> Unit,
     onResume: () -> Unit,
     onLimit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.ArrowDownward, null, tint = cs.primary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Download", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(speed(server.down), style = MaterialTheme.typography.headlineSmall.tabular(), fontWeight = FontWeight.Medium, maxLines = 1)
-                    Text(
-                        if (server.limit > 0) "Limit ${speed(server.limit)}" else "No limit",
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("Time left", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant, modifier = Modifier.height(18.dp))
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        when {
-                            paused -> "Paused"
-                            server.left <= 0 -> "—"
-                            else -> server.timeLeft?.let { eta(it) } ?: "∞"
-                        },
-                        style = MaterialTheme.typography.headlineSmall.tabular(),
-                        fontWeight = FontWeight.Medium,
-                        color = if (paused) warnColor() else cs.onSurface,
-                        maxLines = 1,
-                    )
-                    Text("${bytes(server.left)} left", style = MaterialTheme.typography.bodySmall.tabular(), color = cs.onSurfaceVariant, maxLines = 1)
-                }
-            }
-            HorizontalDivider(Modifier.padding(vertical = 14.dp), color = cs.outlineVariant.copy(alpha = 0.6f))
-            val stats = listOfNotNull(
-                "Disk free" to (server.freeDisk?.let { bytes(it) } ?: "—"),
-                server.today?.let { "Today" to bytes(it) },
-            )
-            Row(Modifier.fillMaxWidth()) {
-                stats.forEach { (label, value) ->
-                    Column(Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                        Text(value, style = MaterialTheme.typography.bodyMedium.tabular(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (stats.size == 1) Spacer(Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (paused) {
-                    FilledTonalButton(onClick = onResume, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Resume", maxLines = 1)
-                    }
-                } else {
-                    var menu by remember { mutableStateOf(false) }
-                    Box(Modifier.weight(1f)) {
-                        OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                            Icon(Icons.Rounded.Pause, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Pause", maxLines = 1)
-                            Icon(Icons.Rounded.ArrowDropDown, null, Modifier.size(18.dp))
-                        }
-                        DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Pause") }, onClick = { menu = false; onPause(null) })
-                            PAUSE_FOR.forEach { (min, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; onPause(min) })
-                            }
-                        }
-                    }
-                }
-                OutlinedButton(onClick = onLimit, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Speed limit", maxLines = 1)
-                }
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        ActionGroup(
+            listOf(
+                if (paused) ServiceAction("Resume", Icons.Rounded.PlayArrow) { onResume() }
+                else ServiceAction("Pause…", Icons.Rounded.Pause) { menu = true },
+                ServiceAction("Speed limit", Icons.Rounded.Speed) { onLimit() },
+            ),
+            title = null,
+        )
+        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Pause") }, onClick = { menu = false; onPause(null) })
+            PAUSE_FOR.forEach { (min, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; onPause(min) })
             }
         }
     }
