@@ -78,6 +78,7 @@ import app.bosunarr.ui.common.expandTopBarFirst
 import app.bosunarr.ui.settings.ServiceBadge
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.theme.statusColors
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
@@ -236,11 +237,13 @@ fun NavController.navigateTab(route: Any) {
 @Composable
 fun isDarkScheme(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
+/** "Online / OK" colour: the theme's online status role (harmonised with the wallpaper colours). */
 @Composable
-fun okColor(): Color = if (isDarkScheme()) Color(0xFF7BD88F) else Color(0xFF1E7B34)
+fun okColor(): Color = MaterialTheme.statusColors.online.color
 
+/** "Warning" colour: the theme's warning status role. */
 @Composable
-fun warnColor(): Color = if (isDarkScheme()) Color(0xFFFFC56B) else Color(0xFF9A6100)
+fun warnColor(): Color = MaterialTheme.statusColors.warning.color
 
 @Composable
 fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {

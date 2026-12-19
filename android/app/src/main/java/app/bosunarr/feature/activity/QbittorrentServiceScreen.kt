@@ -66,6 +66,7 @@ import app.bosunarr.ui.common.SectionTitle
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.theme.statusColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -266,8 +267,8 @@ private fun TransferCard(sv: QbitServer, type: ServiceType?, modifier: Modifier 
             // Transmission's RPC has no connection status: say nothing rather than "unknown" forever.
             if (sv.connection != "unknown" || type == ServiceType.QBittorrent) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val (color, label) = when (sv.connection) {
-                    "connected" -> cs.tertiary to "Connected"
-                    "firewalled" -> Color(0xFFE0A030) to "Firewalled — incoming connections are blocked"
+                    "connected" -> MaterialTheme.statusColors.online.color to "Connected"
+                    "firewalled" -> MaterialTheme.statusColors.warning.color to "Firewalled — incoming connections are blocked"
                     "disconnected" -> cs.error to "Disconnected"
                     else -> cs.outline to "Connection status unknown"
                 }

@@ -63,6 +63,7 @@ import app.bosunarr.notify.NotifyPrefs
 import app.bosunarr.notify.NotifyScheduler
 import app.bosunarr.security.AppLock
 import app.bosunarr.ui.common.LocalSnackbar
+import app.bosunarr.ui.theme.statusColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -360,7 +361,7 @@ private fun StrengthMeter(s: Strength) {
     val (fraction, color) = when (s) {
         Strength.TooShort -> 0.1f to MaterialTheme.colorScheme.error
         Strength.Weak -> 0.25f to MaterialTheme.colorScheme.error
-        Strength.Fair -> 0.5f to Color(0xFFE0A100)
+        Strength.Fair -> 0.5f to MaterialTheme.statusColors.warning.color
         Strength.Strong -> 0.75f to MaterialTheme.colorScheme.primary
         Strength.VeryStrong -> 1f to MaterialTheme.colorScheme.primary
     }
