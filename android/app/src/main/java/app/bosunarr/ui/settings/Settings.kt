@@ -1,47 +1,51 @@
 package app.bosunarr.ui.settings
 
 import app.bosunarr.ui.common.screen
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Launch
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -67,30 +71,24 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import app.bosunarr.BuildConfig
+import app.bosunarr.app
+import app.bosunarr.backup.BackupSettingsGroup
+import app.bosunarr.data.AppState
+import app.bosunarr.data.ServiceConfig
+import app.bosunarr.data.ServiceType
 import app.bosunarr.demo.Demo
 import app.bosunarr.demo.DemoCreditsLine
 import app.bosunarr.demo.DemoSettingsCard
-import app.bosunarr.BuildConfig
-import app.bosunarr.app
-import app.bosunarr.backup.BackupSettingsRows
-import app.bosunarr.security.SecuritySettingsRows
-import app.bosunarr.update.UpdateSettingsRow
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.PrivacyTip
-import app.bosunarr.ui.common.LicencesRoute
-import app.bosunarr.ui.common.PRIVACY_URL
-import app.bosunarr.ui.common.feedbackUrl
-import app.bosunarr.ui.common.safeOpen
-import app.bosunarr.data.ServiceConfig
-import app.bosunarr.data.ServiceType
 import app.bosunarr.feature.server.HostKeyDialog
 import app.bosunarr.feature.server.HostKeyMismatch
 import app.bosunarr.feature.server.HostKeyUnknown
@@ -102,21 +100,36 @@ import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.net.userMessage
 import app.bosunarr.notify.NotificationSettingsRoute
 import app.bosunarr.notify.NotificationsIcon
-import app.bosunarr.notify.NotificationsSettingsRow
+import app.bosunarr.notify.NotificationsSettingsItem
+import app.bosunarr.security.SecuritySettingsGroup
 import app.bosunarr.ui.common.AppMark
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ConfirmDialog
-import app.bosunarr.ui.common.LoadingBox
+import app.bosunarr.ui.common.LicencesRoute
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.MessageBox
+import app.bosunarr.ui.common.PRIVACY_URL
 import app.bosunarr.ui.common.ServiceStatuses
 import app.bosunarr.ui.common.back
+import app.bosunarr.ui.common.feedbackUrl
+import app.bosunarr.ui.common.safeOpen
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ListDetailLayout
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.ServiceGlyph
+import app.bosunarr.ui.design.isExpandedWindow
 import app.bosunarr.ui.onboarding.Probe
 import app.bosunarr.ui.onboarding.ProbeResult
 import app.bosunarr.ui.onboarding.ServiceFormFields
 import app.bosunarr.ui.onboarding.SetupStep
 import app.bosunarr.ui.onboarding.probeService
 import app.bosunarr.ui.onboarding.rememberServiceForm
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.update.UpdateSettingsItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,46 +145,22 @@ fun NavGraphBuilder.settingsGraph(nav: NavController) {
     }
 }
 
-/* ================================================================ grouped list */
+/* ================================================================ pages */
 
-private val GroupOuter = 24.dp
-private val GroupInner = 6.dp
-
-/** Rows of one group share a rounded block: large outer corners, small inner ones, 2dp gaps between rows. */
-private fun groupShape(index: Int, count: Int): Shape = RoundedCornerShape(
-    topStart = if (index == 0) GroupOuter else GroupInner,
-    topEnd = if (index == 0) GroupOuter else GroupInner,
-    bottomStart = if (index == count - 1) GroupOuter else GroupInner,
-    bottomEnd = if (index == count - 1) GroupOuter else GroupInner,
-)
-
-@Composable
-private fun GroupHeader(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
-    )
+/** The Settings categories: sections of one list on phones, list + page on expanded windows. */
+private enum class SettingsPage(val title: String, val summary: String, val icon: ImageVector) {
+    Services("Services", "Add, edit and remove your services", Icons.Rounded.Dns),
+    Notifications("Notifications", "Downloads, requests and service health", NotificationsIcon),
+    Appearance("Appearance", "Theme", Icons.Rounded.BrightnessAuto),
+    Security("Security", "App lock and privacy", Icons.Rounded.Lock),
+    Backup("Backup & restore", "Export and restore your setup", Icons.Rounded.Backup),
+    About("About", "Version, updates, feedback and licences", Icons.Rounded.Info),
 }
 
+/** Trailing "opens outside the app" mark for link rows. */
 @Composable
-private fun GroupRow(index: Int, count: Int, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val shape = groupShape(index, count)
-    val color = MaterialTheme.colorScheme.surfaceContainerLow
-    val m = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = if (index == count - 1) 0.dp else 2.dp)
-    if (onClick != null) Surface(onClick = onClick, shape = shape, color = color, modifier = m) { content() }
-    else Surface(shape = shape, color = color, modifier = m) { content() }
-}
-
-private val TransparentListItem @Composable get() = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
-
-/** Leading icon in a tonal circle, for plain settings rows. */
-@Composable
-private fun RowIcon(icon: ImageVector) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(40.dp)) {
-        Icon(icon, null, modifier = Modifier.padding(9.dp))
-    }
+private fun ExternalMark() {
+    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /* ================================================================ settings */
@@ -182,154 +171,53 @@ fun SettingsScreen(nav: NavController) {
     val services by app.services.collectAsState()
     val state by app.state.collectAsState()
     var picking by rememberSaveable { mutableStateOf(false) }
-    val uri = LocalUriHandler.current
+    val expanded = isExpandedWindow()
 
     // Lightweight reachability check, shared with the dashboard and cached for a minute.
     LaunchedEffect(services) { ServiceStatuses.refreshStale(services, maxAgeMs = 60_000) }
 
-    AppScaffold("Settings", onBack = { nav.back() }, large = true) { p ->
-        LazyColumn(Modifier.padding(p).fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-            if (state?.demo == true) item("demo") { DemoSettingsCard(nav) }
-            item("h:services") { GroupHeader("Services") }
-            val rows = services.size + 1
-            itemsIndexed(services, key = { _, s -> s.id }) { i, s ->
-                GroupRow(i, rows, onClick = { nav.navigate(ServiceEditRoute(id = s.id)) }) { ServiceRow(s) }
-            }
-            item("add") {
-                GroupRow(services.size, rows, onClick = { picking = true }) {
-                    ListItem(
-                        headlineContent = { Text("Add service", fontWeight = FontWeight.Medium) },
-                        supportingContent = if (services.isEmpty()) ({ Text("Sonarr, Radarr, qBittorrent, Seerr and more. Everything stays on this phone, encrypted.") }) else null,
-                        leadingContent = {
-                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Rounded.Add, null, modifier = Modifier.padding(8.dp))
-                            }
-                        },
-                        colors = TransparentListItem,
-                    )
-                }
-            }
-
-            item("notifications") { Column { GroupHeader("Notifications"); GroupRow(0, 1, onClick = { nav.navigate(NotificationSettingsRoute) }) { NotificationsSettingsRow(leading = { RowIcon(NotificationsIcon) }, colors = TransparentListItem) } } }
-
-            item("h:appearance") { GroupHeader("Appearance") }
-            item("theme") {
-                GroupRow(0, 1) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Theme", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Colours follow your wallpaper (Material You).",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        val modes = listOf(Triple("system", "Auto", Icons.Rounded.BrightnessAuto), Triple("light", "Light", Icons.Rounded.LightMode), Triple("dark", "Dark", Icons.Rounded.DarkMode))
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            modes.forEachIndexed { i, (v, label, icon) ->
-                                SegmentedButton(
-                                    selected = (state?.themeMode ?: "system") == v,
-                                    onClick = { app.updateState { it.copy(themeMode = v) } },
-                                    shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                                    icon = { SegmentedButtonDefaults.Icon(active = (state?.themeMode ?: "system") == v) { Icon(icon, null, Modifier.size(SegmentedButtonDefaults.IconSize)) } },
-                                ) { Text(label, maxLines = 1) }
+    AppScaffold(
+        "Settings",
+        onBack = { nav.back() },
+        large = true,
+        // Expanded windows lay out two panes themselves; phones and medium windows get the centred column.
+        contentMaxWidth = if (expanded) Dp.Unspecified else Spacing.maxContentWidth,
+    ) { p ->
+        if (expanded) {
+            var page by rememberSaveable { mutableStateOf(SettingsPage.Services) }
+            ListDetailLayout(
+                modifier = Modifier.padding(p),
+                list = {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Spacing.l, bottom = Spacing.l),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+                    ) {
+                        if (state?.demo == true) DemoSettingsCard(nav)
+                        SegmentedGroup {
+                            SettingsPage.entries.forEach { pg ->
+                                item { shape -> CategoryItem(pg, shape, selected = pg == page) {
+                                    // Notifications has its own screen, as on phones.
+                                    if (pg == SettingsPage.Notifications) nav.navigate(NotificationSettingsRoute) else page = pg
+                                } }
                             }
                         }
                     }
-                }
-            }
-
-            item("security") {
-                Column {
-                    GroupHeader("Security")
-                    SecuritySettingsRows(row = { i, n, click, c -> GroupRow(i, n, click, c) }, icon = { RowIcon(it) }, colors = TransparentListItem)
-                }
-            }
-            item("backup") {
-                Column {
-                    GroupHeader("Backup & restore")
-                    BackupSettingsRows(row = { i, n, click, c -> GroupRow(i, n, click, c) }, icon = { RowIcon(it) }, colors = TransparentListItem)
-                }
-            }
-
-            item("h:about") { GroupHeader("About") }
-            val about = 7
-            item("app") {
-                GroupRow(0, about) {
-                    ListItem(
-                        headlineContent = { Text("Bosunarr", style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = { Text("Version ${BuildConfig.VERSION_NAME}") },
-                        leadingContent = { AppMark(size = 40.dp) },
-                        colors = TransparentListItem,
-                    )
-                }
-            }
-            item("updates") {
-                GroupRow(1, about) {
-                    UpdateSettingsRow(leading = { RowIcon(Icons.Rounded.SystemUpdate) }, colors = TransparentListItem)
-                }
-            }
-            item("feedback") {
-                GroupRow(2, about, onClick = { uri.safeOpen(feedbackUrl()) }) {
-                    ListItem(
-                        headlineContent = { Text("Send feedback or report a bug") },
-                        supportingContent = { Text("Opens a GitHub issue with your app and Android version") },
-                        leadingContent = { RowIcon(Icons.Rounded.BugReport) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        colors = TransparentListItem,
-                    )
-                }
-            }
-            item("privacy") {
-                GroupRow(3, about, onClick = { uri.safeOpen(PRIVACY_URL) }) {
-                    ListItem(
-                        headlineContent = { Text("Privacy policy") },
-                        supportingContent = { Text("No accounts, no analytics, no tracking") },
-                        leadingContent = { RowIcon(Icons.Rounded.PrivacyTip) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        colors = TransparentListItem,
-                    )
-                }
-            }
-            item("licences") {
-                GroupRow(4, about, onClick = { nav.navigate(LicencesRoute) }) {
-                    ListItem(
-                        headlineContent = { Text("Open-source licences") },
-                        leadingContent = { RowIcon(Icons.Rounded.Gavel) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        colors = TransparentListItem,
-                    )
-                }
-            }
-            item("github") {
-                GroupRow(5, about, onClick = { uri.safeOpen(GITHUB_URL) }) {
-                    ListItem(
-                        headlineContent = { Text("Source code") },
-                        supportingContent = { Text("github.com/SelinJodhani/bosunarr", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = { RowIcon(Icons.Rounded.Code) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        colors = TransparentListItem,
-                    )
-                }
-            }
-            item("web") {
-                GroupRow(6, about, onClick = { uri.safeOpen(WEBSITE_URL) }) {
-                    ListItem(
-                        headlineContent = { Text("Website") },
-                        supportingContent = { Text("selinjodhani.github.io/bosunarr", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingContent = { RowIcon(Icons.Rounded.Public) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        colors = TransparentListItem,
-                    )
-                }
-            }
-            item("footer") {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Talks to your services directly. Your addresses and credentials stay on this phone, encrypted.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    DemoCreditsLine()
+                },
+                detail = {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l)) {
+                        SectionHeader(page.title, horizontalPadding = 0.dp)
+                        Spacer(Modifier.height(Spacing.s))
+                        SettingsPageContent(page, services, state, nav, onAdd = { picking = true }, groupModifier = Modifier)
+                    }
+                },
+            )
+        } else {
+            val group = Modifier.padding(horizontal = Spacing.l)
+            LazyColumn(Modifier.padding(p).fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
+                if (state?.demo == true) item("demo") { DemoSettingsCard(nav, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s)) }
+                SettingsPage.entries.forEach { pg ->
+                    item("h:${pg.name}") { SectionHeader(pg.title, Modifier.padding(top = Spacing.m)) }
+                    item(pg.name) { SettingsPageContent(pg, services, state, nav, onAdd = { picking = true }, groupModifier = group) }
                 }
             }
         }
@@ -338,52 +226,210 @@ fun SettingsScreen(nav: NavController) {
     if (picking) {
         val existing = services.mapNotNull { it.serviceType }.toSet()
         ModalBottomSheet(onDismissRequest = { picking = false }) {
-            Text("Add a service", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp))
-            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-                ServiceType.offered.forEach { t ->
-                    ListItem(
-                        headlineContent = { Text(t.label) },
-                        supportingContent = { Text(if (t in existing) "${t.role} · already added" else t.role) },
-                        leadingContent = { ServiceBadge(t) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        colors = TransparentListItem,
-                        modifier = Modifier.padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp))
-                            .clickable { picking = false; nav.navigate(ServiceEditRoute(type = t.id)) },
-                    )
+            Text(
+                "Add a service",
+                style = MaterialTheme.typography.headlineSmall.emphasized(),
+                modifier = Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.m).semantics { heading() },
+            )
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Spacing.l).padding(bottom = Spacing.l)) {
+                SegmentedGroup {
+                    ServiceType.offered.forEach { t ->
+                        item { shape ->
+                            GlyphItem(t, t.label, shape, onClick = { picking = false; nav.navigate(ServiceEditRoute(type = t.id)) }) {
+                                Text(
+                                    if (t in existing) "${t.role} · already added" else t.role,
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** A category in the expanded list pane; the open one has a primary icon circle and is marked selected. */
 @Composable
-private fun ServiceRow(s: ServiceConfig) {
-    val status = ServiceStatuses.get(s)
-    val ring = MaterialTheme.colorScheme.surfaceContainerLow
-    ListItem(
-        headlineContent = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Column {
-                Text(if (Demo.isDemo(s)) "Sample data" else s.url.substringAfter("://"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val (text, color) = when {
-                    status == null -> "Checking…" to MaterialTheme.colorScheme.onSurfaceVariant
-                    status.ok -> (listOfNotNull("Online", status.version?.let { "v" + it.removePrefix("v") }).joinToString(" · ")) to MaterialTheme.colorScheme.onSurfaceVariant
-                    else -> (status.error ?: "Offline") to MaterialTheme.colorScheme.error
-                }
-                Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        leadingContent = {
-            val dot = when {
-                status == null -> MaterialTheme.colorScheme.outline
-                status.ok -> okColor()
-                else -> MaterialTheme.colorScheme.error
-            }
-            ServiceBadgeWithStatus(s.serviceType, dot, size = 40.dp, ring = ring)
-        },
-        trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        colors = TransparentListItem,
+private fun CategoryItem(page: SettingsPage, shape: Shape, selected: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    SegmentedItem(
+        page.title, shape,
+        modifier = Modifier.semantics { this.selected = selected },
+        supporting = page.summary,
+        icon = page.icon,
+        iconTint = if (selected) cs.onPrimary else cs.onSecondaryContainer,
+        iconContainer = if (selected) cs.primary else cs.secondaryContainer,
+        onClick = onClick,
     )
+}
+
+/** One category's groups (the same composables on phones and in the expanded detail pane). */
+@Composable
+private fun SettingsPageContent(
+    page: SettingsPage,
+    services: List<ServiceConfig>,
+    state: AppState?,
+    nav: NavController,
+    onAdd: () -> Unit,
+    groupModifier: Modifier,
+) {
+    when (page) {
+        SettingsPage.Services -> ServicesGroup(services, nav, onAdd, groupModifier)
+        SettingsPage.Notifications -> SegmentedGroup(groupModifier) {
+            item { shape -> NotificationsSettingsItem(shape, onClick = { nav.navigate(NotificationSettingsRoute) }) }
+        }
+        SettingsPage.Appearance -> SegmentedGroup(groupModifier) {
+            item { shape -> ThemeItem(state, shape) }
+        }
+        SettingsPage.Security -> SecuritySettingsGroup(groupModifier)
+        SettingsPage.Backup -> BackupSettingsGroup(groupModifier)
+        SettingsPage.About -> AboutGroup(nav, groupModifier)
+    }
+}
+
+/* ================================================================ services */
+
+@Composable
+private fun ServicesGroup(services: List<ServiceConfig>, nav: NavController, onAdd: () -> Unit, modifier: Modifier) {
+    SegmentedGroup(modifier) {
+        services.forEach { s ->
+            item { shape -> ServiceItem(s, shape) { nav.navigate(ServiceEditRoute(id = s.id)) } }
+        }
+        item { shape ->
+            val cs = MaterialTheme.colorScheme
+            SegmentedItem(
+                "Add service", shape,
+                supporting = if (services.isEmpty()) "Sonarr, Radarr, qBittorrent, Seerr and more. Everything stays on this phone, encrypted." else null,
+                icon = Icons.Rounded.Add,
+                iconTint = cs.onPrimaryContainer,
+                iconContainer = cs.primaryContainer,
+                onClick = onAdd,
+                trailing = {},
+            )
+        }
+    }
+}
+
+/** A segment with the service's logo in its expressive shape (instead of an icon circle) and custom supporting lines. */
+@Composable
+private fun GlyphItem(
+    type: ServiceType?,
+    title: String,
+    shape: Shape,
+    onClick: () -> Unit,
+    supporting: @Composable ColumnScope.() -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(onClick = onClick, shape = shape, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ServiceGlyph(type, size = 40.dp, container = cs.surfaceContainerLowest)
+            Spacer(Modifier.width(Spacing.l))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                supporting()
+            }
+            Spacer(Modifier.width(Spacing.s))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
+        }
+    }
+}
+
+/** A configured service: logo, name, where it lives ("Sample data" for the demo) and its reachability. */
+@Composable
+private fun ServiceItem(s: ServiceConfig, shape: Shape, onClick: () -> Unit) {
+    val status = ServiceStatuses.get(s)
+    val cs = MaterialTheme.colorScheme
+    GlyphItem(s.serviceType, s.name, shape, onClick) {
+        Text(
+            if (Demo.isDemo(s)) "Sample data" else s.url.substringAfter("://"),
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        val (text, color) = when {
+            status == null -> "Checking…" to cs.onSurfaceVariant
+            status.ok -> (listOfNotNull("Online", status.version?.let { "v" + it.removePrefix("v") }).joinToString(" · ")) to cs.onSurfaceVariant
+            else -> (status.error ?: "Offline") to cs.error
+        }
+        Text(text, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/* ================================================================ appearance */
+
+@Composable
+private fun ThemeItem(state: AppState?, shape: Shape) {
+    val cs = MaterialTheme.colorScheme
+    val current = state?.themeMode ?: "system"
+    Surface(shape = shape, color = cs.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(AppShapes.pill).background(cs.secondaryContainer), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.DarkMode, null, tint = cs.onSecondaryContainer, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(Spacing.l))
+                Column(Modifier.weight(1f)) {
+                    Text("Theme", style = MaterialTheme.typography.bodyLarge)
+                    Text("Colours follow your wallpaper (Material You).", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.height(Spacing.m))
+            val modes = listOf(Triple("system", "Auto", Icons.Rounded.BrightnessAuto), Triple("light", "Light", Icons.Rounded.LightMode), Triple("dark", "Dark", Icons.Rounded.DarkMode))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                modes.forEachIndexed { i, (v, label, icon) ->
+                    SegmentedButton(
+                        selected = current == v,
+                        onClick = { app.updateState { it.copy(themeMode = v) } },
+                        shape = SegmentedButtonDefaults.itemShape(i, modes.size),
+                        icon = { SegmentedButtonDefaults.Icon(active = current == v) { Icon(icon, null, Modifier.size(SegmentedButtonDefaults.IconSize)) } },
+                    ) { Text(label, maxLines = 1) }
+                }
+            }
+        }
+    }
+}
+
+/* ================================================================ about */
+
+@Composable
+private fun AboutGroup(nav: NavController, modifier: Modifier) {
+    val uri = LocalUriHandler.current
+    Column(modifier) {
+        SegmentedGroup {
+            item { shape ->
+                Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = Spacing.l, vertical = Spacing.m),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppMark(size = 40.dp)
+                        Spacer(Modifier.width(Spacing.l))
+                        Column(Modifier.weight(1f)) {
+                            Text("Bosunarr", style = MaterialTheme.typography.titleMedium.emphasized())
+                            Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            item { shape -> UpdateSettingsItem(shape) }
+            row("Send feedback or report a bug", "Opens a GitHub issue with your app and Android version", Icons.Rounded.BugReport, onClick = { uri.safeOpen(feedbackUrl()) }, trailing = { ExternalMark() })
+            row("Privacy policy", "No accounts, no analytics, no tracking", Icons.Rounded.PrivacyTip, onClick = { uri.safeOpen(PRIVACY_URL) }, trailing = { ExternalMark() })
+            row("Open-source licences", icon = Icons.Rounded.Gavel, onClick = { nav.navigate(LicencesRoute) })
+            row("Source code", "github.com/SelinJodhani/bosunarr", Icons.Rounded.Code, onClick = { uri.safeOpen(GITHUB_URL) }, trailing = { ExternalMark() })
+            row("Website", "selinjodhani.github.io/bosunarr", Icons.Rounded.Public, onClick = { uri.safeOpen(WEBSITE_URL) }, trailing = { ExternalMark() })
+        }
+        Column(Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(
+                "Talks to your services directly. Your addresses and credentials stay on this phone, encrypted.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DemoCreditsLine()
+        }
+    }
 }
 
 /* ================================================================ add / edit a service */
@@ -393,13 +439,19 @@ fun ServiceEditScreen(nav: NavController, id: String?, typeId: String?) {
     val loaded by app.state.collectAsState()
     if (id != null && loaded == null) {
         // Still reading the encrypted store (e.g. restored after process death): don't claim "not found".
-        AppScaffold("Service", onBack = { nav.back() }) { p -> LoadingBox(Modifier.padding(p)) }
+        AppScaffold("Service", onBack = { nav.back() }) { p -> LoadingState(Modifier.padding(p)) }
         return
     }
     val existing = remember(id, loaded) { id?.let { app.service(it) } }
     val type = existing?.serviceType ?: ServiceType.of(typeId.orEmpty())
     if (type == null || (id != null && existing == null)) {
-        AppScaffold("Service", onBack = { nav.back() }) { p -> MessageBox(Icons.Rounded.Error, "Service not found", Modifier.padding(p), hint = "It may have been removed.") }
+        AppScaffold("Service", onBack = { nav.back() }) { p ->
+            EmptyState(
+                Icons.Rounded.Error, "Service not found", Modifier.padding(p),
+                hint = "It may have been removed.",
+                action = "Back to Settings", onAction = { nav.back() },
+            )
+        }
         return
     }
     if (existing == null) AddServiceScreen(nav, type) else EditServiceScreen(nav, existing, type)
@@ -468,36 +520,44 @@ private fun EditServiceScreen(nav: NavController, existing: ServiceConfig, type:
     ) { p ->
         Column(Modifier.padding(p).fillMaxSize().imePadding()) {
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m),
             ) {
-                Row(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ServiceBadge(type, size = 56.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(type.label, style = MaterialTheme.typography.titleLarge)
-                        Text(type.category.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Which service this is, as a one-item group (same style as the Settings list).
+                SegmentedGroup(Modifier.padding(top = Spacing.s)) {
+                    item { shape ->
+                        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+                                ServiceGlyph(type, size = 56.dp, container = MaterialTheme.colorScheme.surfaceContainerLowest)
+                                Spacer(Modifier.width(Spacing.l))
+                                Column {
+                                    Text(type.label, style = MaterialTheme.typography.titleLarge.emphasized())
+                                    Text(type.category.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                     }
                 }
+                SectionHeader("Connection", horizontalPadding = 0.dp)
                 ServiceFormFields(form, onEdited = { if (probe != Probe.Running) probe = Probe.Idle }, onSubmit = { test() })
                 ProbeResult(probe, type)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
             }
             Surface(tonalElevation = 2.dp) {
                 Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.m),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.m),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(onClick = { test() }, enabled = form.ready && probe != Probe.Running, modifier = Modifier.weight(1f).height(48.dp)) {
+                    OutlinedButton(onClick = { test() }, enabled = form.ready && probe != Probe.Running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                         if (probe == Probe.Running) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text("Testing…", maxLines = 1)
                         } else {
                             if (probe is Probe.Ok) {
                                 Icon(Icons.Rounded.CheckCircle, null, Modifier.size(18.dp), tint = okColor())
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(Spacing.s))
                             }
                             Text("Test", maxLines = 1)
                         }
@@ -515,7 +575,7 @@ private fun EditServiceScreen(nav: NavController, existing: ServiceConfig, type:
                                 nav.back()
                             }
                         },
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) { Text("Save", maxLines = 1) }
                 }
             }

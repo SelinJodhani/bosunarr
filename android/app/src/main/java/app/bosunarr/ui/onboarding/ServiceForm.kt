@@ -81,6 +81,12 @@ import app.bosunarr.security.ProxyAuth
 import app.bosunarr.security.ProxyAuthFields
 import app.bosunarr.security.ProxyExtras
 import app.bosunarr.ui.settings.ServiceBadge
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.statusColors
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -385,10 +391,10 @@ internal fun ProbeResult(probe: Probe, type: ServiceType, onSaveAnyway: (() -> U
     val visible = probe is Probe.Ok || probe is Probe.Failed
     AnimatedVisibility(visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         when (val r = last) {
-            is Probe.Ok -> Surface(color = okColor().copy(alpha = 0.14f), shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            is Probe.Ok -> Surface(color = MaterialTheme.statusColors.online.container, contentColor = MaterialTheme.statusColors.online.onContainer, shape = AppShapes.inner) {
+                Row(Modifier.fillMaxWidth().padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.CheckCircle, null, tint = okColor())
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(Spacing.m))
                     Text(r.text, style = MaterialTheme.typography.titleSmall)
                 }
             }
@@ -400,14 +406,14 @@ internal fun ProbeResult(probe: Probe, type: ServiceType, onSaveAnyway: (() -> U
 
 @Composable
 private fun FailurePanel(msg: String, type: ServiceType, onSaveAnyway: (() -> Unit)?) {
-    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (onSaveAnyway != null) 4.dp else 16.dp)) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = AppShapes.inner) {
+        Column(Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, top = Spacing.l, bottom = if (onSaveAnyway != null) Spacing.xs else Spacing.l)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Error, null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                Spacer(Modifier.width(8.dp))
-                Text("Couldn't connect", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.width(Spacing.s))
+                Text("Couldn't connect", style = MaterialTheme.typography.titleSmall.emphasized(), color = MaterialTheme.colorScheme.onErrorContainer)
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Spacing.xs))
             Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             val help = when {
                 type.credentials == Credentials.Ssh -> sshHelp(msg)
@@ -498,21 +504,24 @@ internal fun SetupStep(
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        StepHeader(title, subtitle, progress, onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ServiceFormFields(form, onEdited = { if (probe is Probe.Failed) probe = Probe.Idle }, onSubmit = { connect() })
-            ProbeResult(probe, type, onSaveAnyway = { save(null) })
-            Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Readable width on tablets and landscape, like every other single-pane screen.
+        Column(Modifier.weight(1f).widthIn(max = Spacing.maxContentWidth).fillMaxWidth()) {
+            StepHeader(title, subtitle, progress, onBack)
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                ServiceFormFields(form, onEdited = { if (probe is Probe.Failed) probe = Probe.Idle }, onSubmit = { connect() })
+                ProbeResult(probe, type, onSaveAnyway = { save(null) })
+                Spacer(Modifier.height(Spacing.l))
+            }
         }
         Surface(tonalElevation = 2.dp) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onDone(null) }) { Text(skipLabel) }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { connect() }, enabled = form.ready && probe != Probe.Running, modifier = Modifier.height(48.dp)) {
+                Button(onClick = { connect() }, enabled = form.ready && probe != Probe.Running, modifier = Modifier.heightIn(min = 48.dp)) {
                     if (probe == Probe.Running) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(Spacing.s))
                         Text("Connecting…")
                     } else Text("Connect")
                 }

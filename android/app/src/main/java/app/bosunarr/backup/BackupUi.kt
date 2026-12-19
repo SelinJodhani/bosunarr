@@ -32,7 +32,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.ui.graphics.vector.ImageVector
-import app.bosunarr.security.SettingsRow
+import app.bosunarr.ui.design.ConfirmSheet
+import app.bosunarr.ui.design.SegmentedGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -280,7 +281,12 @@ fun BackupDialogs(flow: BackupFlow) {
         BackupViewModel.Step.Working -> BusyDialog("Working…")
         is BackupViewModel.Step.ImportPassphrase -> ImportPassphraseDialog(s.error, onCancel = vm::cancel, onConfirm = vm::decrypt)
         is BackupViewModel.Step.Preview -> PreviewDialog(s.payload, onCancel = vm::cancel, onRestore = { mode, parts -> vm.confirm(s.payload, mode, parts) })
-        is BackupViewModel.Step.Confirm -> ConfirmRestoreDialog(s, onCancel = vm::cancel, onConfirm = { vm.restore(ctx.applicationContext, notify) })
+        is BackupViewModel.Step.Confirm -> ConfirmRestoreDialog(
+            s,
+            // The sheet calls this after confirming too: only cancel while the restore hasn't started.
+            onCancel = { if (vm.step is BackupViewModel.Step.Confirm) vm.cancel() },
+            onConfirm = { vm.restore(ctx.applicationContext, notify) },
+        )
         is BackupViewModel.Step.Failed -> AlertDialog(
             onDismissRequest = vm::cancel,
             title = { Text(s.title) },
@@ -459,38 +465,35 @@ private fun ConfirmRestoreDialog(s: BackupViewModel.Step.Confirm, onCancel: () -
         if (other.isNotEmpty()) add("Your current " + other.joinToString(", ") { it.name.lowercase() } + " settings are overwritten.")
         add("This can't be undone.")
     }.joinToString("\n\n")
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(if (replacing) "Replace everything?" else "Restore backup?") },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(if (replacing) "Replace all" else "Restore", color = if (replacing) MaterialTheme.colorScheme.error else Color.Unspecified) }
-        },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    ConfirmSheet(
+        title = if (replacing) "Replace everything?" else "Restore backup?",
+        text = text,
+        icon = Icons.Rounded.Download,
+        confirm = if (replacing) "Replace all" else "Restore",
+        // Replacing removes the services on this phone: error colour and a confirm haptic.
+        destructive = replacing,
+        onConfirm = onConfirm,
+        onDismiss = onCancel,
     )
 }
 
-/** Settings → Backup & restore: Export and Restore rows, plus the flow's dialogs. */
+/** Settings → Backup & restore: Export and Restore as one segmented group, plus the flow's dialogs. */
 @Composable
-fun BackupSettingsRows(row: SettingsRow, icon: @Composable (ImageVector) -> Unit, colors: ListItemColors) {
+fun BackupSettingsGroup(modifier: Modifier = Modifier) {
     val flow = rememberBackupFlow()
-    Column {
-        row(0, 2, { flow.export() }) {
-            ListItem(
-                headlineContent = { Text("Export backup") },
-                supportingContent = { Text("Services, keys, dashboard and settings in one passphrase-encrypted file") },
-                leadingContent = { icon(Icons.Rounded.Upload) },
-                colors = colors,
-            )
-        }
-        row(1, 2, { flow.import() }) {
-            ListItem(
-                headlineContent = { Text("Restore from backup") },
-                supportingContent = { Text("Open a .bosunarr file") },
-                leadingContent = { icon(Icons.Rounded.Download) },
-                colors = colors,
-            )
-        }
+    SegmentedGroup(modifier) {
+        row(
+            "Export backup",
+            supporting = "Services, keys, dashboard and settings in one passphrase-encrypted file",
+            icon = Icons.Rounded.Upload,
+            onClick = { flow.export() },
+        )
+        row(
+            "Restore from backup",
+            supporting = "Open a .bosunarr file",
+            icon = Icons.Rounded.Download,
+            onClick = { flow.import() },
+        )
     }
     BackupDialogs(flow)
 }

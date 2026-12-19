@@ -107,6 +107,7 @@ import app.bosunarr.ui.design.SegmentedGroup
 import app.bosunarr.ui.design.SegmentedItem
 import app.bosunarr.ui.design.ServiceTile
 import app.bosunarr.ui.design.TileNote
+import app.bosunarr.ui.onboarding.WelcomeHero
 import androidx.compose.ui.unit.Dp
 import app.bosunarr.ui.theme.windowWidth
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -168,32 +169,22 @@ fun DashboardScreen(nav: NavController) {
 
 /* ================================================================ first run */
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Welcome(nav: NavController) {
+    // Same expressive hero as the first-run welcome (ui/onboarding WelcomeHero).
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl, vertical = Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(Spacing.l))
-        AppMark(size = 88.dp)
-        Spacer(Modifier.height(Spacing.xl))
-        Text("Connect your stack", style = MaterialTheme.typography.headlineSmall.emphasized(), textAlign = TextAlign.Center)
-        Spacer(Modifier.height(Spacing.s))
-        Text(
-            "Add the services you run and this page fills in: downloads, what's coming up, recent imports, requests, health and disk space.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 480.dp),
-        )
-        Spacer(Modifier.height(Spacing.xl))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            ServiceType.offered.forEach { t -> ServiceBadge(t, size = 36.dp) }
+        WelcomeHero(
+            title = "Let's connect your stack",
+            text = "Add the services you run and Home fills in: downloads, what's coming up, recent imports, requests, health and disk space.",
+        ) {
+            Button(onClick = { nav.navigate(OnboardingRoute) }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                Text("Add your first service", style = MaterialTheme.typography.titleMedium)
+            }
+            TextButton(onClick = { nav.navigate(SettingsRoute) }) { Text("Open Settings") }
         }
-        Spacer(Modifier.height(Spacing.xxl))
-        Button(onClick = { nav.navigate(OnboardingRoute) }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().height(56.dp)) { Text("Connect services") }
-        TextButton(onClick = { nav.navigate(SettingsRoute) }, modifier = Modifier.padding(top = Spacing.xs)) { Text("Open Settings") }
     }
 }
 

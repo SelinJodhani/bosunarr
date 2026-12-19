@@ -18,12 +18,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -40,9 +39,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemColors
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -60,7 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -70,12 +66,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import app.bosunarr.app
 import app.bosunarr.data.ServiceType
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.LocalSnackbar
 import app.bosunarr.ui.common.back
+import app.bosunarr.ui.common.toggleRow
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -88,70 +90,38 @@ fun NavGraphBuilder.notificationsGraph(nav: NavController) {
 /** Icon for the Settings row. */
 val NotificationsIcon: ImageVector get() = Icons.Rounded.Notifications
 
-/** The "Notifications" row on the main Settings list (Settings supplies its own row chrome). */
+/** The "Notifications" segment on the main Settings list ([shape] from its segmented group); opens this screen. */
 @Composable
-fun NotificationsSettingsRow(leading: @Composable () -> Unit, colors: ListItemColors = ListItemDefaults.colors()) {
+fun NotificationsSettingsItem(shape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val s by remember { NotifyPrefs.get(ctx) }.settings.collectAsState()
-    ListItem(
-        headlineContent = { Text("Notifications") },
-        supportingContent = { Text(if (s.enabled) "On · checks every ${s.intervalMin} min" else "Off") },
-        leadingContent = leading,
-        colors = colors,
+    SegmentedItem(
+        "Notifications", shape,
+        modifier = modifier,
+        supporting = if (s.enabled) "On · checks every ${s.intervalMin} min" else "Off",
+        icon = NotificationsIcon,
+        onClick = onClick,
     )
 }
 
-/* ------------------------------------------------------------------ grouped rows (same look as Settings) */
+/* ------------------------------------------------------------------ rows */
 
-private fun groupShape(index: Int, count: Int): Shape {
-    val outer = 24.dp
-    val inner = 6.dp
-    return RoundedCornerShape(
-        topStart = if (index == 0) outer else inner,
-        topEnd = if (index == 0) outer else inner,
-        bottomStart = if (index == count - 1) outer else inner,
-        bottomEnd = if (index == count - 1) outer else inner,
+/** A switch row as one segment: the whole row is the toggle target (one TalkBack item, toggle haptic). */
+@Composable
+private fun ToggleItem(shape: Shape, icon: ImageVector, title: String, text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    SegmentedItem(
+        title, shape,
+        modifier = Modifier.clip(shape).toggleRow(checked, enabled = enabled, onValueChange = onChange),
+        supporting = text,
+        icon = icon,
+        trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
     )
 }
 
+/** Small "opens elsewhere" mark for rows that leave the app. */
 @Composable
-private fun Header(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 8.dp),
-    )
-}
-
-@Composable
-private fun Group(index: Int, count: Int, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val shape = groupShape(index, count)
-    val color = MaterialTheme.colorScheme.surfaceContainerLow
-    val m = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = if (index == count - 1) 0.dp else 2.dp)
-    if (onClick != null) Surface(onClick = onClick, shape = shape, color = color, modifier = m) { content() }
-    else Surface(shape = shape, color = color, modifier = m) { content() }
-}
-
-private val Clear @Composable get() = ListItemDefaults.colors(containerColor = Color.Transparent)
-
-@Composable
-private fun Bubble(icon: ImageVector) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(40.dp)) {
-        Icon(icon, null, modifier = Modifier.padding(9.dp))
-    }
-}
-
-@Composable
-private fun ToggleRow(icon: ImageVector, title: String, text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(text) },
-        leadingContent = { Bubble(icon) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
-        colors = Clear,
-        modifier = Modifier.padding(vertical = 2.dp),
-    )
+private fun ExternalMark() {
+    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /* ------------------------------------------------------------------ screen */
@@ -223,34 +193,42 @@ fun NotificationSettingsScreen(nav: NavController) {
 
     fun toggle(transform: (NotifySettings) -> NotifySettings) { prefs.update(transform) }
 
+    val group = Modifier.padding(horizontal = Spacing.l)
+
     AppScaffold("Notifications", onBack = { nav.back() }, large = true) { p ->
-        LazyColumn(Modifier.padding(p).fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        LazyColumn(Modifier.padding(p).fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
             item("master") {
+                // Pixel-style master switch: a big tonal row that is one toggle target.
                 Surface(
-                    shape = RoundedCornerShape(28.dp),
+                    shape = AppShapes.card,
                     color = if (s.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    onClick = { setMaster(!s.enabled) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentColor = if (s.enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.l, vertical = Spacing.s)
+                        .clip(AppShapes.card)
+                        .toggleRow(s.enabled) { setMaster(it) },
                 ) {
-                    Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Use notifications", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        Switch(checked = s.enabled, onCheckedChange = { setMaster(it) })
+                    Row(Modifier.heightIn(min = 72.dp).padding(horizontal = Spacing.xl, vertical = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Use notifications", style = MaterialTheme.typography.titleLarge.emphasized(), modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(Spacing.m))
+                        Switch(checked = s.enabled, onCheckedChange = null)
                     }
                 }
             }
 
             if ((s.enabled && !canPost) || blocked) item("blocked") {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = AppShapes.card,
                     color = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.NotificationsOff, null)
-                            Spacer(Modifier.width(12.dp))
-                            Text("Android is blocking Bosunarr's notifications", style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.width(Spacing.m))
+                            Text("Android is blocking Bosunarr's notifications", style = MaterialTheme.typography.titleSmall.emphasized())
                         }
                         Text("Allow them in system settings, then come back.", style = MaterialTheme.typography.bodyMedium)
                         FilledTonalButton(onClick = { openSystemNotificationSettings(ctx) }) { Text("Open settings") }
@@ -258,54 +236,56 @@ fun NotificationSettingsScreen(nav: NavController) {
                 }
             }
 
-            item("h:interval") { Header("Check every") }
+            item("h:interval") { SectionHeader("Check every", Modifier.padding(top = Spacing.s)) }
             item("interval") {
-                Group(0, 1) {
-                    Column(Modifier.padding(16.dp)) {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            NotifyPrefs.INTERVALS.forEachIndexed { i, m ->
-                                SegmentedButton(
-                                    selected = s.intervalMin == m,
-                                    onClick = {
-                                        prefs.update { it.copy(intervalMin = m) }
-                                        NotifyScheduler.sync(ctx)
-                                    },
-                                    enabled = s.enabled,
-                                    shape = SegmentedButtonDefaults.itemShape(i, NotifyPrefs.INTERVALS.size),
-                                ) { Text(if (m == 60) "1 hour" else "$m min", maxLines = 1) }
+                SegmentedGroup(group) {
+                    item { shape ->
+                        Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(Spacing.l)) {
+                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    NotifyPrefs.INTERVALS.forEachIndexed { i, m ->
+                                        SegmentedButton(
+                                            selected = s.intervalMin == m,
+                                            onClick = {
+                                                prefs.update { it.copy(intervalMin = m) }
+                                                NotifyScheduler.sync(ctx)
+                                            },
+                                            enabled = s.enabled,
+                                            shape = SegmentedButtonDefaults.itemShape(i, NotifyPrefs.INTERVALS.size),
+                                        ) { Text(if (m == 60) "1 hour" else "$m min", maxLines = 1) }
+                                    }
+                                }
+                                Spacer(Modifier.height(Spacing.m))
+                                Text(
+                                    if (status.lastRun > 0) "Last check ${ago(status.lastRun)}" + (status.summary?.let { " · $it" } ?: "") else "Not checked yet",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            if (status.lastRun > 0) "Last check ${ago(status.lastRun)}" + (status.summary?.let { " · $it" } ?: "") else "Not checked yet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
 
-            item("h:events") { Header("Tell me when") }
+            item("h:events") { SectionHeader("Tell me when", Modifier.padding(top = Spacing.s)) }
             item("events") {
-                val rows = buildList<@Composable () -> Unit> {
-                    add { ToggleRow(Icons.Rounded.Download, "Downloaded", "Sonarr, Radarr or Lidarr imported a movie, episode or album", s.downloaded, s.enabled) { v -> toggle { it.copy(downloaded = v) } } }
-                    add { ToggleRow(Icons.Rounded.ErrorOutline, "Download problems", "A download failed, or an import is blocked", s.failed, s.enabled) { v -> toggle { it.copy(failed = v) } } }
-                    add { ToggleRow(Icons.Rounded.PersonAdd, "New requests", "Someone asked for something in Seerr (admins)", s.requests, s.enabled) { v -> toggle { it.copy(requests = v) } } }
-                    add { ToggleRow(Icons.Rounded.TaskAlt, "Request available", "Something requested from this Seerr account is ready", s.available, s.enabled) { v -> toggle { it.copy(available = v) } } }
-                    add { ToggleRow(Icons.Rounded.MonitorHeart, "Service health", "Health errors, and a service going offline (2 failed checks) or coming back", s.health, s.enabled) { v -> toggle { it.copy(health = v) } } }
-                    add { ToggleRow(Icons.Rounded.CloudDownload, "Torrent completed", "qBittorrent, Transmission or Deluge finished a download", s.torrents, s.enabled) { v -> toggle { it.copy(torrents = v) } } }
-                    if (hasWhisparr || s.whisparr) add {
-                        ToggleRow(Icons.Rounded.VisibilityOff, "Include Whisparr", "Off by default. When on, these never show on the lock screen", s.whisparr, s.enabled) { v -> toggle { it.copy(whisparr = v) } }
+                val on = s.enabled
+                SegmentedGroup(group) {
+                    item { sh -> ToggleItem(sh, Icons.Rounded.Download, "Downloaded", "Sonarr, Radarr or Lidarr imported a movie, episode or album", s.downloaded, on) { v -> toggle { it.copy(downloaded = v) } } }
+                    item { sh -> ToggleItem(sh, Icons.Rounded.ErrorOutline, "Download problems", "A download failed, or an import is blocked", s.failed, on) { v -> toggle { it.copy(failed = v) } } }
+                    item { sh -> ToggleItem(sh, Icons.Rounded.PersonAdd, "New requests", "Someone asked for something in Seerr (admins)", s.requests, on) { v -> toggle { it.copy(requests = v) } } }
+                    item { sh -> ToggleItem(sh, Icons.Rounded.TaskAlt, "Request available", "Something requested from this Seerr account is ready", s.available, on) { v -> toggle { it.copy(available = v) } } }
+                    item { sh -> ToggleItem(sh, Icons.Rounded.MonitorHeart, "Service health", "Health errors, and a service going offline (2 failed checks) or coming back", s.health, on) { v -> toggle { it.copy(health = v) } } }
+                    item { sh -> ToggleItem(sh, Icons.Rounded.CloudDownload, "Torrent completed", "qBittorrent, Transmission or Deluge finished a download", s.torrents, on) { v -> toggle { it.copy(torrents = v) } } }
+                    if (hasWhisparr || s.whisparr) item { sh ->
+                        ToggleItem(sh, Icons.Rounded.VisibilityOff, "Include Whisparr", "Off by default. When on, these never show on the lock screen", s.whisparr, on) { v -> toggle { it.copy(whisparr = v) } }
                     }
-                }
-                Column {
-                    rows.forEachIndexed { i, row -> Group(i, rows.size) { row() } }
                 }
             }
 
-            item("h:test") { Header("Try it") }
+            item("h:test") { SectionHeader("Try it", Modifier.padding(top = Spacing.s)) }
             item("actions") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     OutlinedButton(
                         onClick = {
                             val sent = Notifier.sendTest(ctx)
@@ -315,7 +295,7 @@ fun NotificationSettingsScreen(nav: NavController) {
                                 } else blocked = true
                             }
                         },
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) { Text("Send test", maxLines = 1) }
                     Button(
                         enabled = s.enabled,
@@ -323,32 +303,31 @@ fun NotificationSettingsScreen(nav: NavController) {
                             NotifyScheduler.runNow(ctx)
                             scope.launch { snackbar.showSnackbar("Checking your services…") }
                         },
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Spacing.s))
                         Text("Check now", maxLines = 1)
                     }
                 }
             }
             item("system") {
-                Spacer(Modifier.height(12.dp))
-                Group(0, 1, onClick = { openSystemNotificationSettings(ctx) }) {
-                    ListItem(
-                        headlineContent = { Text("Sounds and importance") },
-                        supportingContent = { Text("Each kind of notification has its own Android channel") },
-                        leadingContent = { Bubble(Icons.Rounded.Notifications) },
-                        trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        colors = Clear,
+                SegmentedGroup(group.padding(top = Spacing.l)) {
+                    row(
+                        "Sounds and importance",
+                        supporting = "Each kind of notification has its own Android channel",
+                        icon = Icons.Rounded.Notifications,
+                        onClick = { openSystemNotificationSettings(ctx) },
+                        trailing = { ExternalMark() },
                     )
                 }
             }
 
             item("note") {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
+                Row(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xl)) {
                     Icon(Icons.Rounded.Info, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.width(Spacing.m))
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         Text(
                             "There's no Bosunarr server: your phone checks your services in the background, every " +
                                 "${s.intervalMin} minutes at best. Android can delay checks further when the battery is low or " +

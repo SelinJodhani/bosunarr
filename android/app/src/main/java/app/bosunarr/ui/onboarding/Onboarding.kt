@@ -96,7 +96,20 @@ import app.bosunarr.ui.art.rememberSeaTextColors
 import app.bosunarr.ui.art.seaCalmTop
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.AppMark
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.ServiceGlyph
 import app.bosunarr.ui.settings.ServiceBadge
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -178,45 +191,76 @@ private fun listSaver() = androidx.compose.runtime.saveable.listSaver<androidx.c
 @Composable
 private fun WelcomeStep(onStart: () -> Unit, onSkip: () -> Unit, onDemo: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(56.dp))
-        AppMark(size = 112.dp)
-        Spacer(Modifier.height(28.dp))
-        Text("Welcome to Bosunarr", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Your whole media stack, in one app.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(36.dp))
-        Feature(Icons.Rounded.Widgets, "Everything in one place", "Sonarr, Radarr, requests, downloads, indexers, subtitles and your media server.")
-        Feature(Icons.Rounded.PhoneAndroid, "Talks to your services directly", "No account and no cloud. Works on your home network or over a VPN like Tailscale.")
-        Feature(Icons.Rounded.Lock, "Your keys stay on this phone", "Addresses and API keys are encrypted with a key that never leaves the device.")
-        Spacer(Modifier.height(40.dp))
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Get started", style = MaterialTheme.typography.titleMedium) }
-        Spacer(Modifier.height(12.dp))
-        // No server yet? Look around a fake stack first (see app.bosunarr.demo).
-        TryDemoButton(onEntered = onDemo)
-        TextButton(onClick = onSkip, modifier = Modifier.padding(vertical = 8.dp)) { Text("I'll set it up later") }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Spacing.xxl))
+        WelcomeHero(
+            title = "Welcome to Bosunarr",
+            text = "Your whole media stack, in one calm app. Add a service to begin, or look around first.",
+        ) {
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                Text("Add your first service", style = MaterialTheme.typography.titleMedium)
+            }
+            // No server yet? Look around a sample stack first (see app.bosunarr.demo).
+            TryDemoButton(onEntered = onDemo)
+            TextButton(onClick = onSkip) { Text("I'll set it up later") }
+        }
+        Spacer(Modifier.height(Spacing.xl))
+        SegmentedGroup(Modifier.widthIn(max = 480.dp)) {
+            row("Everything in one place", "Sonarr, Radarr, requests, downloads, indexers, subtitles and your media server.", Icons.Rounded.Widgets)
+            row("Talks to your services directly", "No account and no cloud. Works on your home network or over a VPN like Tailscale.", Icons.Rounded.PhoneAndroid)
+            row("Your keys stay on this phone", "Addresses and API keys are encrypted with a key that never leaves the device.", Icons.Rounded.Lock)
+        }
+        Spacer(Modifier.height(Spacing.xl))
     }
 }
 
+/**
+ * First-run hero (welcome step and the empty Home): expressive art, a big emphasized title, one friendly line and
+ * the [actions] (primary first), centred at a readable width.
+ */
 @Composable
-private fun Feature(icon: ImageVector, title: String, text: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+internal fun WelcomeHero(title: String, text: String, modifier: Modifier = Modifier, actions: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        WelcomeArt()
+        Spacer(Modifier.height(Spacing.xl))
+        Text(
+            title,
+            style = MaterialTheme.typography.displaySmall.emphasized(),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 560.dp).semantics { heading() },
+        )
+        Spacer(Modifier.height(Spacing.m))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 480.dp),
+        )
+        Spacer(Modifier.height(Spacing.xl))
+        Column(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+            content = actions,
+        )
+    }
+}
+
+/** The app mark on a soft expressive shape, with a few service logos (each in its own shape) around it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WelcomeArt() {
+    val cs = MaterialTheme.colorScheme
+    Box(Modifier.size(width = 248.dp, height = 200.dp).clearAndSetSemantics { }) {
+        Box(Modifier.align(Alignment.Center).size(176.dp).clip(MaterialShapes.Sunny.toShape()).background(cs.primaryContainer))
+        AppMark(Modifier.align(Alignment.Center), size = 96.dp)
+        ServiceGlyph(ServiceType.Sonarr, Modifier.align(Alignment.TopStart).padding(start = Spacing.s, top = Spacing.xs), size = 56.dp, container = cs.surfaceContainerHigh)
+        ServiceGlyph(ServiceType.Radarr, Modifier.align(Alignment.TopEnd).padding(top = Spacing.l), size = 48.dp, container = cs.surfaceContainerHigh)
+        ServiceGlyph(ServiceType.QBittorrent, Modifier.align(Alignment.BottomStart).padding(bottom = Spacing.l), size = 48.dp, container = cs.surfaceContainerHigh)
+        ServiceGlyph(ServiceType.Jellyfin, Modifier.align(Alignment.BottomEnd).padding(end = Spacing.s, bottom = Spacing.xs), size = 56.dp, container = cs.surfaceContainerHigh)
     }
 }
 
@@ -227,15 +271,15 @@ private fun Feature(icon: ImageVector, title: String, text: String) {
 internal fun StepHeader(title: String, subtitle: String, progress: Float?, onBack: () -> Unit) {
     val p by animateFloatAsState(progress ?: 0f, tween(400), label = "progress")
     Column(Modifier.statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.l, top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Spacer(Modifier.width(8.dp))
-            if (progress != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)))
+            Spacer(Modifier.width(Spacing.s))
+            if (progress != null) LinearProgressIndicator(progress = { p }, modifier = Modifier.weight(1f).height(6.dp).clip(AppShapes.pill))
         }
-        Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.l)) {
+            Text(title, style = MaterialTheme.typography.headlineMedium.emphasized(), modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(Spacing.xs))
+            Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -248,35 +292,35 @@ private fun PickStep(picked: MutableList<String>, onBack: () -> Unit, onNext: ()
         LazyVerticalGrid(
             columns = GridCells.Adaptive(150.dp),
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.cardGap),
+            verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
         ) {
             items(ServiceType.offered, key = { it.id }) { t ->
                 val on = t.id in picked
                 val added = t in existing
                 Surface(
                     onClick = { if (on) picked.remove(t.id) else picked.add(t.id) },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = AppShapes.card,
                     color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                     border = BorderStroke(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Column(Modifier.padding(16.dp).fillMaxWidth()) {
+                    Column(Modifier.padding(Spacing.l).fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ServiceBadge(t, size = 44.dp)
+                            ServiceGlyph(t, size = 44.dp)
                             Spacer(Modifier.weight(1f))
                             if (on) Icon(Icons.Rounded.CheckCircle, "Selected", tint = MaterialTheme.colorScheme.primary)
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Text(t.label, style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(Spacing.m))
+                        Text(t.label, style = MaterialTheme.typography.titleSmall.emphasized())
                         Text(if (added) "Already added" else t.role, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(8.dp)) }
+            item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(Spacing.s)) }
         }
         Surface(tonalElevation = 2.dp) {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (picked.isEmpty()) "Nothing selected" else "${picked.size} selected",
                     style = MaterialTheme.typography.bodyMedium,
@@ -301,34 +345,42 @@ private fun DoneStep(connected: List<Connected>, onFinish: () -> Unit) {
         val text = rememberSeaTextColors()
         SeaBackdrop(SeaScene.SetSail, Modifier.matchParentSize(), calmFraction = calm)
         Column(
-            Modifier.fillMaxSize().padding(top = top + 12.dp).navigationBarsPadding().padding(horizontal = 24.dp),
+            Modifier.fillMaxSize().padding(top = top + Spacing.m).navigationBarsPadding().padding(horizontal = Spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(if (connected.isEmpty()) "You're ready to set sail" else "You're all set", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = text.title, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
+            Text(
+                if (connected.isEmpty()) "You're ready to set sail" else "You're all set",
+                style = MaterialTheme.typography.headlineLarge.emphasized(), color = text.title, textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(Spacing.s))
             Text(
                 if (connected.isEmpty()) "Add services any time from Settings." else "Connected ${connected.size} ${if (connected.size == 1) "service" else "services"}. You can add or change them in Settings.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = text.hint,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(16.dp))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                connected.forEach { c ->
-                    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ServiceBadge(c.type)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(c.name, style = MaterialTheme.typography.titleSmall)
-                                Text(c.version?.let { "Connected · ${if (it.startsWith("v")) it else "v$it"}" } ?: "Saved", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Spacing.l))
+            Column(Modifier.weight(1f).widthIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                SegmentedGroup {
+                    connected.forEach { c ->
+                        item { shape ->
+                            Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                                Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                                    ServiceGlyph(c.type, size = 40.dp)
+                                    Spacer(Modifier.width(Spacing.l))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(c.name, style = MaterialTheme.typography.bodyLarge)
+                                        Text(c.version?.let { "Connected · ${if (it.startsWith("v")) it else "v$it"}" } ?: "Saved", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                                }
                             }
-                            Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
             }
-            Button(onClick = onFinish, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).height(56.dp)) { Text("Open Bosunarr", style = MaterialTheme.typography.titleMedium) }
+            Button(onClick = onFinish, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(vertical = Spacing.l).heightIn(min = 56.dp)) { Text("Open Bosunarr", style = MaterialTheme.typography.titleMedium) }
         }
     }
 }

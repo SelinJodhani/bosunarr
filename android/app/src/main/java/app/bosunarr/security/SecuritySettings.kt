@@ -1,7 +1,9 @@
 package app.bosunarr.security
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -9,8 +11,7 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -23,25 +24,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Row
 import app.bosunarr.app
 import app.bosunarr.ui.common.LocalSnackbar
+import app.bosunarr.ui.common.toggleRow
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** A settings row slot (the Settings screen's grouped-row surface). */
-typealias SettingsRow = @Composable (index: Int, count: Int, onClick: (() -> Unit)?, content: @Composable () -> Unit) -> Unit
-
 /**
- * Settings → Security: "Require unlock", "Lock after" and "Hide in recent apps". Turning the lock on or off asks
- * for the biometric/screen lock first, so it's known to work (and can't be switched off by someone else).
+ * Settings → Security as one segmented group: "Require unlock", "Lock after" and "Hide in recent apps". Turning the
+ * lock on or off asks for the biometric/screen lock first, so it's known to work (and can't be switched off by
+ * someone else). Each switch row is a single toggle target.
  */
 @Composable
-fun SecuritySettingsRows(row: SettingsRow, icon: @Composable (ImageVector) -> Unit, colors: ListItemColors) {
+fun SecuritySettingsGroup(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val snackbar = LocalSnackbar.current
     val s by AppLock.settings.collectAsState()
@@ -63,38 +66,31 @@ fun SecuritySettingsRows(row: SettingsRow, icon: @Composable (ImageVector) -> Un
         }
     }
 
-    val count = if (s.enabled) 3 else 1
-    Column {
-        row(0, count, { toggle() }) {
-            ListItem(
-                headlineContent = { Text("Require unlock") },
-                supportingContent = { Text("Fingerprint, face or screen lock to open Bosunarr") },
-                leadingContent = { icon(Icons.Rounded.Fingerprint) },
-                trailingContent = { Switch(checked = s.enabled, onCheckedChange = { toggle() }) },
-                colors = colors,
+    SegmentedGroup(modifier) {
+        item { shape ->
+            SegmentedItem(
+                "Require unlock", shape,
+                modifier = Modifier.clip(shape).toggleRow(s.enabled) { toggle() },
+                supporting = "Fingerprint, face or screen lock to open Bosunarr",
+                icon = Icons.Rounded.Fingerprint,
+                trailing = { Switch(checked = s.enabled, onCheckedChange = null) },
             )
         }
         if (s.enabled) {
-            row(1, count, { choosingTimeout = true }) {
-                ListItem(
-                    headlineContent = { Text("Lock") },
-                    supportingContent = { Text(if (s.timeoutMs == 0L) "As soon as you leave the app" else "${AppLock.timeoutLabel(s.timeoutMs)} in the background") },
-                    leadingContent = { icon(Icons.Rounded.Timer) },
-                    colors = colors,
-                )
-            }
-            row(2, count, { AppLock.update(ctx) { it.copy(hideInRecents = !it.hideInRecents) } }) {
-                ListItem(
-                    headlineContent = { Text("Hide in recent apps") },
-                    supportingContent = {
-                        Text(
-                            if (android.os.Build.VERSION.SDK_INT >= 33) "Blank preview in the app switcher"
-                            else "Blank preview in the app switcher; also blocks screenshots",
-                        )
-                    },
-                    leadingContent = { icon(Icons.Rounded.VisibilityOff) },
-                    trailingContent = { Switch(checked = s.hideInRecents, onCheckedChange = { on -> AppLock.update(ctx) { it.copy(hideInRecents = on) } }) },
-                    colors = colors,
+            row(
+                "Lock",
+                supporting = if (s.timeoutMs == 0L) "As soon as you leave the app" else "${AppLock.timeoutLabel(s.timeoutMs)} in the background",
+                icon = Icons.Rounded.Timer,
+                onClick = { choosingTimeout = true },
+            )
+            item { shape ->
+                SegmentedItem(
+                    "Hide in recent apps", shape,
+                    modifier = Modifier.clip(shape).toggleRow(s.hideInRecents) { on -> AppLock.update(ctx) { it.copy(hideInRecents = on) } },
+                    supporting = if (android.os.Build.VERSION.SDK_INT >= 33) "Blank preview in the app switcher"
+                    else "Blank preview in the app switcher; also blocks screenshots",
+                    icon = Icons.Rounded.VisibilityOff,
+                    trailing = { Switch(checked = s.hideInRecents, onCheckedChange = null) },
                 )
             }
         }
@@ -108,14 +104,18 @@ fun SecuritySettingsRows(row: SettingsRow, icon: @Composable (ImageVector) -> Un
                 Column {
                     AppLock.TIMEOUTS.forEach { t ->
                         Row(
-                            Modifier.fillMaxWidth().selectable(s.timeoutMs == t, role = Role.RadioButton) {
-                                AppLock.update(ctx) { it.copy(timeoutMs = t) }
-                                choosingTimeout = false
-                            },
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(AppShapes.inner)
+                                .selectable(s.timeoutMs == t, role = Role.RadioButton) {
+                                    AppLock.update(ctx) { it.copy(timeoutMs = t) }
+                                    choosingTimeout = false
+                                },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            RadioButton(selected = s.timeoutMs == t, onClick = null, modifier = Modifier.padding(12.dp))
-                            Text(if (t == 0L) "Immediately" else "After ${t / 60_000} min in the background")
+                            RadioButton(selected = s.timeoutMs == t, onClick = null, modifier = Modifier.padding(Spacing.m))
+                            Text(if (t == 0L) "Immediately" else "After ${t / 60_000} min in the background", style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
