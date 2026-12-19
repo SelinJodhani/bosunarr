@@ -1,6 +1,5 @@
 package app.bosunarr.feature.activity
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -179,5 +178,3 @@ fun healthColor(h: QueueHealth, fallback: Color = MaterialTheme.colorScheme.prim
 
 /** Dot-separated metadata line. */
 fun meta(vararg parts: String?): String = parts.filterNot { it.isNullOrBlank() }.joinToString(" · ")
-
-val RowSpacing = Arrangement.spacedBy(6.dp)

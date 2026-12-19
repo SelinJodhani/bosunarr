@@ -314,5 +314,12 @@ fun selectionActions(selected: List<DownloadItem>): SelectionActions {
     )
 }
 
+/** "a", "a and b", "a, b and c". */
+internal fun joinAnd(items: List<String>): String = when (items.size) {
+    0 -> ""
+    1 -> items[0]
+    else -> items.dropLast(1).joinToString(", ") + " and " + items.last()
+}
+
 /** The speed / active tiles mean nothing when no data is moving and nothing is active. */
 fun showActivityStats(active: Int, down: Long, up: Long): Boolean = active > 0 || down > 0 || up > 0

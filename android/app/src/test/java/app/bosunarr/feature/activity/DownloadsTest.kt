@@ -229,6 +229,14 @@ class DownloadsTest {
     }
 
     @Test
+    fun joinsLikePeopleWrite() {
+        assertEquals("", joinAnd(emptyList()))
+        assertEquals("a", joinAnd(listOf("a")))
+        assertEquals("a and b", joinAnd(listOf("a", "b")))
+        assertEquals("a, b and c", joinAnd(listOf("a", "b", "c")))
+    }
+
+    @Test
     fun statsShowOnlyWhenSomethingMoves() {
         assertFalse(showActivityStats(active = 0, down = 0, up = 0))
         assertTrue(showActivityStats(active = 0, down = 0, up = 10))
