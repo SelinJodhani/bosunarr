@@ -79,6 +79,11 @@ import app.bosunarr.ui.settings.ServiceBadge
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.theme.statusColors
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.tabular
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
@@ -253,7 +258,7 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
 /* ================================================================ cards */
 
 /** Corner radius of every section card (inner tiles use 16dp with 16dp gutters, so the curves nest). */
-val CardShape = RoundedCornerShape(24.dp)
+val CardShape = AppShapes.card
 
 /** Filled M3 card with an icon + title header; tappable (chevron) when [onClick] is set. */
 @Composable
@@ -356,7 +361,11 @@ fun SkeletonRows(lines: Int = 3, modifier: Modifier = Modifier, rowHeight: Dp = 
 
 /* ================================================================ shared rows */
 
-/** Big number + label. */
+/**
+ * Big number + label (design system "StatTile"). The number uses the emphasized title in tabular figures and
+ * shrinks rather than clipping ("12.4 MB/s" in a narrow tile at 130 % font); the label wraps to two lines instead
+ * of truncating ("Cutoff unmet"). In a [StatRow] all tiles take the height of the tallest.
+ */
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
     val body: @Composable () -> Unit = {
@@ -366,23 +375,27 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tint: 
                     Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                // Shrinks (rather than clipping to "12.4 MB…") at large font scales or in narrow tiles.
-                val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, color = tint)
+                val style = MaterialTheme.typography.titleLarge.emphasized().tabular().copy(color = tint)
                 BasicText(value, style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize))
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = AppShapes.inner
     val color = MaterialTheme.colorScheme.surfaceContainerHigh
-    if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = modifier, content = body)
-    else Surface(color = color, shape = shape, modifier = modifier, content = body)
+    // fillMaxHeight: equal heights inside a StatRow (which measures at its tallest tile's intrinsic height).
+    if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = modifier.fillMaxHeight(), content = body)
+    else Surface(color = color, shape = shape, modifier = modifier.fillMaxHeight(), content = body)
 }
 
-/** A row of [StatTile]s of equal width. */
+/** A row of [StatTile]s of equal width and equal height. */
 @Composable
 fun StatRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    Row(
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }
 
 /** One health check result: "error" / "warning" / "notice". */

@@ -1,0 +1,110 @@
+package app.bosunarr.ui.design
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.bosunarr.ui.common.LocalCollapsingTopBar
+import app.bosunarr.ui.common.LocalTopBarState
+
+/**
+ * The one screen frame every screen uses (docs/DESIGN.md "App shell"):
+ * - [large] (tab roots): a large flexible top bar with an optional [subtitle] line that collapses into the small
+ *   bar as content scrolls.
+ * - otherwise (details): a small bar with title + [subtitle], an optional [titleIcon] (e.g. a service logo) and a
+ *   back arrow when [onBack] is set.
+ * Back sits at the start, [actions] (most important first, overflow last) at the end, in the same place everywhere.
+ * The bar tints when content scrolls under it. Window insets are handled by the app frame + this scaffold;
+ * [content] gets the padding to apply.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ScreenScaffold(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
+    large: Boolean = false,
+    titleIcon: (@Composable () -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val barState = rememberTopAppBarState()
+    val scroll = if (large) TopAppBarDefaults.exitUntilCollapsedScrollBehavior(barState) else TopAppBarDefaults.pinnedScrollBehavior(barState)
+    val navIcon = @Composable {
+        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+    }
+    val titleText = @Composable {
+        // No explicit style: the bar sizes the title itself (large when expanded, small when collapsed).
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Scaffold(
+        modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
+        topBar = {
+            if (large) {
+                if (subtitle != null) {
+                    LargeFlexibleTopAppBar(
+                        title = titleText,
+                        subtitle = {
+                            Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        navigationIcon = navIcon,
+                        actions = actions,
+                        scrollBehavior = scroll,
+                    )
+                } else {
+                    LargeFlexibleTopAppBar(
+                        title = titleText,
+                        navigationIcon = navIcon,
+                        actions = actions,
+                        scrollBehavior = scroll,
+                    )
+                }
+            } else {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (titleIcon != null) {
+                                titleIcon()
+                                Spacer(Modifier.width(12.dp))
+                            }
+                            Column {
+                                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    },
+                    navigationIcon = navIcon,
+                    actions = actions,
+                    scrollBehavior = scroll,
+                )
+            }
+        },
+        floatingActionButton = floatingActionButton,
+    ) { padding ->
+        CompositionLocalProvider(LocalCollapsingTopBar provides if (large) barState else null, LocalTopBarState provides barState) { content(padding) }
+    }
+}

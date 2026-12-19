@@ -77,6 +77,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.fabContentPadding
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
@@ -140,17 +145,16 @@ fun ServiceImage(
     }
 }
 
-/** 2:3 rounded poster. */
+/** 2:3 rounded poster ([AppShapes.poster]). */
 @Composable
 fun Poster(service: ServiceConfig?, path: String?, modifier: Modifier = Modifier, width: Dp? = null, title: String? = null) {
-    val m = (if (width != null) modifier.width(width) else modifier).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+    val m = (if (width != null) modifier.width(width) else modifier).aspectRatio(2f / 3f).clip(AppShapes.poster)
     ServiceImage(service, path, m, contentDescription = title)
 }
 
+/** Whole-screen first load: the expressive loading indicator ([LoadingState]). */
 @Composable
-fun LoadingBox(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
-}
+fun LoadingBox(modifier: Modifier = Modifier) = LoadingState(modifier)
 
 /**
  * Empty or info state: a headline, a plain-language [hint] and an optional action, with either a small icon tile or,
@@ -444,13 +448,10 @@ fun Tag(text: String, modifier: Modifier = Modifier, container: Color = Material
     }
 }
 
+/** Section title in a list; the design-system [SectionHeader] with the extra top gap lists have always used. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        trailing?.invoke()
-    }
-}
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) =
+    SectionHeader(text, modifier.padding(top = 12.dp), trailing = trailing)
 
 @Composable
 fun ConfirmDialog(
@@ -473,8 +474,8 @@ fun ConfirmDialog(
     )
 }
 
-/** Padding for scrolling content so the last item clears the bottom bar / FAB. */
-val ListPadding = PaddingValues(bottom = 96.dp)
+/** Padding for scrolling content so the last item clears the FAB (see also [fabContentPadding]). */
+val ListPadding = PaddingValues(bottom = Spacing.fabClearance)
 
 /** True when [url] is on the same scheme/host/port as [base] and under its path (so keys never leak to other hosts). */
 internal fun sameOrigin(base: String, url: String): Boolean {
