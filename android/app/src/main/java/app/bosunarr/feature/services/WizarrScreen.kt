@@ -420,7 +420,7 @@ private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: (
     WizarrRow(
         title = inv.code,
         modifier = modifier,
-        shape = shape,
+        shape = shape ?: AppShapes.card,
         pill = { StatusPill(label, kind) },
         meta = listOfNotNull(
             terms.joinToString(" · "),
