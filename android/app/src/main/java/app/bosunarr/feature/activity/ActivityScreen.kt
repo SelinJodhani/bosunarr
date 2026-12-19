@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -30,9 +29,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Speed
+import app.bosunarr.feature.torrent.TorrentClients
+import app.bosunarr.ui.common.friendlyMessage
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -139,6 +146,40 @@ fun ActivityScreen(nav: NavController) {
         large = true,
         contentMaxWidth = if (expandedWindow) Dp.Unspecified else Spacing.maxContentWidth,
         actions = {
+            // Speed limits (alternative speeds on every client that has them) and pause-all, as in the mockup.
+            val altClients = torrentData?.clients.orEmpty().filter { c -> TorrentClients.supportsAltSpeed(qbits.firstOrNull { it.id == c.serviceId }?.serviceType) }
+            if (altClients.isNotEmpty()) {
+                val altOn = altClients.any { it.server.altSpeed }
+                IconButton(onClick = {
+                    val enable = !altOn
+                    scope.launch {
+                        val failures = altClients.mapNotNull { c ->
+                            val s = qbits.firstOrNull { it.id == c.serviceId } ?: return@mapNotNull null
+                            try {
+                                TorrentClients.setAltSpeed(s, enable); null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                e.friendlyMessage()
+                            }
+                        }
+                        torrents.show(
+                            if (failures.isEmpty()) (if (enable) "Alternative speed limits on" else "Alternative speed limits off")
+                            else "Couldn't switch speed limits — ${failures.first()}",
+                        )
+                        torrentLoader.refresh()
+                    }
+                }) {
+                    Icon(
+                        Icons.Rounded.Speed,
+                        if (altOn) "Turn off alternative speed limits" else "Turn on alternative speed limits",
+                        tint = if (altOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    )
+                }
+            }
+            if (qbits.isNotEmpty() && !torrentData?.torrents.isNullOrEmpty()) {
+                IconButton(onClick = { torrentData?.let { torrents.stopAll(it.torrents) } }) { Icon(Icons.Rounded.Pause, "Pause all torrents") }
+            }
             if (!noServices) OverflowMenu(
                 qbits = qbits,
                 hasTorrents = !torrentData?.torrents.isNullOrEmpty(),
@@ -153,7 +194,7 @@ fun ActivityScreen(nav: NavController) {
             if (qbits.isNotEmpty() && !listState.selecting && pager.currentPage != 2) {
                 // Shrinks to its icon while scrolling down the visible page, grows back on the way up.
                 val expanded = rememberFabExpanded(if (pager.currentPage == 0) queueList else torrentList)
-                CollapsingFab("Add torrent", Icons.Rounded.Add, expanded, onClick = { addInitial = null; showAdd = true })
+                CollapsingFab("Add", Icons.Rounded.AddLink, expanded, onClick = { addInitial = null; showAdd = true })
             }
         },
     ) { p ->
@@ -169,25 +210,31 @@ fun ActivityScreen(nav: NavController) {
                     scene = SeaScene.Harbor,
                 )
                 else -> Column(Modifier.fillMaxSize()) {
-                    SecondaryTabRow(selectedTabIndex = pager.currentPage) {
-                        (listOf("Queue" to queueData?.let { queue.apply(it.entries).size }, "Torrents" to torrentData?.let { torrents.apply(it.torrents).size }) +
-                            (if (usenet.isNotEmpty()) listOf("Usenet" to null) else emptyList()))
-                            .forEachIndexed { i, (label, count) ->
-                                Tab(
-                                    selected = pager.currentPage == i,
-                                    onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs + 2.dp)) {
-                                            Text(label, maxLines = 1)
-                                            if (count != null && count > 0) Badge(
-                                                containerColor = if (pager.currentPage == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                                contentColor = if (pager.currentPage == i) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            ) { Text(count.toString(), style = MaterialTheme.typography.labelSmall.tnum()) }
-                                        }
-                                    },
-                                )
-                            }
+                    // "Queue | Torrents | Usenet" as an M3 segmented button (selected: secondaryContainer + check).
+                    // The labels stay plain ("Queue" is what scripts/ui-tour.sh looks for).
+                    val pages = listOf("Queue", "Torrents") + (if (usenet.isNotEmpty()) listOf("Usenet") else emptyList())
+                    SingleChoiceSegmentedButtonRow(
+                        Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                    ) {
+                        pages.forEachIndexed { i, label ->
+                            SegmentedButton(
+                                selected = pager.currentPage == i,
+                                onClick = { scope.launch { pager.animateScrollToPage(i) } },
+                                shape = SegmentedButtonDefaults.itemShape(i, pages.size),
+                            ) { Text(label, maxLines = 1) }
+                        }
                     }
+                    // Totals across every client: down, up and how many downloads are moving.
+                    val activeCount = when {
+                        torrentData != null && qbits.isNotEmpty() -> torrents.apply(torrentData.torrents).count { isDownloadingNow(it) }
+                        else -> queueData?.let { d -> queue.apply(d.entries).count { it.state == "downloading" } } ?: 0
+                    }
+                    if (torrentData != null || queueData != null) ActivityStats(
+                        down = torrentData?.down?.takeIf { torrentData.clients.isNotEmpty() },
+                        up = torrentData?.up?.takeIf { torrentData.clients.isNotEmpty() },
+                        active = activeCount,
+                        modifier = Modifier.padding(top = Spacing.s, bottom = Spacing.xs),
+                    )
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { it }) { page ->
                         // Queue and Usenet keep a readable width on wide windows; Torrents spans it (list + detail).
                         if (page == 0) CenteredContent(Modifier.fillMaxSize()) { QueuePage(arrs, queueLoader, queue, queueList, nav) }
@@ -335,16 +382,6 @@ private fun TorrentsPage(
             error = errorText(data.errors).takeIf { data.clients.isNotEmpty() } ?: loader.state.error,
             onAdd = onAdd,
             onRetry = { loader.refresh() },
-            header = {
-                if (data.clients.isNotEmpty()) item("summary") {
-                    TransferSummary(
-                        data,
-                        Modifier.animateItem(),
-                        // One client: its own screen has the full transfer stats and the alt-speed switch.
-                        onOpen = qbits.singleOrNull()?.let { s -> { nav.navigate(ServiceRoute(s.id)) } },
-                    )
-                }
-            },
         )
     }
 }

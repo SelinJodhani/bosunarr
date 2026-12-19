@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -49,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,8 +62,12 @@ import app.bosunarr.feature.cleanuparr.StrikeBadge
 import app.bosunarr.feature.cleanuparr.StrikeBadges
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.eta
+import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.design.ProgressRow
+import app.bosunarr.ui.design.SearchField
+import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.SelectionToolbar
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.segmentShape
@@ -156,22 +162,17 @@ fun TorrentToolbar(
             Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SearchPill(state.query, { state.query = it }, "Search torrents", Modifier.weight(1f))
+            SearchField(state.query, { state.query = it }, "Search torrents", Modifier.weight(1f), horizontalMargin = 0.dp)
             SortButton(state)
         }
         FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
             leadingChips()
             TorrentFilter.entries.forEach { f ->
                 val n = counts[f] ?: 0
-                FilterChip(
-                    selected = state.filter == f,
-                    onClick = { state.filter = f },
-                    label = {
-                        Text(f.label)
-                        Spacer(Modifier.width(Spacing.xs))
-                        Text(n.toString(), style = MaterialTheme.typography.labelLarge.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    },
-                )
+                // Empty filters stay out of the way unless selected ("All" always shows).
+                if (n > 0 || f == TorrentFilter.All || state.filter == f) {
+                    AppFilterChip(selected = state.filter == f, onClick = { state.filter = f }, label = "${f.label} $n")
+                }
             }
         }
     }
@@ -271,25 +272,58 @@ fun LazyListScope.torrentRows(
     onOpen: (Torrent) -> Unit,
     /** Key of the torrent shown in the detail pane (two-pane layout), drawn as selected. */
     openKey: String? = null,
+    /** Split into "Needs attention" / "Downloading" / "Seeding" / "Queued" / "Paused" groups (the unfiltered list). */
+    grouped: Boolean = state.filter == TorrentFilter.All,
 ) {
-    val n = list.size
-    itemsIndexed(list, key = { _, t -> t.key }, contentType = { _, _ -> "torrent" }) { i, t ->
-        val strikes by StrikeBadges.badges.collectAsState()
-        TorrentRow(
-            t = t,
-            strike = strikes[t.hash.lowercase()],
-            selected = t.key in state.selection || (!state.selecting && t.key == openKey),
-            selecting = state.selecting,
-            showClient = showClient,
-            onClick = { if (state.selecting) state.toggle(t) else onOpen(t) },
-            onLongClick = { state.toggle(t) },
-            shape = segmentShape(i, n),
-            modifier = Modifier
-                .animateItem()
-                .padding(horizontal = Spacing.l)
-                .padding(top = if (i == 0) 0.dp else Spacing.segmentGap),
-        )
+    val sections: List<Pair<TorrentSection?, List<Torrent>>> =
+        if (grouped) TorrentSection.entries.map { s -> s to list.filter { torrentSection(it) == s } }.filter { it.second.isNotEmpty() }
+        else listOf(null to list)
+    sections.forEach { (section, rows) ->
+        if (section != null) item("h:${section.name}", contentType = "header") {
+            val warn = MaterialTheme.statusColors.warning.color
+            SectionHeader(
+                section.label,
+                Modifier.animateItem(),
+                color = if (section == TorrentSection.Attention) warn else Color.Unspecified,
+            )
+        }
+        val n = rows.size
+        itemsIndexed(rows, key = { _, t -> t.key }, contentType = { _, _ -> "torrent" }) { i, t ->
+            val strikes by StrikeBadges.badges.collectAsState()
+            TorrentRow(
+                t = t,
+                strike = strikes[t.hash.lowercase()],
+                selected = t.key in state.selection || (!state.selecting && t.key == openKey),
+                selecting = state.selecting,
+                showClient = showClient,
+                attention = section == TorrentSection.Attention,
+                onClick = { if (state.selecting) state.toggle(t) else onOpen(t) },
+                onLongClick = { state.toggle(t) },
+                shape = segmentShape(i, n),
+                modifier = Modifier
+                    .animateItem()
+                    .padding(horizontal = Spacing.l)
+                    .padding(top = if (i == 0) 0.dp else Spacing.segmentGap),
+            )
+        }
     }
+}
+
+/** The Activity mockup's groups; problems float to the top. */
+enum class TorrentSection(val label: String) {
+    Attention("Needs attention"),
+    Downloading("Downloading"),
+    Seeding("Seeding"),
+    Queued("Queued"),
+    Paused("Paused"),
+}
+
+fun torrentSection(t: Torrent): TorrentSection = when (t.group) {
+    TorrentGroup.Errored, TorrentGroup.Stalled -> TorrentSection.Attention
+    TorrentGroup.Downloading, TorrentGroup.Checking -> TorrentSection.Downloading
+    TorrentGroup.Seeding -> TorrentSection.Seeding
+    TorrentGroup.Queued -> TorrentSection.Queued
+    TorrentGroup.Paused, TorrentGroup.Completed -> TorrentSection.Paused
 }
 
 fun pct(p: Double): String = String.format(Locale.US, "%.1f%%", kotlin.math.floor(p * 1000) / 10)
@@ -321,20 +355,25 @@ fun TorrentRow(
     /** Cleanuparr's strikes on this download, when it's being watched. */
     strike: StrikeBadge? = null,
     shape: Shape = AppShapes.inner,
+    /** Drawn on the warning container with a chevron (the "Needs attention" group). */
+    attention: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     val st = MaterialTheme.statusColors
     val progress by animateFloatAsState(t.progress.toFloat().coerceIn(0f, 1f), tween(600), label = "torrentProgress")
+    val down = !t.isDone || t.dlspeed > 0
+    // One status line, like the mockup: "1.4 of 2.1 GB · 2 min left" (state only when it isn't plain downloading).
     val status = meta(
         strike?.let { "Cleanuparr: " + it.text + if (it.marked) " · being removed" else "" },
-        t.stateLabel,
+        t.stateLabel.takeIf { t.group != TorrentGroup.Downloading },
         torrentSizeText(t),
         torrentEtaText(t) ?: if (t.isDone || t.uploaded > 0) "Ratio ${ratio(t.ratio)}" else null,
-        t.category.takeIf { it.isNotEmpty() }?.let { categoryLabel(it) },
+        if (t.isActive) (if (down) "↓ " else "↑ ") + speed(if (down) t.dlspeed else t.upspeed) else null,
         if (showClient) t.serviceName else null,
     )
     val statusColor = when {
         strike != null -> if (strike.critical) st.error.color else st.warning.color
+        attention -> st.warning.color
         else -> groupStatusColor(t.group)
     }
     ProgressRow(
@@ -346,6 +385,7 @@ fun TorrentRow(
         active = isDownloadingNow(t),
         progressColor = groupColor(t.group),
         statusColor = statusColor,
+        containerColor = if (attention) st.warning.container else MaterialTheme.colorScheme.surfaceContainerLow,
         selected = selected,
         selectionMode = selecting,
         onClick = onClick,
@@ -357,17 +397,8 @@ fun TorrentRow(
                 TransferIcon(torrentIcon(t), groupKind(t.group))
             }
         },
-        trailing = if (t.isActive) {
-            {
-                // Downloading shows ↓, seeding ↑; the label reserves its width so the name never jumps.
-                val down = !t.isDone || t.dlspeed > 0
-                SpeedLabel(
-                    down,
-                    if (down) t.dlspeed else t.upspeed,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+        trailing = if (attention && !selecting) {
+            { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = st.warning.color) }
         } else null,
     )
 }

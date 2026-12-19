@@ -1,62 +1,37 @@
 package app.bosunarr.feature.activity
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.Surface
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.remember
-import androidx.compose.ui.semantics.semantics
-import app.bosunarr.ui.common.plural
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.bosunarr.feature.activity.qbit.Torrent
 import app.bosunarr.feature.activity.qbit.TorrentGroup
 import app.bosunarr.feature.activity.queue.QueueHealth
+import app.bosunarr.feature.services.StatRow
+import app.bosunarr.feature.services.StatTile
 import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.design.RowIcon
 import app.bosunarr.ui.design.StatusKind
-import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.design.statusRole
-import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.statusColors
 
@@ -108,82 +83,40 @@ fun SpeedLabel(
         // Invisible template reserves the width.
         Row(Modifier.alpha(0f).clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(iconSize))
-            Text(SPEED_TEMPLATE, style = style.tnum(), maxLines = 1, modifier = Modifier.padding(start = 2.dp))
+            Text(SPEED_TEMPLATE, style = style.tnum(), maxLines = 1, modifier = Modifier.padding(start = Spacing.xxs))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = if (down) "Download speed" else "Upload speed", tint = if (dim) c else (iconTint ?: c), modifier = Modifier.size(iconSize))
-            Text(speed(bps), style = style.tnum(), maxLines = 1, color = c, modifier = Modifier.padding(start = 2.dp))
+            Text(speed(bps), style = style.tnum(), maxLines = 1, color = c, modifier = Modifier.padding(start = Spacing.xxs))
         }
     }
+}
+
+/** "7.6 MB/s" → ("7.6", "MB/s"), for a stat tile's number and label. */
+internal fun splitSpeed(bps: Long): Pair<String, String> {
+    val s = speed(bps)
+    val i = s.lastIndexOf(' ')
+    return if (i > 0) s.substring(0, i) to s.substring(i + 1) else s to ""
 }
 
 /**
- * Live transfer summary at the top of the Torrents tab: total speeds across clients, what's downloading/seeding,
- * and whether alternative speed limits are on. Tapping it opens the client's own screen (one client only).
+ * The Activity mockup's three stat tiles: total download speed ("↓ 7.6" / "MB/s down"), upload speed and how many
+ * transfers are active. Speeds come from the torrent clients ([down]/[up]); null hides that pair.
  */
 @Composable
-fun TransferSummary(data: TorrentData, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null) {
-    val cs = MaterialTheme.colorScheme
-    val torrents = data.torrents
-    val downloading = remember(torrents) { torrents.count(TorrentFilter.Downloading.test) }
-    val seeding = remember(torrents) { torrents.count(TorrentFilter.Seeding.test) }
-    val errored = remember(torrents) { torrents.count(TorrentFilter.Errored.test) }
-    val alt = data.clients.any { it.server.altSpeed }
-    val shape = AppShapes.card
-    val body: @Composable () -> Unit = {
-        Column(Modifier.padding(start = Spacing.l, end = Spacing.m, top = Spacing.m, bottom = Spacing.m)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BigRate(true, data.down, cs.primary, Modifier.weight(1f))
-                BigRate(false, data.up, MaterialTheme.statusColors.seeding.color, Modifier.weight(1f))
-                if (onOpen != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = cs.onSurfaceVariant)
-            }
-            Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    when {
-                        torrents.isEmpty() -> "No torrents"
-                        else -> listOfNotNull(
-                            "$downloading downloading",
-                            "$seeding seeding",
-                            errored.takeIf { it > 0 }?.let { plural(it, "error") },
-                        ).joinToString(" · ")
-                    },
-                    style = MaterialTheme.typography.bodySmall.tnum(),
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (alt) {
-                    StatusPill("Alt speed on", StatusKind.Info, Modifier.padding(start = Spacing.s), icon = Icons.Rounded.Speed)
-                }
-            }
+fun ActivityStats(down: Long?, up: Long?, active: Int, modifier: Modifier = Modifier) {
+    StatRow(modifier) {
+        if (down != null && up != null) {
+            val (dv, du) = splitSpeed(down)
+            val (uv, uu) = splitSpeed(up)
+            StatTile("$du down", "↓ $dv", Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Downloading at ${speed(down)}" })
+            StatTile("$uu up", "↑ $uv", Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Uploading at ${speed(up)}" })
         }
-    }
-    val m = modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)
-    if (onOpen != null) Surface(onClick = onOpen, shape = shape, color = cs.surfaceContainerLow, modifier = m, content = body)
-    else Surface(shape = shape, color = cs.surfaceContainerLow, modifier = m, content = body)
-}
-
-@Composable
-private fun BigRate(down: Boolean, bps: Long, tint: Color, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Row(modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            if (down) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
-            contentDescription = if (down) "Download speed" else "Upload speed",
-            tint = if (bps > 0) tint else cs.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        FixedWidthText(
-            speed(bps), SPEED_TEMPLATE, MaterialTheme.typography.titleLarge.tnum(),
-            color = if (bps > 0) cs.onSurface else cs.onSurfaceVariant,
-            align = Alignment.CenterStart,
-        )
+        StatTile("active", active.toString(), Modifier.weight(1f))
     }
 }
 
-/** Progress / accent colour of a torrent group: seeding, warning (stalled) and error roles from the theme. */
+/** Progress colour of a torrent group: primary while moving, calm otherwise; warning / error only for problems. */
 @Composable
 fun groupColor(g: TorrentGroup): Color {
     val cs = MaterialTheme.colorScheme
@@ -191,26 +124,25 @@ fun groupColor(g: TorrentGroup): Color {
     return when (g) {
         TorrentGroup.Downloading -> cs.primary
         TorrentGroup.Stalled -> st.warning.color
-        TorrentGroup.Seeding -> st.seeding.color
+        TorrentGroup.Seeding -> cs.secondary
         TorrentGroup.Queued, TorrentGroup.Checking -> cs.secondary
         TorrentGroup.Paused, TorrentGroup.Completed -> cs.outline
         TorrentGroup.Errored -> cs.error
     }
 }
 
-/** Colour of a torrent's status line: only problems and seeding get a status colour, the rest stays quiet. */
+/** Colour of a torrent's status line: only problems get a status colour, the rest stays quiet. */
 @Composable
 fun groupStatusColor(g: TorrentGroup): Color {
     val st = MaterialTheme.statusColors
     return when (g) {
-        TorrentGroup.Seeding -> st.seeding.color
         TorrentGroup.Stalled -> st.warning.color
         TorrentGroup.Errored -> st.error.color
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
 
-/** [StatusPill] kind for a torrent group. */
+/** [app.bosunarr.ui.design.StatusPill] kind for a torrent group. */
 fun groupKind(g: TorrentGroup): StatusKind = when (g) {
     TorrentGroup.Seeding -> StatusKind.Seeding
     TorrentGroup.Stalled -> StatusKind.Warning
@@ -219,23 +151,23 @@ fun groupKind(g: TorrentGroup): StatusKind = when (g) {
     else -> StatusKind.Neutral
 }
 
-/** Actively transferring data towards completion: the only state that gets the wavy progress bar. */
+/** Actively transferring data towards completion. */
 fun isDownloadingNow(t: Torrent): Boolean = !t.isDone && !t.isStopped && t.group == TorrentGroup.Downloading
 
 /**
- * Leading icon of a transfer row (Files by Google's file-type tile): [icon] in a circle tinted with the status role
- * ([kind]); neutral when nothing special is going on.
+ * Leading icon of a transfer row with no artwork: [icon] in the neutral 40 dp circle; only problems ([kind]
+ * warning / error) tint it with their status container.
  */
 @Composable
 fun TransferIcon(icon: ImageVector, kind: StatusKind, modifier: Modifier = Modifier, contentDescription: String? = null) {
-    val role = statusRole(kind)
+    val role = if (kind == StatusKind.Warning || kind == StatusKind.Error) statusRole(kind) else null
     val cs = MaterialTheme.colorScheme
-    Box(
-        modifier.size(40.dp).clip(AppShapes.pill).background(role?.container ?: cs.surfaceContainerHighest),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription, tint = role?.onContainer ?: cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
-    }
+    RowIcon(
+        icon,
+        modifier.then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
+        container = role?.container ?: cs.surfaceContainerHigh,
+        tint = role?.color ?: cs.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -243,49 +175,6 @@ fun healthColor(h: QueueHealth, fallback: Color = MaterialTheme.colorScheme.prim
     QueueHealth.Error -> MaterialTheme.colorScheme.error
     QueueHealth.Warning -> MaterialTheme.statusColors.warning.color
     QueueHealth.Ok -> fallback
-}
-
-/** Thin rounded progress bar that animates between polls instead of jumping. */
-@Composable
-fun SmoothProgress(progress: Float, color: Color, modifier: Modifier = Modifier, height: Int = 4) {
-    val p by animateFloatAsState(progress.coerceIn(0f, 1f), tween(600), label = "progress")
-    LinearProgressIndicator(
-        progress = { p },
-        modifier = modifier.fillMaxWidth().height(height.dp),
-        color = color,
-        trackColor = color.copy(alpha = 0.18f),
-        strokeCap = StrokeCap.Round,
-        gapSize = 0.dp,
-        drawStopIndicator = {},
-    )
-}
-
-/** Compact pill search field (Material search-bar look without the full-screen behaviour). */
-@Composable
-fun SearchPill(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
-    val focus = LocalFocusManager.current
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier.height(48.dp).clip(AppShapes.pill).background(cs.surfaceContainerHigh).padding(start = Spacing.l),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Box(Modifier.weight(1f).padding(start = Spacing.m), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
-                cursorBrush = SolidColor(cs.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (value.isNotEmpty()) IconButton(onClick = { onValueChange("") }) { Icon(Icons.Rounded.Close, "Clear search", tint = cs.onSurfaceVariant) }
-        else Box(Modifier.size(14.dp))
-    }
 }
 
 /** Dot-separated metadata line. */

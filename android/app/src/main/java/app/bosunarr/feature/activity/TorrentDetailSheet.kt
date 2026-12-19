@@ -125,6 +125,8 @@ fun TorrentDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,
+        // The page colour, so the segmented rows (surfaceContainerLow, as in the list) stand out like everywhere else.
+        containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = { WindowInsets(0) },
     ) {
         val nav = WindowInsets.navigationBars.asPaddingValues()
@@ -423,7 +425,7 @@ private fun TrackerRow(tr: TorrentTracker, shape: Shape, modifier: Modifier, onC
         3 -> cs.primary
         else -> cs.onSurfaceVariant
     }
-    Surface(shape = shape, color = cs.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+    Surface(shape = shape, color = cs.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().clickable(onClickLabel = "Copy URL", onClick = onCopy).padding(horizontal = Spacing.l, vertical = Spacing.m)) {
             Text(
                 if (tr.isPseudo) tr.url.removePrefix("** [").removeSuffix("] **") else tr.url,
@@ -459,7 +461,7 @@ private fun FileRow(f: TorrentFile, priority: Int, shape: Shape, modifier: Modif
     val slash = f.name.lastIndexOf('/')
     val file = if (slash >= 0) f.name.substring(slash + 1) else f.name
     val dir = if (slash >= 0) f.name.substring(0, slash) else null
-    Surface(shape = shape, color = cs.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+    Surface(shape = shape, color = cs.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = Spacing.l, end = Spacing.s, top = Spacing.s, bottom = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,

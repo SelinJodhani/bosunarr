@@ -48,6 +48,9 @@ import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.speed
 import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.feature.services.ServiceHeader
+import androidx.compose.material.icons.rounded.AddLink
 import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.SegmentedGroup
@@ -118,10 +121,11 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
     ServiceFrame(
         s,
         nav,
-        subtitle = listOfNotNull(s.serviceType?.label, snap?.let { connectionLabel(it.server.connection) }).joinToString(" · "),
+        // No custom subtitle: the header shows "● Running · vX" like every other service; the connection state is
+        // in the Transfers group.
         floatingActionButton = {
             val expanded = rememberFabExpanded(listState)
-            if (!torrentState.selecting) CollapsingFab("Add torrent", Icons.Rounded.Add, expanded, onClick = { showAdd = true })
+            if (!torrentState.selecting) CollapsingFab("Add", Icons.Rounded.AddLink, expanded, onClick = { showAdd = true })
         },
         // Expanded windows: the torrent list and its detail pane use the whole width.
         contentMaxWidth = if (isExpandedWindow()) Dp.Unspecified else Spacing.maxContentWidth,
@@ -147,8 +151,10 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                 filter = catFilter,
                 onResetFilter = { category = null },
                 header = {
+                    item("header") { ServiceHeader(Modifier.padding(bottom = Spacing.s)) }
                     if (c != null) {
                         item("stats") { TransferStats(c.server, Modifier.padding(bottom = Spacing.s)) }
+                        item("info-title") { SectionHeader("Transfers") }
                         item("info") { InfoGroup(transferInfo(c.server, s.serviceType)) }
                         if (TorrentClients.supportsAltSpeed(s.serviceType)) item("alt") {
                             AltSpeedSwitch(
@@ -165,8 +171,7 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                                     ServiceAction("Resume all", Icons.Rounded.PlayArrow) { controller.startAll(torrents) },
                                     ServiceAction("Pause all", Icons.Rounded.Pause) { controller.stopAll(torrents) },
                                 ),
-                                Modifier.padding(top = Spacing.m),
-                                title = null,
+                                Modifier.padding(top = Spacing.s),
                             )
                         }
                         if (cats.isNotEmpty() || counts.containsKey(UNCATEGORIZED)) {
@@ -199,24 +204,9 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
     }
 }
 
-private fun connectionLabel(c: String) = when (c) {
-    "connected" -> "Connected"
-    "firewalled" -> "Firewalled"
-    "disconnected" -> "Disconnected"
-    else -> null
-}
-
 @Composable
 private fun CountChip(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = {
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.width(Spacing.xs))
-            Text(count.toString(), style = MaterialTheme.typography.labelLarge.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        },
-    )
+    AppFilterChip(selected = selected, onClick = onClick, label = "$label $count")
 }
 
 /** Headline numbers: live speeds (with their limits) and free space. */

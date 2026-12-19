@@ -265,6 +265,8 @@ fun UsenetQueueRow(
         active = item.state == NzbState.Downloading,
         progressColor = stateColor(item.state),
         statusColor = if (warn) MaterialTheme.statusColors.warning.color else cs.onSurfaceVariant,
+        // Problem jobs sit on the warning container, as in the Activity mockup's "Needs attention" rows.
+        containerColor = if (warn) MaterialTheme.statusColors.warning.container else cs.surfaceContainerLow,
         selected = selected,
         selectionMode = selecting,
         onClick = onClick,

@@ -133,7 +133,7 @@ fun PriorityDialog(type: ServiceType, current: NzbPriority?, onPick: (NzbPriorit
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(p == current, role = Role.RadioButton) { onPick(p); onDismiss() },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = p == current, onClick = null, modifier = Modifier.padding(end = 12.dp))
+                        RadioButton(selected = p == current, onClick = null, modifier = Modifier.padding(end = Spacing.m))
                         Text(p.label)
                     }
                 }
@@ -169,7 +169,7 @@ fun UsenetCategoryDialog(service: ServiceConfig, current: String?, onPick: (Stri
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(c == current.orEmpty(), role = Role.RadioButton) { onPick(c); onDismiss() },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                RadioButton(selected = c == current.orEmpty(), onClick = null, modifier = Modifier.padding(end = 12.dp))
+                                RadioButton(selected = c == current.orEmpty(), onClick = null, modifier = Modifier.padding(end = Spacing.m))
                                 Text(if (c.isEmpty()) "None (default)" else c, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }

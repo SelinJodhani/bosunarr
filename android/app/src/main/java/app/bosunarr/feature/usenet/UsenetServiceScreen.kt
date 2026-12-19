@@ -102,7 +102,7 @@ private fun UsenetServiceScreen(service: ServiceConfig, nav: NavController) {
 
     ServiceFrame(
         s, nav,
-        subtitle = listOfNotNull(s.serviceType?.label, snap?.server?.version?.let { "v$it" }).joinToString(" · "),
+        // TabbedBody draws ServiceHeader ("● Running · vX") above the Queue / History tabs.
         floatingActionButton = {
             val expanded = rememberFabExpanded(listState)
             if (!controller.selecting) CollapsingFab("Add NZB", Icons.Rounded.Add, expanded, onClick = { showAdd = true })
