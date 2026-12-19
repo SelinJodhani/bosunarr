@@ -67,6 +67,8 @@ import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.speed
 import app.bosunarr.ui.theme.statusColors
+import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.rememberFabExpanded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -130,13 +132,8 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
         nav,
         subtitle = listOfNotNull(s.serviceType?.label, snap?.let { connectionLabel(it.server.connection) }).joinToString(" · "),
         floatingActionButton = {
-            val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex < 3 } }
-            if (!torrentState.selecting) ExtendedFloatingActionButton(
-                text = { Text("Add torrent") },
-                icon = { Icon(Icons.Rounded.Add, null) },
-                onClick = { showAdd = true },
-                expanded = atTop,
-            )
+            val expanded = rememberFabExpanded(listState)
+            if (!torrentState.selecting) CollapsingFab("Add torrent", Icons.Rounded.Add, expanded, onClick = { showAdd = true })
         },
     ) { p ->
         PolledContent(loader, Modifier.padding(p)) { d ->

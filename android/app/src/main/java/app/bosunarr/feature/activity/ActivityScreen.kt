@@ -62,6 +62,8 @@ import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ErrorBanner
 import app.bosunarr.ui.common.ListPadding
+import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.rememberFabExpanded
 import app.bosunarr.ui.common.LoadingBox
 import app.bosunarr.ui.common.LocalSnackbar
 import app.bosunarr.ui.common.MessageBox
@@ -136,18 +138,9 @@ fun ActivityScreen(nav: NavController) {
         floatingActionButton = {
             // Page 2 is Usenet: "Add torrent" makes no sense there (NZBs are added from the Usenet service screen).
             if (qbits.isNotEmpty() && !listState.selecting && pager.currentPage != 2) {
-                val atTop by remember {
-                    derivedStateOf {
-                        val l = if (pager.currentPage == 0) queueList else torrentList
-                        l.firstVisibleItemIndex == 0
-                    }
-                }
-                ExtendedFloatingActionButton(
-                    text = { Text("Add torrent") },
-                    icon = { Icon(Icons.Rounded.Add, null) },
-                    onClick = { addInitial = null; showAdd = true },
-                    expanded = atTop,
-                )
+                // Shrinks to its icon while scrolling down the visible page, grows back on the way up.
+                val expanded = rememberFabExpanded(if (pager.currentPage == 0) queueList else torrentList)
+                CollapsingFab("Add torrent", Icons.Rounded.Add, expanded, onClick = { addInitial = null; showAdd = true })
             }
         },
     ) { p ->

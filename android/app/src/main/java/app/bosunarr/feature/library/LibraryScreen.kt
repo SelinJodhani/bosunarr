@@ -73,6 +73,7 @@ import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.FullScreenScroll
 import app.bosunarr.ui.common.AppScaffold
+import app.bosunarr.ui.design.CollapsingFab
 import app.bosunarr.ui.common.ErrorBanner
 import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.LoadingBox
@@ -230,12 +231,7 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
         floatingActionButton = {
             // Labelled at the top, a compact icon FAB as soon as the grid scrolls (so it covers less artwork).
             val atTop by remember { derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset < 48 } }
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(LibraryAddRoute(addKind)) },
-                expanded = atTop,
-                icon = { Icon(Icons.Rounded.Add, null) },
-                text = { Text("Add") },
-            )
+            CollapsingFab("Add", Icons.Rounded.Add, expanded = atTop, onClick = { nav.navigate(LibraryAddRoute(addKind)) })
         },
     ) { p ->
         ScrollToTopOnReselect(grid)
