@@ -145,6 +145,10 @@ internal object Nzbget {
             eta = null,
             index = position,
             labels = labels,
+            // Sonarr/Radarr tag their grabs with a "drone" parameter and report it as the queue's downloadId.
+            altIds = o["Parameters"].arr().orEmpty().mapNotNull { p ->
+                p.obj()?.takeIf { it["Name"].text().equals("drone", ignoreCase = true) }?.get("Value").text()?.takeIf { it.isNotBlank() }
+            },
         )
     }
 
