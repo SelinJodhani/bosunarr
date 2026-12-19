@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -50,6 +49,8 @@ import app.bosunarr.net.mediaBrowserList
 import app.bosunarr.net.mediaBrowserPath
 import app.bosunarr.net.mediaBrowserSessionsPath
 import app.bosunarr.net.mediaBrowserUsersPath
+import app.bosunarr.net.mediaBrowserUserImagePath
+import app.bosunarr.ui.design.PersonAvatar
 import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.relative
@@ -121,7 +122,12 @@ internal data class JfUser(
     @SerialName("Name") val name: String? = null,
     @SerialName("LastActivityDate") val lastActivity: String? = null,
     @SerialName("Policy") val policy: JfPolicy = JfPolicy(),
+    /** Set only when the user has a profile picture. */
+    @SerialName("PrimaryImageTag") val imageTag: String? = null,
 )
+
+/** [u]'s profile picture on [s], or null for none (see [mediaBrowserUserImagePath]). */
+internal fun userImage(s: ServiceConfig, u: JfUser): String? = mediaBrowserUserImagePath(s, u.id, u.imageTag)
 
 @Serializable
 internal data class JfItem(
@@ -296,7 +302,7 @@ private suspend fun loadSessions(s: ServiceConfig): List<NowPlaying> =
 
 private data class LatestItem(val id: String, val title: String, val subtitle: String?, val poster: String?)
 
-private suspend fun loadUsers(s: ServiceConfig): List<JfUser> = app.client.get(s, mediaBrowserUsersPath(s), mediaBrowserList(JfUser.serializer()))
+internal suspend fun loadUsers(s: ServiceConfig): List<JfUser> = app.client.get(s, mediaBrowserUsersPath(s), mediaBrowserList(JfUser.serializer()))
 
 /** Whose view "latest media" comes from: the first enabled administrator, else any enabled user. */
 internal fun pickAdmin(users: List<JfUser>): JfUser? =
@@ -439,7 +445,7 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
                                         ).joinToString(" · "),
                                         muted = u.policy.disabled,
                                         shape = segmentShape(i, list.size),
-                                        leading = { RowIcon(Icons.Rounded.Person) },
+                                        leading = { PersonAvatar(u.name, service = s, imagePath = userImage(s, u)) },
                                         trailing = if (u.policy.disabled) ({ StatusPill("Disabled", StatusKind.Error) }) else null,
                                     )
                                 }

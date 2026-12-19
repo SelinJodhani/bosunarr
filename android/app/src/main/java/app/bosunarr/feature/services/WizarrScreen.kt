@@ -72,6 +72,12 @@ import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.net.ServiceException
+import app.bosunarr.net.fanOut
+import app.bosunarr.data.ServiceType
+import app.bosunarr.ui.design.PersonAvatar
+import app.bosunarr.ui.design.matchByName
+import app.bosunarr.ui.design.mediaServerLabel
+import androidx.compose.runtime.collectAsState
 import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.date
@@ -281,6 +287,13 @@ private data class CreatedInvite(val code: String, val link: String)
 fun WizarrServiceScreen(s: ServiceConfig, nav: NavController) {
     val hub = rememberRefreshHub()
     val loader = rememberHubLoader(hub, "svc:wizarr:${s.id}") { loadWizarr(s) }
+    // Jellyfin/Emby accounts, to show each Wizarr user's real profile picture (and whether the server disabled them).
+    val all by app.services.collectAsState()
+    val mediaServers = remember(all) { all.filter { it.serviceType == ServiceType.Jellyfin || it.serviceType == ServiceType.Emby } }
+    val peopleLoader = if (mediaServers.isNotEmpty()) {
+        rememberHubLoader(hub, "svc:wizarr:${s.id}:people:${mediaServers.joinToString(",") { it.id }}", refreshMs = 5 * 60_000) { loadMediaPeople(mediaServers) }
+    } else null
+    val people = peopleLoader?.value.orEmpty()
     var creating by rememberSaveable { mutableStateOf(false) }
     var created by remember { mutableStateOf<CreatedInvite?>(null) }
     val o = loader.value
@@ -301,7 +314,7 @@ fun WizarrServiceScreen(s: ServiceConfig, nav: NavController) {
                 TabbedBody(listOf("Invitations", "Users")) { tab ->
                     when (tab) {
                         0 -> InvitesTab(s, loader, invitesList)
-                        else -> UsersTab(loader, usersList)
+                        else -> UsersTab(loader, usersList, people)
                     }
                 }
             }
@@ -503,8 +516,22 @@ private fun RowAction(icon: ImageVector, label: String, onClick: () -> Unit, ena
     }
 }
 
+/** A media-server account Wizarr users are matched against (by name). */
+private data class MediaPerson(val service: ServiceConfig, val user: JfUser)
+
+/** Every account on the configured Jellyfin/Emby servers; servers that don't answer are just skipped. */
+private suspend fun loadMediaPeople(servers: List<ServiceConfig>): List<MediaPerson> =
+    fanOut(servers) { loadUsers(it) }.flatMap { (srv, r) -> r.getOrDefault(emptyList()).map { MediaPerson(srv, it) } }
+
+/** [u]'s account on the media server Wizarr says they joined (matched by name, any case), else on any of them. */
+private fun personFor(u: WzUser, people: List<MediaPerson>): MediaPerson? {
+    val type = u.serverType?.let { ServiceType.of(it.trim().lowercase()) }
+    return matchByName(u.username, people.filter { it.service.serviceType == type }) { it.user.name }
+        ?: matchByName(u.username, people) { it.user.name }
+}
+
 @Composable
-private fun UsersTab(loader: Loader<WizarrOverview>, listState: LazyListState) {
+private fun UsersTab(loader: Loader<WizarrOverview>, listState: LazyListState, people: List<MediaPerson>) {
     val st = loader.state
     val o = st.value
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.xs)) {
@@ -513,27 +540,77 @@ private fun UsersTab(loader: Loader<WizarrOverview>, listState: LazyListState) {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
                 if (o.userList.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Group, "No crew yet", Modifier.fillParentMaxSize(), hint = "No users so far. People who join through a Wizarr invitation show up here.", scene = SeaScene.Crew) }
                 itemsIndexed(o.userList, key = { _, it -> it.id }) { i, u ->
-                    // Wizarr stores "empty"/"None" when no email was given.
-                    val email = u.email?.takeIf { it.contains('@') }
+                    val person = remember(u, people) { personFor(u, people) }
                     val exp = wzInstant(u.expires)
-                    val ended = exp != null && !exp.isAfter(Instant.now())
-                    val dates = listOfNotNull(
-                        wzInstant(u.createdAt)?.let { "Joined ${date(it.toString())}" },
-                        exp?.let { if (it.isAfter(Instant.now())) "Access ends ${relative(it)}" else "Access ended" },
-                    )
-                    val server = u.server?.takeIf { it.isNotBlank() }
-                    WizarrRow(
-                        u.username ?: "User ${u.id}",
-                        // Server and email each get a line; the dates share the last one.
-                        meta = listOfNotNull(server, email, dates.joinToString(" · ").ifEmpty { null }),
-                        modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.segmentGap),
-                        metaColor = if (ended) MaterialTheme.colorScheme.error else Color.Unspecified,
+                    val pill = when {
+                        person?.user?.policy?.disabled == true -> "Disabled"
+                        exp != null && !exp.isAfter(Instant.now()) -> "Expired"
+                        else -> null
+                    }
+                    WizarrUserRow(
+                        name = u.username ?: "User ${u.id}",
+                        // One line: where they joined and when.
+                        meta = listOfNotNull(
+                            mediaServerLabel(u.serverType, u.server),
+                            wzInstant(u.createdAt)?.let { "Joined ${date(it.toString())}" },
+                        ).joinToString(" · ").ifEmpty { null },
+                        avatarService = person?.service,
+                        avatarPath = person?.let { userImage(it.service, it.user) },
+                        pill = pill,
                         shape = segmentShape(i, o.userList.size),
+                        modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.segmentGap),
                     )
                 }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
             else -> item("skeleton") { SkeletonRows(6, rowHeight = 48.dp) }
+        }
+    }
+}
+
+/**
+ * A Wizarr user as a person, compact like a Settings row: 40 dp avatar (their Jellyfin/Emby picture, else a
+ * monogram), the name, one meta line, and a status pill only when something is wrong (disabled, expired).
+ */
+@Composable
+private fun WizarrUserRow(
+    name: String,
+    meta: String?,
+    avatarService: ServiceConfig?,
+    avatarPath: String?,
+    pill: String?,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        shape = shape,
+        color = cs.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+    ) {
+        Row(
+            Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PersonAvatar(name, service = avatarService, imagePath = avatarPath)
+            Spacer(Modifier.width(Spacing.rowIconGap))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (meta != null) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.rowMeta,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = Spacing.xxs),
+                    )
+                }
+            }
+            if (pill != null) {
+                Spacer(Modifier.width(Spacing.s))
+                StatusPill(pill, if (pill == "Disabled") StatusKind.Error else StatusKind.Neutral)
+            }
         }
     }
 }

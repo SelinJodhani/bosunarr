@@ -95,6 +95,35 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
 
 /**
+ * The Coil request for an image from [service] ([path] relative to its URL, or absolute), carrying the service's
+ * auth only when the URL is one of the service's own addresses (never to a third-party absolute URL). Null when
+ * there's nothing to load. Shared by [ServiceImage] and the person avatars.
+ */
+@Composable
+fun rememberServiceImageRequest(service: ServiceConfig?, path: String?): ImageRequest? {
+    val ctx = LocalContext.current
+    val url = when {
+        path.isNullOrBlank() -> null
+        path.startsWith("http") -> path
+        service != null -> app.client.baseUrl(service) + path
+        else -> null
+    }
+    return remember<ImageRequest?>(url, service) {
+        if (url == null) null
+        else {
+            val owner = service?.takeIf { s -> listOfNotNull(s.url, s.altUrl, app.client.baseUrl(s)).any { sameOrigin(it, url) } }
+            ImageRequest.Builder(ctx).data(owner?.let { app.client.authUrl(it, url) } ?: url).apply {
+                if (owner != null) {
+                    val h = NetworkHeaders.Builder()
+                    app.client.authHeaders(owner).forEach { (k, v) -> h[k] = v }
+                    httpHeaders(h.build())
+                }
+            }.build()
+        }
+    }
+}
+
+/**
  * Image from a service (arr MediaCover, Seerr /imageproxy, Jellyfin /Items/…) with that service's auth headers.
  * `path` is relative to the service URL, or an absolute URL. Shows a quiet placeholder while loading or on error.
  * Uses [AsyncImage] (not the subcomposing variant) so long poster grids scroll without jank; Coil sizes the
@@ -109,14 +138,8 @@ fun ServiceImage(
     contentScale: ContentScale = ContentScale.Crop,
     placeholderIcon: ImageVector = Icons.Rounded.Movie,
 ) {
-    val ctx = LocalContext.current
-    val url = when {
-        path.isNullOrBlank() -> null
-        path.startsWith("http") -> path
-        service != null -> app.client.baseUrl(service) + path
-        else -> null
-    }
-    var loaded by remember(url) { mutableStateOf(false) }
+    val request = rememberServiceImageRequest(service, path)
+    var loaded by remember(request) { mutableStateOf(false) }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
         if (!loaded) {
             Icon(
@@ -125,18 +148,7 @@ fun ServiceImage(
                 modifier = Modifier.fillMaxSize(0.4f).sizeIn(maxWidth = 32.dp, maxHeight = 32.dp),
             )
         }
-        if (url != null) {
-            val request = remember(url, service) {
-                // Only send credentials to the service's own addresses, never to a third-party absolute URL.
-                val owner = service?.takeIf { s -> listOfNotNull(s.url, s.altUrl, app.client.baseUrl(s)).any { sameOrigin(it, url) } }
-                ImageRequest.Builder(ctx).data(owner?.let { app.client.authUrl(it, url) } ?: url).apply {
-                    if (owner != null) {
-                        val h = NetworkHeaders.Builder()
-                        app.client.authHeaders(owner).forEach { (k, v) -> h[k] = v }
-                        httpHeaders(h.build())
-                    }
-                }.build()
-            }
+        if (request != null) {
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
