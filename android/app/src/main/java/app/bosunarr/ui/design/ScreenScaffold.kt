@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -27,14 +28,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bosunarr.ui.common.LocalCollapsingTopBar
 import app.bosunarr.ui.common.LocalTopBarState
+import app.bosunarr.ui.theme.screenTitle
 
 /**
  * The one screen frame every screen uses (docs/DESIGN.md "App shell"):
@@ -57,6 +62,8 @@ fun ScreenScaffold(
     floatingActionButton: @Composable () -> Unit = {},
     large: Boolean = false,
     titleIcon: (@Composable () -> Unit)? = null,
+    /** Small bar only: hide the title until content scrolls under the bar (the screen draws its own big header). */
+    titleOnScroll: Boolean = false,
     /**
      * Single-pane screens keep a readable width on tablets and landscape: the content is centred and at most this
      * wide. Pass [Dp.Unspecified] for screens that lay themselves out across the window (two panes, poster grids).
@@ -70,8 +77,16 @@ fun ScreenScaffold(
         if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
     }
     val titleText = @Composable {
-        // No explicit style: the bar sizes the title itself (large when expanded, small when collapsed).
-        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // The bar provides a large style when expanded and a small one when collapsed. The expanded title becomes the
+        // mockups' calm 32 sp Regular screen title ("Library", "Settings"); the collapsed one keeps the bar's style.
+        val provided = LocalTextStyle.current
+        val expanded = provided.fontSize.isSp && provided.fontSize.value >= 24f
+        Text(
+            title,
+            style = if (expanded) MaterialTheme.typography.screenTitle else provided,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
     Scaffold(
         modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -98,7 +113,11 @@ fun ScreenScaffold(
             } else {
                 TopAppBar(
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        // titleOnScroll: the screen shows its own big header (service screens), so the bar's title only
+                        // fades in once content has scrolled under the bar.
+                        val shown = !titleOnScroll || barState.overlappedFraction > 0.01f
+                        val alpha by animateFloatAsState(if (shown) 1f else 0f, label = "barTitle")
+                        Row(Modifier.alpha(alpha), verticalAlignment = Alignment.CenterVertically) {
                             if (titleIcon != null) {
                                 titleIcon()
                                 Spacer(Modifier.width(12.dp))

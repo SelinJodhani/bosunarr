@@ -80,7 +80,7 @@ import app.bosunarr.net.userMessage
 import app.bosunarr.security.ProxyAuth
 import app.bosunarr.security.ProxyAuthFields
 import app.bosunarr.security.ProxyExtras
-import app.bosunarr.ui.settings.ServiceBadge
+import app.bosunarr.ui.design.ServiceIcon
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
@@ -288,7 +288,7 @@ internal fun ServiceFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit
             placeholder = { Text("http://192.168.1.10:${type.defaultPort}") },
             supportingText = { Text("Include the port, or https://… for a reverse proxy") },
             singleLine = true,
-            leadingIcon = { ServiceBadge(type, size = 28.dp) },
+            leadingIcon = { ServiceIcon(type, size = 28.dp) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )

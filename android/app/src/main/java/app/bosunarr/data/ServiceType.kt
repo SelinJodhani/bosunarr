@@ -38,7 +38,7 @@ enum class ServiceType(
      */
     Jellyseerr("jellyseerr", "Seerr", ServiceCategory.Requests, Credentials.ApiKey, 5055, "Seerr → Settings → General → API Key", Color(0xFF7C3AED), "Requests"),
     /** Legacy Overseerr id: same API as [Jellyseerr], hidden from the pickers. */
-    Overseerr("overseerr", "Seerr", ServiceCategory.Requests, Credentials.ApiKey, 5055, "Seerr → Settings → General → API Key", Color(0xFF6366F1), "Requests"),
+    Overseerr("overseerr", "Seerr", ServiceCategory.Requests, Credentials.ApiKey, 5055, "Seerr → Settings → General → API Key", Color(0xFF7C3AED), "Requests"),
     QBittorrent("qbittorrent", "qBittorrent", ServiceCategory.Downloads, Credentials.UserPass, 8080, "Your qBittorrent Web UI username and password", Color(0xFF2F67BA), "Downloads"),
     Jellyfin("jellyfin", "Jellyfin", ServiceCategory.Server, Credentials.ApiKey, 8096, "Jellyfin → Dashboard → API Keys", Color(0xFFAA5CC3), "Media server"),
     /** The credential is an X-Plex-Token: typed in, or filled by the plex.tv PIN sign-in on the setup form. */
@@ -59,14 +59,14 @@ enum class ServiceType(
      * Transcodes and health-checks the library with worker nodes. The key is optional: Tdarr only asks for one when
      * authentication is turned on, so the setup form lets it stay empty (see ServiceForm.ready).
      */
-    Tdarr("tdarr", "Tdarr", ServiceCategory.Media, Credentials.ApiKey, 8265, "Leave empty unless authentication is on in Tdarr; then Tdarr → Tools → API Keys", Color(0xFF1FB8D6), "Transcoding"),
+    Tdarr("tdarr", "Tdarr", ServiceCategory.Media, Credentials.ApiKey, 8265, "Leave empty unless authentication is on in Tdarr; then Tdarr → Tools → API Keys", Color(0xFF3E8EDE), "Transcoding"),
     /** Grabs releases the moment they're announced on tracker IRC channels and RSS feeds, by filter (X-API-Token). */
-    Autobrr("autobrr", "Autobrr", ServiceCategory.Indexers, Credentials.ApiKey, 7474, "Autobrr → Settings → API keys → Add new", Color(0xFF3B8EEA), "Announce grabs"),
+    Autobrr("autobrr", "Autobrr", ServiceCategory.Indexers, Credentials.ApiKey, 7474, "Autobrr → Settings → API keys → Add new", Color(0xFF4F46E5), "Announce grabs"),
     /**
      * Deletes library items its rules collect once a collection's timer runs out. Its API has no login of its own
      * (as of 3.32), so there's no key: if it's exposed, put it behind a proxy and fill the proxy fields.
      */
-    Maintainerr("maintainerr", "Maintainerr", ServiceCategory.Media, Credentials.None, 6246, "Maintainerr has no login of its own: if it's behind a proxy, add the proxy's headers or basic auth", Color(0xFFF59E0B), "Library cleanup"),
+    Maintainerr("maintainerr", "Maintainerr", ServiceCategory.Media, Credentials.None, 6246, "Maintainerr has no login of its own: if it's behind a proxy, add the proxy's headers or basic auth", Color(0xFFE11D48), "Library cleanup"),
     /** Shares Jellyfin's screen: the APIs match apart from the differences in net/MediaBrowser.kt. */
     Emby("emby", "Emby", ServiceCategory.Server, Credentials.ApiKey, 8096, "Emby → Settings → Advanced → API Keys", Color(0xFF52B54B), "Media server");
 

@@ -68,7 +68,7 @@ import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.statusColors
 import app.bosunarr.ui.onboarding.ServiceForm
-import app.bosunarr.ui.settings.ServiceBadge
+import app.bosunarr.ui.design.ServiceIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -138,7 +138,7 @@ internal fun SshFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit: ()
                 placeholder = { Text("192.168.1.10") },
                 supportingText = { Text("IP or hostname of the machine") },
                 singleLine = true,
-                leadingIcon = { ServiceBadge(type, size = 28.dp) },
+                leadingIcon = { ServiceIcon(type, size = 28.dp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
             )

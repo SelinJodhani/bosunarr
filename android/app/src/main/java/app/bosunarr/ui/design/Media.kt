@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Tv
@@ -40,14 +45,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.ServiceImage
 import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.AppSizes
 import app.bosunarr.ui.theme.Spacing
-import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.caption
+import app.bosunarr.ui.theme.detailTitle
+import app.bosunarr.ui.theme.posterTitle
+import app.bosunarr.ui.theme.rowMeta
 
 /** What a piece of artwork is of, so placeholders match (a note for music, never a film clapper). */
 enum class MediaKind { Movie, Series, Music }
@@ -62,9 +73,11 @@ fun mediaPlaceholderIcon(kind: MediaKind): ImageVector = when (kind) {
 /* ================================================================ posters (Google TV) */
 
 /**
- * Google-TV-style poster: 2:3 artwork (1:1 for music) with 16 dp corners, an optional [badge] in the top-end
- * corner over a subtle scrim (so it reads on any artwork), an optional [progress] bar along the bottom, and up to
- * two quiet lines under it. The whole card is one TalkBack target named [title].
+ * Poster as in the Library mockup (`.pc`): 2:3 artwork (1:1 for music) with 14 dp corners, an optional small
+ * [label] on the top-start corner ("4K", on a dark translucent chip), an optional round [badge] on the top-end
+ * corner (see [PosterBadge]: only for things that matter, e.g. a red "missing" dot), an optional [progress] bar
+ * inset along the bottom (white on white, while downloading), then a 13 sp title and a 12 sp quiet subtitle.
+ * The whole card is one TalkBack target named [title].
  */
 @Composable
 fun PosterCard(
@@ -76,8 +89,9 @@ fun PosterCard(
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
     showText: Boolean = true,
+    label: String? = null,
     badge: (@Composable BoxScope.() -> Unit)? = null,
-    /** 0..1, e.g. episodes on disk; drawn as a thin bar over the bottom of the artwork. */
+    /** 0..1 while downloading; drawn as a thin inset bar over the bottom of the artwork. */
     progress: Float? = null,
     dimmed: Boolean = false,
 ) {
@@ -88,24 +102,17 @@ fun PosterCard(
                     service, imagePath, Modifier.fillMaxSize().graphicsLayer { alpha = if (dimmed) 0.55f else 1f },
                     contentDescription = null, placeholderIcon = mediaPlaceholderIcon(kind),
                 )
-                if (badge != null) {
-                    // A soft corner scrim keeps white/tinted badges legible on bright posters.
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.32f), 0.3f to Color.Transparent)))
-                    Box(Modifier.align(Alignment.TopEnd).padding(Spacing.s), content = badge)
-                }
+                if (label != null) PosterLabel(label, Modifier.align(Alignment.TopStart).padding(6.dp))
+                if (badge != null) Box(Modifier.align(Alignment.TopEnd).padding(7.dp), content = badge)
                 if (progress != null) {
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.Black.copy(alpha = 0.35f)))
-                    Box(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp)
-                            .background(MaterialTheme.colorScheme.primary),
-                    )
+                    PosterProgress(progress, Modifier.align(Alignment.BottomStart).padding(Spacing.s))
                 }
             }
             if (showText) {
-                Spacer(Modifier.height(Spacing.s))
-                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Spacing.xxs))
+                Spacer(Modifier.height(6.dp))
+                Text(title, style = MaterialTheme.typography.posterTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {
-                    Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = Spacing.xxs))
+                    Text(subtitle, style = MaterialTheme.typography.caption, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -117,11 +124,51 @@ fun PosterCard(
     }
 }
 
-/** Small round badge for a [PosterCard] corner ("downloaded" tick, "monitored" bookmark). */
+/** The thin white download bar inset over the bottom of a poster (mockup `.pbar`). */
+@Composable
+fun PosterProgress(progress: Float, modifier: Modifier = Modifier) {
+    val p = progress.coerceIn(0f, 1f)
+    Box(modifier.fillMaxWidth().height(AppSizes.progressThin).clip(AppShapes.pill).background(Color.White.copy(alpha = 0.4f))) {
+        if (p > 0f) Box(Modifier.fillMaxWidth(p.coerceAtLeast(0.02f)).fillMaxHeight().clip(AppShapes.pill).background(Color.White))
+    }
+}
+
+/** Small text label on a poster's top-start corner ("4K"): 11 sp bold white on a dark translucent chip. */
+@Composable
+fun PosterLabel(text: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier.height(20.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1)
+    }
+}
+
+/**
+ * Small round badge for a [PosterCard]'s top-end corner: 20 dp. Use it only when it means something: the error
+ * container for "missing" (red dot with "!"), primary for "on disk" when a filter asks for it.
+ */
 @Composable
 fun PosterBadge(icon: ImageVector, contentDescription: String?, modifier: Modifier = Modifier, container: Color = MaterialTheme.colorScheme.primary, content: Color = MaterialTheme.colorScheme.onPrimary) {
-    Box(Modifier.size(24.dp).clip(AppShapes.pill).background(container).then(modifier), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription, tint = content, modifier = Modifier.size(16.dp))
+    Box(Modifier.size(20.dp).clip(AppShapes.pill).background(container).then(modifier), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription, tint = content, modifier = Modifier.size(14.dp))
+    }
+}
+
+/**
+ * Poster thumbnail for rows (40 × 56, 8 dp corners; 44 × 64, 10 dp on Home's Downloading card with [large]).
+ * Music is square. Decorative: the row's title names it.
+ */
+@Composable
+fun PosterThumb(service: ServiceConfig?, imagePath: String?, modifier: Modifier = Modifier, kind: MediaKind = MediaKind.Movie, large: Boolean = false) {
+    val w = if (large) AppSizes.thumbLargeWidth else AppSizes.thumbWidth
+    val h = when {
+        kind == MediaKind.Music -> w
+        large -> AppSizes.thumbLargeHeight
+        else -> AppSizes.thumbHeight
+    }
+    Box(modifier.size(w, h).clip(if (large) AppShapes.thumbLarge else AppShapes.thumb).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        ServiceImage(service, imagePath, Modifier.fillMaxSize(), contentDescription = null, placeholderIcon = mediaPlaceholderIcon(kind))
     }
 }
 
@@ -145,60 +192,97 @@ fun HeroHeader(
     modifier: Modifier = Modifier,
     kind: MediaKind = MediaKind.Movie,
     metadata: String? = null,
+    /** Overview text, drawn under the actions in 14 sp onSurfaceVariant (mockup `.ov`). */
     supporting: String? = null,
-    backdropHeight: Dp = 280.dp,
+    /** One status line under the metadata ("On disk · 1080p"), in [statusKind]'s colour with a matching icon. */
+    status: String? = null,
+    statusKind: StatusKind = StatusKind.Online,
+    backdropHeight: Dp = AppSizes.detailBackdrop,
+    /** A filled primary action (pass `Modifier.weight(1f)`) followed by tonal icon buttons. */
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val surface = MaterialTheme.colorScheme.surface
+    val background = MaterialTheme.colorScheme.background
+    val music = kind == MediaKind.Music
+    val posterW = if (music) 120.dp else AppSizes.detailPosterWidth
+    // The poster overlaps the backdrop's last 90 dp (mockup `.dhead{margin-top:-90px}`).
+    val overlap = 90.dp
     Column(modifier.fillMaxWidth()) {
-        // Backdrop with the poster and title over its lower half, which melts into the page.
-        Box(Modifier.fillMaxWidth().heightIn(min = backdropHeight)) {
-            ServiceImage(service, backdropPath ?: posterPath, Modifier.matchParentSize(), contentDescription = null, placeholderIcon = mediaPlaceholderIcon(kind))
-            // Top scrim for the status bar / back button, bottom scrim into the page.
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.3f to Color.Transparent)))
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.8f to surface.copy(alpha = 0.92f), 1f to surface)))
-        Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, top = backdropHeight * 0.4f),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            if (posterPath != null) {
-                Box(Modifier.width(if (kind == MediaKind.Music) 120.dp else 104.dp).padding(end = Spacing.l)) {
-                    Box(Modifier.fillMaxWidth().aspectRatio(if (kind == MediaKind.Music) 1f else 2f / 3f).clip(AppShapes.poster)) {
-                        ServiceImage(service, posterPath, Modifier.fillMaxSize(), contentDescription = null, placeholderIcon = mediaPlaceholderIcon(kind))
+        Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(backdropHeight)) {
+                ServiceImage(service, backdropPath ?: posterPath, Modifier.matchParentSize(), contentDescription = null, placeholderIcon = mediaPlaceholderIcon(kind))
+                // Dark at the top for the status bar and the buttons, melting into the page at the bottom.
+                Box(
+                    Modifier.matchParentSize().background(
+                        Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.35f to Color.Transparent, 1f to background),
+                    ),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = backdropHeight - overlap),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                if (posterPath != null) {
+                    Surface(shape = AppShapes.poster, shadowElevation = 8.dp, modifier = Modifier.width(posterW)) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(if (music) 1f else 2f / 3f)) {
+                            ServiceImage(service, posterPath, Modifier.fillMaxSize(), contentDescription = null, placeholderIcon = mediaPlaceholderIcon(kind))
+                        }
+                    }
+                    Spacer(Modifier.width(Spacing.l))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.detailTitle,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (metadata != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(metadata, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (status != null) {
+                        Spacer(Modifier.height(6.dp))
+                        HeroStatusLine(status, statusKind)
                     }
                 }
             }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineMedium.emphasized(),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                if (metadata != null) {
-                    Spacer(Modifier.height(Spacing.xs))
-                    Text(metadata, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        }
-        if (supporting != null) {
-            Text(
-                supporting,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
-            )
         }
         if (actions != null) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
+                Modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
             )
         }
+        if (supporting != null) {
+            Text(
+                supporting,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.l),
+            )
+        }
+    }
+}
+
+/** "✓ On disk · 1080p": the detail hero's status line, 13 sp SemiBold in the status role's colour. */
+@Composable
+fun HeroStatusLine(text: String, kind: StatusKind, modifier: Modifier = Modifier) {
+    val color = statusRole(kind)?.color ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val icon = when (kind) {
+        StatusKind.Online, StatusKind.Seeding -> Icons.Rounded.CheckCircle
+        StatusKind.Error, StatusKind.Warning -> Icons.Rounded.Error
+        StatusKind.Info -> Icons.Rounded.Download
+        StatusKind.Neutral -> null
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(Spacing.xs))
+        }
+        Text(text, style = MaterialTheme.typography.rowMeta.copy(fontWeight = FontWeight.SemiBold), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

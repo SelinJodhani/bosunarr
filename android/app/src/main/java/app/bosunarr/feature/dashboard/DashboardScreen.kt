@@ -114,7 +114,6 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
-import app.bosunarr.ui.settings.ServiceBadge
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized

@@ -44,10 +44,13 @@ fun AppScaffold(
     large: Boolean = false,
     /** Optional icon before the title of the small bar (e.g. a service logo). */
     titleIcon: (@Composable () -> Unit)? = null,
+    /** See [ScreenScaffold]: the bar title only appears once content scrolls under it. */
+    titleOnScroll: Boolean = false,
     /** See [ScreenScaffold]: centred readable width by default, [Dp.Unspecified] for full-width layouts. */
     contentMaxWidth: Dp = Spacing.maxContentWidth,
     content: @Composable (PaddingValues) -> Unit,
 ) = ScreenScaffold(
+    titleOnScroll = titleOnScroll,
     contentMaxWidth = contentMaxWidth,
     title = title,
     modifier = modifier,

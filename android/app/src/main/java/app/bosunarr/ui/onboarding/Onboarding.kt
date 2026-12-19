@@ -97,8 +97,7 @@ import app.bosunarr.ui.art.seaCalmTop
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.AppMark
 import app.bosunarr.ui.design.SegmentedGroup
-import app.bosunarr.ui.design.ServiceGlyph
-import app.bosunarr.ui.settings.ServiceBadge
+import app.bosunarr.ui.design.ServiceIcon
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
@@ -257,10 +256,10 @@ private fun WelcomeArt() {
     Box(Modifier.size(width = 248.dp, height = 200.dp).clearAndSetSemantics { }) {
         Box(Modifier.align(Alignment.Center).size(176.dp).clip(MaterialShapes.Sunny.toShape()).background(cs.primaryContainer))
         AppMark(Modifier.align(Alignment.Center), size = 96.dp)
-        ServiceGlyph(ServiceType.Sonarr, Modifier.align(Alignment.TopStart).padding(start = Spacing.s, top = Spacing.xs), size = 56.dp, container = cs.surfaceContainerHigh)
-        ServiceGlyph(ServiceType.Radarr, Modifier.align(Alignment.TopEnd).padding(top = Spacing.l), size = 48.dp, container = cs.surfaceContainerHigh)
-        ServiceGlyph(ServiceType.QBittorrent, Modifier.align(Alignment.BottomStart).padding(bottom = Spacing.l), size = 48.dp, container = cs.surfaceContainerHigh)
-        ServiceGlyph(ServiceType.Jellyfin, Modifier.align(Alignment.BottomEnd).padding(end = Spacing.s, bottom = Spacing.xs), size = 56.dp, container = cs.surfaceContainerHigh)
+        ServiceIcon(ServiceType.Sonarr, Modifier.align(Alignment.TopStart).padding(start = Spacing.s, top = Spacing.xs), size = 56.dp)
+        ServiceIcon(ServiceType.Radarr, Modifier.align(Alignment.TopEnd).padding(top = Spacing.l), size = 48.dp)
+        ServiceIcon(ServiceType.QBittorrent, Modifier.align(Alignment.BottomStart).padding(bottom = Spacing.l), size = 48.dp)
+        ServiceIcon(ServiceType.Jellyfin, Modifier.align(Alignment.BottomEnd).padding(end = Spacing.s, bottom = Spacing.xs), size = 56.dp)
     }
 }
 
@@ -307,7 +306,7 @@ private fun PickStep(picked: MutableList<String>, onBack: () -> Unit, onNext: ()
                 ) {
                     Column(Modifier.padding(Spacing.l).fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            ServiceGlyph(t, size = 44.dp)
+                            ServiceIcon(t, size = 44.dp)
                             Spacer(Modifier.weight(1f))
                             if (on) Icon(Icons.Rounded.CheckCircle, "Selected", tint = MaterialTheme.colorScheme.primary)
                         }
@@ -367,7 +366,7 @@ private fun DoneStep(connected: List<Connected>, onFinish: () -> Unit) {
                         item { shape ->
                             Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                                 Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-                                    ServiceGlyph(c.type, size = 40.dp)
+                                    ServiceIcon(c.type, size = 40.dp)
                                     Spacer(Modifier.width(Spacing.l))
                                     Column(Modifier.weight(1f)) {
                                         Text(c.name, style = MaterialTheme.typography.bodyLarge)

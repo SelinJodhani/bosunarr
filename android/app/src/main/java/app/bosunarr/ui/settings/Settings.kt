@@ -118,7 +118,7 @@ import app.bosunarr.ui.design.LoadingState
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.SegmentedGroup
 import app.bosunarr.ui.design.SegmentedItem
-import app.bosunarr.ui.design.ServiceGlyph
+import app.bosunarr.ui.design.ServiceIcon
 import app.bosunarr.ui.design.isExpandedWindow
 import app.bosunarr.ui.onboarding.Probe
 import app.bosunarr.ui.onboarding.ProbeResult
@@ -327,7 +327,7 @@ private fun GlyphItem(
             Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = Spacing.l, vertical = Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ServiceGlyph(type, size = 40.dp, container = cs.surfaceContainerLowest)
+            ServiceIcon(type, size = 40.dp)
             Spacer(Modifier.width(Spacing.l))
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -528,7 +528,7 @@ private fun EditServiceScreen(nav: NavController, existing: ServiceConfig, type:
                     item { shape ->
                         Surface(shape = shape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-                                ServiceGlyph(type, size = 56.dp, container = MaterialTheme.colorScheme.surfaceContainerLowest)
+                                ServiceIcon(type, size = 56.dp)
                                 Spacer(Modifier.width(Spacing.l))
                                 Column {
                                     Text(type.label, style = MaterialTheme.typography.titleLarge.emphasized())
