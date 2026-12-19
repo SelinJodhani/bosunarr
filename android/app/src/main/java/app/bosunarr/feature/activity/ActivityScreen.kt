@@ -423,7 +423,7 @@ fun TorrentListBody(
             torrentRows(visible, state, showClient, onOpen = { openKey = it.key })
         }
         SelectionBar(
-            state, base, controller,
+            state, visible, controller,
             categories = { t -> data.categoriesOf(t.serviceId) },
             modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
         )

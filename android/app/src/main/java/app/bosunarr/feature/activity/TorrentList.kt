@@ -98,6 +98,13 @@ enum class TorrentSort(val label: String, val cmp: Comparator<Torrent>) {
     Ratio("Ratio", compareByDescending { it.ratio }),
 }
 
+/** The part of [selection] that is still among the [visible] rows (hidden or vanished torrents drop out). */
+fun prunedSelection(selection: Set<String>, visible: List<Torrent>): Set<String> {
+    if (selection.isEmpty()) return selection
+    val keys = visible.mapTo(HashSet()) { it.key }
+    return selection.filterTo(HashSet()) { it in keys }
+}
+
 /** Search, filter, sort and multi-selection of a torrent list. Search/filter/sort survive rotation and navigation. */
 @Stable
 class TorrentListState internal constructor(
@@ -116,6 +123,9 @@ class TorrentListState internal constructor(
     }
 
     fun clearSelection() { selection = emptySet() }
+
+    /** "Select all" only ever covers what is on screen, so a bulk action can't touch hidden rows. */
+    fun selectAll(visible: List<Torrent>) { selection = visible.mapTo(HashSet()) { it.key } }
 
     /** Search applies first; chip counts are taken after it so they match what tapping a chip shows. */
     fun searched(list: List<Torrent>): List<Torrent> {
@@ -175,8 +185,9 @@ fun TorrentToolbar(
 }
 
 /**
- * Floating batch-action bar shown while torrents are selected (Back clears the selection). Selected torrents that
- * disappear (deleted elsewhere) drop out of the selection.
+ * Floating batch-action bar shown while torrents are selected (Back clears the selection). [all] must be the rows
+ * currently visible (after search and filters): selected torrents that disappear or get filtered out drop out of the
+ * selection, so a bulk action can never reach something the user can't see.
  */
 @Composable
 fun SelectionBar(
@@ -188,7 +199,7 @@ fun SelectionBar(
 ) {
     val selected = remember(all, state.selection) { all.filter { it.key in state.selection } }
     LaunchedEffect(selected.size, state.selection.size) {
-        if (state.selection.isNotEmpty() && selected.size != state.selection.size) state.selection = selected.map { it.key }.toSet()
+        if (state.selection.isNotEmpty() && selected.size != state.selection.size) state.selection = prunedSelection(state.selection, all)
     }
     BackHandler(enabled = state.selecting) { state.clearSelection() }
     AnimatedVisibility(
@@ -247,7 +258,7 @@ private fun SelectionBarContent(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Select all") }, onClick = { state.selection = all.map { it.key }.toSet(); menu = false })
+                    DropdownMenuItem(text = { Text("Select all") }, onClick = { state.selectAll(all); menu = false })
                     HorizontalDivider()
                     DropdownMenuItem(text = { Text("Force recheck") }, onClick = { controller.recheck(selected); state.clearSelection(); menu = false })
                     DropdownMenuItem(text = { Text("Reannounce") }, onClick = { controller.reannounce(selected); state.clearSelection(); menu = false })
