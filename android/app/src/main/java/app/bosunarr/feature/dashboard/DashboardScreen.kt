@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,18 +23,20 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
@@ -43,32 +46,32 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.bosunarr.app
-import app.bosunarr.demo.DemoChip
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.ServiceType
+import app.bosunarr.demo.DemoChip
+import app.bosunarr.feature.cleanuparr.loadCleanupSummary
 import app.bosunarr.feature.services.CardEmpty
 import app.bosunarr.feature.services.CardLoad
 import app.bosunarr.feature.services.DiskRow
-import app.bosunarr.feature.services.HealthRow
 import app.bosunarr.feature.services.HubRefreshBox
 import app.bosunarr.feature.services.ImageRef
 import app.bosunarr.feature.services.InlineError
@@ -79,10 +82,9 @@ import app.bosunarr.feature.services.SkeletonRows
 import app.bosunarr.feature.services.StatRow
 import app.bosunarr.feature.services.StatTile
 import app.bosunarr.feature.services.navigateTab
-import app.bosunarr.feature.services.okColor
 import app.bosunarr.feature.services.rememberHubLoader
 import app.bosunarr.feature.services.rememberRefreshHub
-import app.bosunarr.feature.services.warnColor
+import app.bosunarr.feature.torrent.isTorrentClient
 import app.bosunarr.nav.ActivityRoute
 import app.bosunarr.nav.CalendarRoute
 import app.bosunarr.nav.LibraryRoute
@@ -92,16 +94,25 @@ import app.bosunarr.nav.ServiceRoute
 import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.common.AppMark
 import app.bosunarr.ui.common.AppScaffold
+import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.Poster
 import app.bosunarr.ui.common.ScrollToTopOnReselect
 import app.bosunarr.ui.common.ServiceStatus
 import app.bosunarr.ui.common.ServiceStatuses
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.relative
 import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.ServiceTile
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.settings.ServiceBadge
-import app.bosunarr.ui.settings.ServiceBadgeWithStatus
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.statusColors
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -110,9 +121,6 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import app.bosunarr.feature.torrent.isTorrentClient
-import androidx.compose.material.icons.rounded.Gavel
-import app.bosunarr.feature.cleanuparr.loadCleanupSummary
 
 private fun greeting(): String = when (LocalTime.now().hour) {
     in 5..11 -> "Good morning"
@@ -120,13 +128,21 @@ private fun greeting(): String = when (LocalTime.now().hour) {
     else -> "Good evening"
 }
 
+/**
+ * Home, after Google Home: a big greeting with a one-line live summary under it ("All 11 services running ·
+ * 4 downloading"), the services as device-style tiles, health notices in plain words, then the activity cards.
+ */
 @Composable
 fun DashboardScreen(nav: NavController) {
     val state by app.state.collectAsState()
     val title = remember { greeting() }
+    // Filled in by the dashboard's loaders; a placeholder from the start so the top bar never changes height.
+    var summary by remember { mutableStateOf("Checking your services…") }
+    val hasServices = state?.services?.isNotEmpty() == true
     AppScaffold(
         title,
         large = true,
+        subtitle = if (hasServices) summary else null,
         actions = {
             DemoChip(nav)
             IconButton(onClick = { nav.navigate(SettingsRoute) }) { Icon(Icons.Rounded.Settings, "Settings") }
@@ -138,7 +154,7 @@ fun DashboardScreen(nav: NavController) {
             val services = remember(st.services) {
                 st.services.filter { it.serviceType != ServiceType.Whisparr }.sortedWith(compareBy({ it.serviceType?.ordinal ?: 99 }, { it.sort }, { it.name.lowercase() }))
             }
-            if (st.services.isEmpty()) Welcome(nav) else Dashboard(services, nav)
+            if (st.services.isEmpty()) Welcome(nav) else Dashboard(services, nav, onSummary = { summary = it })
         }
     }
 }
@@ -149,27 +165,28 @@ fun DashboardScreen(nav: NavController) {
 @Composable
 private fun Welcome(nav: NavController) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl, vertical = Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Spacing.l))
         AppMark(size = 88.dp)
-        Spacer(Modifier.height(24.dp))
-        Text("Connect your stack", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Spacing.xl))
+        Text("Connect your stack", style = MaterialTheme.typography.headlineSmall.emphasized(), textAlign = TextAlign.Center)
+        Spacer(Modifier.height(Spacing.s))
         Text(
             "Add the services you run and this page fills in: downloads, what's coming up, recent imports, requests, health and disk space.",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 480.dp),
         )
-        Spacer(Modifier.height(24.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(Spacing.xl))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             ServiceType.offered.forEach { t -> ServiceBadge(t, size = 36.dp) }
         }
-        Spacer(Modifier.height(32.dp))
-        Button(onClick = { nav.navigate(OnboardingRoute) }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().height(52.dp)) { Text("Connect services") }
-        TextButton(onClick = { nav.navigate(SettingsRoute) }, modifier = Modifier.padding(top = 4.dp)) { Text("Open Settings") }
+        Spacer(Modifier.height(Spacing.xxl))
+        Button(onClick = { nav.navigate(OnboardingRoute) }, modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().height(56.dp)) { Text("Connect services") }
+        TextButton(onClick = { nav.navigate(SettingsRoute) }, modifier = Modifier.padding(top = Spacing.xs)) { Text("Open Settings") }
     }
 }
 
@@ -179,7 +196,7 @@ private fun signature(list: List<ServiceConfig>): String =
     list.joinToString("|") { "${it.id}@${it.url}@${it.altUrl}" }.hashCode().toString(16)
 
 @Composable
-private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
+private fun Dashboard(services: List<ServiceConfig>, nav: NavController, onSummary: (String) -> Unit) {
     val hub = rememberRefreshHub()
     val arrs = services.filter { it.serviceType == ServiceType.Sonarr || it.serviceType == ServiceType.Radarr }
     val qbits = services.filter { isTorrentClient(it.serviceType) }
@@ -191,22 +208,40 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
     val cleaners = services.filter { it.serviceType == ServiceType.Cleanuparr }
     val healthServices = services.filter { it.serviceType in setOf(ServiceType.Sonarr, ServiceType.Radarr, ServiceType.Lidarr, ServiceType.Prowlarr) }
 
+    // The two loaders the greeting's summary line needs live here; their sections get them passed down.
+    val statusLoader = rememberHubLoader(hub, "dash:status:${signature(services)}") { loadStatuses(services) }
+    // Last known statuses (this or an earlier visit, or Settings) until the first check of this screen answers.
+    val statuses: Map<String, ServiceStatus> = statusLoader.value ?: services.mapNotNull { s -> ServiceStatuses.get(s)?.let { s.id to it } }.toMap()
+    val downloadsLoader = if (qbits.isNotEmpty() || media.isNotEmpty()) {
+        rememberHubLoader(hub, "dash:downloads:${signature(qbits + media)}", refreshMs = 10_000) { loadDownloads(qbits, media) }
+    } else null
+
+    val offline = services.count { statuses[it.id]?.ok == false }
+    val checked = services.count { it.id in statuses }
+    val dl = downloadsLoader?.value
+    val summary = homeSummary(services.size, checked, offline, dl?.takeIf { it.hasQbit }?.downloading, dl?.takeIf { it.hasArr }?.queue)
+    LaunchedEffect(summary) { onSummary(summary) }
+
     val scroll = rememberScrollState()
     ScrollToTopOnReselect(scroll)
     HubRefreshBox(hub) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 4.dp, bottom = 24.dp),
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(top = Spacing.xs, bottom = Spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // On tablets and in landscape the cards keep a readable width instead of stretching edge to edge.
-            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (services.isNotEmpty()) StatusCard(hub, services, healthServices, nav)
-                if (qbits.isNotEmpty() || media.isNotEmpty()) DownloadsCard(hub, qbits, media, nav)
-                if (cleaners.isNotEmpty()) CleanupCard(hub, cleaners, nav)
-                if (media.isNotEmpty()) UpNextCard(hub, media, nav)
-                if (media.isNotEmpty() || jellyfins.isNotEmpty()) RecentCard(hub, media, jellyfins, nav)
-                if (seerrs.isNotEmpty()) RequestsCard(hub, seerrs, nav)
-                if (media.isNotEmpty()) DiskCard(hub, media)
+            // On tablets and in landscape the content keeps a readable width instead of stretching edge to edge.
+            Column(Modifier.widthIn(max = Spacing.maxContentWidth).fillMaxWidth()) {
+                ServicesSection(services, statuses, offline, checkError = statusLoader.state.error.takeIf { statusLoader.value == null }, nav)
+                if (healthServices.isNotEmpty() && offline < services.size) HealthSection(hub, healthServices, nav)
+                Spacer(Modifier.height(Spacing.s))
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)) {
+                    if (downloadsLoader != null) DownloadsCard(downloadsLoader, media, nav)
+                    if (cleaners.isNotEmpty()) CleanupCard(hub, cleaners, nav)
+                    if (media.isNotEmpty()) UpNextCard(hub, media, nav)
+                    if (media.isNotEmpty() || jellyfins.isNotEmpty()) RecentCard(hub, media, jellyfins, nav)
+                    if (seerrs.isNotEmpty()) RequestsCard(hub, seerrs, nav)
+                    if (media.isNotEmpty()) DiskCard(hub, media)
+                }
             }
         }
     }
@@ -218,153 +253,151 @@ private fun PartialErrors(errors: List<String>) {
     if (errors.isNotEmpty()) InlineError(errors.distinct().joinToString(" · "), compact = true)
 }
 
-/* ---------------------------------------------------------------- status: services + health */
-
-/** Small rounded summary in a card header ("9 of 9 online"). */
-@Composable
-private fun HeaderPill(text: String, container: Color, content: Color, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
-    Surface(color = container, contentColor = content, shape = CircleShape, modifier = Modifier.padding(end = 8.dp)) {
-        Row(Modifier.padding(start = if (icon != null) 8.dp else 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(icon, null, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        }
-    }
-}
+/* ---------------------------------------------------------------- services (Google Home device tiles) */
 
 @Composable
-private fun StatusCard(hub: RefreshHub, services: List<ServiceConfig>, healthServices: List<ServiceConfig>, nav: NavController) {
-    val loader = rememberHubLoader(hub, "dash:status:${signature(services)}") { loadStatuses(services) }
-    // Last known statuses (this or an earlier visit, or Settings) until the first check of this screen answers.
-    val statuses: Map<String, ServiceStatus> = loader.value ?: services.mapNotNull { s -> ServiceStatuses.get(s)?.let { s.id to it } }.toMap()
+private fun ServicesSection(
+    services: List<ServiceConfig>,
+    statuses: Map<String, ServiceStatus>,
+    offline: Int,
+    checkError: String?,
+    nav: NavController,
+) {
     val known = services.count { it.id in statuses }
-    val offline = services.count { statuses[it.id]?.ok == false }
-    val checkFailed = loader.state.error != null && loader.value == null
-
-    // Offline services first, so they're never scrolled out of view; otherwise the saved order (no jumps).
+    // Offline services first, so they're never folded away; otherwise the saved order (no jumps).
     val ordered = remember(services, statuses) {
         services.withIndex().sortedWith(compareBy({ if (statuses[it.value.id]?.ok == false) 0 else 1 }, { it.index })).map { it.value }
     }
+    var showAll by rememberSaveable { mutableStateOf(false) }
 
-    SectionCard(
+    SectionHeader(
         "Services",
-        icon = Icons.Rounded.Dns,
         trailing = {
             when {
-                offline > 0 -> HeaderPill("$offline offline", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, Icons.Rounded.ErrorOutline)
-                known == services.size -> HeaderPill("All ${services.size} online", okColor().copy(alpha = 0.16f), MaterialTheme.colorScheme.onSurface, Icons.Rounded.Check)
-                checkFailed -> Unit
-                else -> Text("Checking…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+                offline > 0 -> StatusPill("$offline offline", StatusKind.Error, icon = Icons.Rounded.ErrorOutline)
+                known == services.size -> StatusPill("All online", StatusKind.Online, icon = Icons.Rounded.Check)
+                checkError != null -> Unit
+                else -> StatusPill("Checking…", StatusKind.Neutral)
             }
         },
-    ) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(ordered, key = { it.id }) { s ->
-                ServiceChip(s, statuses[s.id], Modifier.animateItem()) { nav.navigate(ServiceRoute(s.id)) }
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).animateContentSize()) {
+        // Two tiles across on phones, up to four on wide windows.
+        val columns = (maxWidth / 172.dp).toInt().coerceIn(2, 4)
+        val folded = columns * 3
+        val visible = if (showAll || ordered.size <= folded + 1) ordered else ordered.take(folded)
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            visible.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    row.forEach { s ->
+                        ServiceTile(s, statuses[s.id], onClick = { nav.navigate(ServiceRoute(s.id)) }, modifier = Modifier.weight(1f))
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (ordered.size > folded + 1) {
+                TextButton(onClick = { showAll = !showAll }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Icon(if (showAll) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.s))
+                    Text(if (showAll) "Show fewer" else "Show all ${ordered.size}")
+                }
             }
         }
-        if (checkFailed) InlineError(loader.state.error.orEmpty(), compact = true)
-        // Most or all unreachable at once is almost always the phone's network (VPN not up yet, mobile data), not
-        // the services: say so once instead of leaving the user with a wall of red.
-        if (offline >= 2 && offline * 2 >= services.size) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.Top) {
-                Icon(Icons.Rounded.WifiOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp).padding(top = 1.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    if (offline == services.size) "Can't reach any of your services. Check that you're on your home network, or that your VPN (like Tailscale) is connected."
-                    else "Can't reach $offline of your services. If you're away from home, check that your VPN is connected.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (healthServices.isNotEmpty() && offline < services.size) HealthSection(hub, healthServices, nav)
     }
-}
-
-@Composable
-private fun ServiceChip(s: ServiceConfig, status: ServiceStatus?, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val down = status?.ok == false
-    val container = MaterialTheme.colorScheme.surfaceContainerHigh
-    val dot = when {
-        status == null -> MaterialTheme.colorScheme.outline
-        status.ok -> okColor()
-        else -> MaterialTheme.colorScheme.error
-    }
-    val state = when {
-        status == null -> "status unknown"
-        status.ok -> "online"
-        else -> "offline"
-    }
-    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = container, modifier = modifier.semantics { contentDescription = "${s.name}, $state" }) {
-        Row(Modifier.padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ServiceBadgeWithStatus(s.serviceType, dot, size = 32.dp, ring = container)
-            Spacer(Modifier.width(12.dp))
+    if (checkError != null) InlineError(checkError, compact = true, modifier = Modifier.padding(top = Spacing.xs))
+    // Most or all unreachable at once is almost always the phone's network (VPN not up yet, mobile data), not
+    // the services: say so once instead of leaving the user with a wall of red.
+    if (offline >= 2 && offline * 2 >= services.size) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l + Spacing.xs, vertical = Spacing.m), verticalAlignment = Alignment.Top) {
+            Icon(Icons.Rounded.WifiOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp).padding(top = 1.dp))
+            Spacer(Modifier.width(Spacing.m))
             Text(
-                s.name,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (down) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 140.dp),
+                if (offline == services.size) "Can't reach any of your services. Check that you're on your home network, or that your VPN (like Tailscale) is connected."
+                else "Can't reach $offline of your services. If you're away from home, check that your VPN is connected.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
+/* ---------------------------------------------------------------- health notices */
+
 @Composable
 private fun HealthSection(hub: RefreshHub, services: List<ServiceConfig>, nav: NavController) {
     val loader = rememberHubLoader(hub, "dash:health:${signature(services)}", refreshMs = 60_000) { loadHealth(services) }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).animateContentSize()) {
-        CardLoad(loader, placeholder = { SkeletonBox(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).width(160.dp).height(18.dp)) }) { h ->
-            if (h.issues.isEmpty()) {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CheckCircle, null, tint = okColor(), modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text("No health issues", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                val errors = h.issues.count { it.type == "error" }
-                val warnings = h.issues.count { it.type == "warning" }
-                Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (errors > 0) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber, null,
-                        tint = if (errors > 0) MaterialTheme.colorScheme.error else warnColor(), modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        listOfNotNull(
-                            errors.takeIf { it > 0 }?.let { plural(it, "error") },
-                            warnings.takeIf { it > 0 }?.let { plural(it, "warning") },
-                            (h.issues.size - errors - warnings).takeIf { it > 0 }?.let { plural(it, "notice") },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                }
-                val shown = h.issues.take(3)
-                shown.forEach { i ->
-                    HealthRow(i.type, i.message, source = "${i.service.name}${i.source?.let { " · $it" } ?: ""}", onClick = { nav.navigate(ServiceRoute(i.service.id)) })
-                }
-                if (h.issues.size > shown.size) CardEmpty("+${h.issues.size - shown.size} more on the service screens")
+    val h = loader.value
+    val errors = h?.issues?.count { it.type == "error" } ?: 0
+    val warnings = h?.issues?.count { it.type == "warning" } ?: 0
+    val notices = (h?.issues?.size ?: 0) - errors - warnings
+    Spacer(Modifier.height(Spacing.s))
+    SectionHeader(
+        "Health",
+        trailing = {
+            when {
+                h == null -> Unit
+                h.issues.isEmpty() -> StatusPill("All clear", StatusKind.Online, icon = Icons.Rounded.CheckCircle)
+                else -> StatusPill(
+                    listOfNotNull(
+                        errors.takeIf { it > 0 }?.let { plural(it, "error") },
+                        warnings.takeIf { it > 0 }?.let { plural(it, "warning") },
+                        notices.takeIf { it > 0 }?.let { plural(it, "notice") },
+                    ).joinToString(" · "),
+                    if (errors > 0) StatusKind.Error else if (warnings > 0) StatusKind.Warning else StatusKind.Info,
+                )
             }
-            PartialErrors(h.errors)
+        },
+    )
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        CardLoad(loader, placeholder = { SkeletonBox(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs).fillMaxWidth().height(64.dp), AppShapes.inner) }) { data ->
+            if (data.issues.isNotEmpty()) {
+                val shown = data.issues.take(3)
+                SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+                    shown.forEach { i -> item { shape -> HealthItem(i, shape) { nav.navigate(ServiceRoute(i.service.id)) } } }
+                }
+                if (data.issues.size > shown.size) CardEmpty("${plural(data.issues.size - shown.size, "more notice", "more notices")} on the service screens", Modifier.padding(horizontal = Spacing.xs))
+            }
+            PartialErrors(data.errors)
         }
     }
+}
+
+/** One health issue: a friendly title for its check ("Update available", not "UpdateCheck"), the service, the message. */
+@Composable
+private fun HealthItem(issue: HealthIssue, shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit) {
+    val roles = MaterialTheme.statusColors
+    val role = when (issue.type) {
+        "error" -> roles.error
+        "warning" -> roles.warning
+        else -> roles.info
+    }
+    val icon = when (issue.type) {
+        "error" -> Icons.Rounded.ErrorOutline
+        "warning" -> Icons.Rounded.WarningAmber
+        else -> Icons.Rounded.Info
+    }
+    SegmentedItem(
+        title = healthTitle(issue.source),
+        shape = shape,
+        supporting = "${issue.service.name} · ${issue.message}",
+        icon = icon,
+        iconTint = role.onContainer,
+        iconContainer = role.container,
+        onClick = onClick,
+    )
 }
 
 /* ---------------------------------------------------------------- downloads */
 
 @Composable
-private fun DownloadsCard(hub: RefreshHub, qbits: List<ServiceConfig>, arrs: List<ServiceConfig>, nav: NavController) {
-    val loader = rememberHubLoader(hub, "dash:downloads:${signature(qbits + arrs)}", refreshMs = 10_000) { loadDownloads(qbits, arrs) }
+private fun DownloadsCard(loader: Loader<Downloads>, arrs: List<ServiceConfig>, nav: NavController) {
     val arrNames = arrs.mapNotNull { it.serviceType?.label }.distinct().let { n -> if (n.size <= 2) n.joinToString(" & ") else n.dropLast(1).joinToString(", ") + " & " + n.last() }
+    val roles = MaterialTheme.statusColors
     SectionCard("Downloads", icon = Icons.Rounded.Download, onClick = { nav.navigateTab(ActivityRoute) }) {
         CardLoad(loader, placeholder = {
             StatRow {
-                SkeletonBox(Modifier.weight(1f).height(68.dp), RoundedCornerShape(16.dp))
-                SkeletonBox(Modifier.weight(1f).height(68.dp), RoundedCornerShape(16.dp))
+                SkeletonBox(Modifier.weight(1f).height(72.dp), AppShapes.inner)
+                SkeletonBox(Modifier.weight(1f).height(72.dp), AppShapes.inner)
             }
         }) { d ->
             StatRow {
@@ -377,6 +410,7 @@ private fun DownloadsCard(hub: RefreshHub, qbits: List<ServiceConfig>, arrs: Lis
                     StatTile(
                         if (d.seeding > 0) plural(d.seeding, "seeding", "seeding") else "Upload",
                         speed(d.up), Modifier.weight(1f), icon = Icons.Rounded.ArrowUpward,
+                        tint = if (d.up > 0) roles.seeding.color else MaterialTheme.colorScheme.onSurface,
                     )
                 } else {
                     StatTile("In queue", d.queue.toString(), Modifier.weight(1f))
@@ -384,7 +418,7 @@ private fun DownloadsCard(hub: RefreshHub, qbits: List<ServiceConfig>, arrs: Lis
                 }
             }
             if (d.hasArr && d.hasQbit) {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = Spacing.l + Spacing.xs, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (d.queue == 0) "$arrNames queue is empty" else "${plural(d.queue, "item")} in the $arrNames queue",
                         style = MaterialTheme.typography.bodyMedium,
@@ -392,12 +426,8 @@ private fun DownloadsCard(hub: RefreshHub, qbits: List<ServiceConfig>, arrs: Lis
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (d.queueErrors || d.queueWarnings) {
-                        Spacer(Modifier.width(8.dp))
-                        Tag(
-                            if (d.queueErrors) "Errors" else "Warnings",
-                            container = if (d.queueErrors) MaterialTheme.colorScheme.errorContainer else warnColor().copy(alpha = 0.18f),
-                            content = if (d.queueErrors) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface,
-                        )
+                        Spacer(Modifier.width(Spacing.s))
+                        StatusPill(if (d.queueErrors) "Errors" else "Warnings", if (d.queueErrors) StatusKind.Error else StatusKind.Warning)
                     }
                 }
             }
@@ -408,8 +438,8 @@ private fun DownloadsCard(hub: RefreshHub, qbits: List<ServiceConfig>, arrs: Lis
 
 @Composable
 private fun queueTint(d: Downloads): Color = when {
-    d.queueErrors -> MaterialTheme.colorScheme.error
-    d.queueWarnings -> warnColor()
+    d.queueErrors -> MaterialTheme.statusColors.error.color
+    d.queueWarnings -> MaterialTheme.statusColors.warning.color
     else -> MaterialTheme.colorScheme.onSurface
 }
 
@@ -420,7 +450,7 @@ private fun RequestsCard(hub: RefreshHub, seerrs: List<ServiceConfig>, nav: NavC
     val loader = rememberHubLoader(hub, "dash:requests:${signature(seerrs)}") { loadRequests(seerrs) }
     SectionCard("Requests", icon = Icons.Rounded.Inbox, onClick = { nav.navigate(RequestsRoute) }) {
         CardLoad(loader, placeholder = {
-            StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(68.dp), RoundedCornerShape(16.dp)) } }
+            StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(72.dp), AppShapes.inner) } }
         }) { r ->
             StatRow {
                 StatTile("Pending", r.counts.pending.toString(), Modifier.weight(1f), tint = if (r.counts.pending > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
@@ -438,11 +468,11 @@ private val RAIL_WIDTH = 108.dp
 
 @Composable
 private fun RailSkeleton() {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         repeat(4) {
             Column(Modifier.width(RAIL_WIDTH)) {
-                SkeletonBox(Modifier.fillMaxWidth().height(RAIL_WIDTH * 1.5f), RoundedCornerShape(12.dp))
-                Spacer(Modifier.height(8.dp))
+                SkeletonBox(Modifier.fillMaxWidth().height(RAIL_WIDTH * 1.5f), AppShapes.poster)
+                Spacer(Modifier.height(Spacing.s))
                 SkeletonBox(Modifier.fillMaxWidth(0.9f).height(14.dp))
                 Spacer(Modifier.height(6.dp))
                 SkeletonBox(Modifier.fillMaxWidth(0.6f).height(12.dp))
@@ -456,7 +486,7 @@ private fun RailSkeleton() {
 @Composable
 private fun RailItem(service: ServiceConfig, poster: ImageRef?, title: String, line2: String?, line3: String?, done: Boolean, onClick: (() -> Unit)?) {
     Column(
-        Modifier.width(RAIL_WIDTH).clip(RoundedCornerShape(12.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        Modifier.width(RAIL_WIDTH).clip(AppShapes.poster).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Box {
             Poster(poster?.service ?: service, poster?.path, Modifier.fillMaxWidth(), title = title)
@@ -467,7 +497,7 @@ private fun RailItem(service: ServiceConfig, poster: ImageRef?, title: String, l
                 ) { Icon(Icons.Rounded.Check, "Downloaded", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp)) }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(Spacing.s))
         Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(line2.orEmpty(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(line3.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -496,7 +526,7 @@ private fun UpNextCard(hub: RefreshHub, arrs: List<ServiceConfig>, nav: NavContr
     SectionCard("Up next", icon = Icons.Rounded.Event, onClick = { nav.navigateTab(CalendarRoute) }) {
         CardLoad(loader, placeholder = { RailSkeleton() }) { u ->
             if (u.items.isEmpty()) CardEmpty("Nothing airing or releasing in the next two weeks")
-            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            else LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 items(u.items, key = { it.key }) { i ->
                     RailItem(i.service, i.poster, i.title, i.subtitle, whenLabel(i), i.hasFile) { nav.navigate(i.route) }
                 }
@@ -520,7 +550,7 @@ private fun RecentCard(hub: RefreshHub, arrs: List<ServiceConfig>, jellyfins: Li
     ) {
         CardLoad(loader, placeholder = { RailSkeleton() }) { r ->
             if (r.items.isEmpty()) CardEmpty("Nothing imported recently")
-            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            else LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 items(r.items, key = { it.key }) { i ->
                     val route = i.route
                     RailItem(i.service, i.poster, i.title, i.subtitle, i.at?.let { relative(it) }, false, if (route != null) ({ nav.navigate(route) }) else null)
@@ -536,21 +566,22 @@ private fun RecentCard(hub: RefreshHub, arrs: List<ServiceConfig>, jellyfins: Li
 @Composable
 private fun CleanupCard(hub: RefreshHub, cleaners: List<ServiceConfig>, nav: NavController) {
     val loader = rememberHubLoader(hub, "dash:cleanup:${signature(cleaners)}", refreshMs = 2 * 60_000) { loadCleanupSummary(cleaners) }
+    val roles = MaterialTheme.statusColors
     SectionCard("Cleanup · last 7 days", icon = Icons.Rounded.Gavel, onClick = { nav.navigate(ServiceRoute(cleaners.first().id)) }) {
         CardLoad(loader, placeholder = {
-            StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(68.dp), RoundedCornerShape(16.dp)) } }
+            StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(72.dp), AppShapes.inner) } }
         }) { c ->
             StatRow {
-                StatTile("Strikes", c.strikes.toString(), Modifier.weight(1f), tint = if (c.strikes > 0) warnColor() else MaterialTheme.colorScheme.onSurface)
-                StatTile("Removed", c.removed.toString(), Modifier.weight(1f), tint = if (c.removed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                StatTile("Strikes", c.strikes.toString(), Modifier.weight(1f), tint = if (c.strikes > 0) roles.warning.color else MaterialTheme.colorScheme.onSurface)
+                StatTile("Removed", c.removed.toString(), Modifier.weight(1f), tint = if (c.removed > 0) roles.error.color else MaterialTheme.colorScheme.onSurface)
                 StatTile("Replaced", c.replacements.toString(), Modifier.weight(1f))
             }
             if (c.atRisk > 0) {
-                Text(
+                StatusPill(
                     "${plural(c.atRisk, "download")} one strike from removal",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    StatusKind.Warning,
+                    icon = Icons.Rounded.WarningAmber,
+                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                 )
             }
             PartialErrors(c.errors)
