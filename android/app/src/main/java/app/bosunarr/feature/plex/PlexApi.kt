@@ -25,7 +25,7 @@ import java.time.Instant
  *   GET /library/sections/{id}/all?X-Plex-Container-Size=0   MediaContainer.totalSize
  *   GET /library/recentlyAdded              MediaContainer.Metadata[]
  *   GET /library/sections/{id|all}/refresh  scan
- *   GET /status/sessions/terminate?sessionId=&reason=   stop a stream (Plex Pass)
+ *   POST /status/sessions/terminate?sessionId=&reason=  stop a stream (Plex Pass; older servers: GET)
  * Plex mixes JSON numbers, booleans, "1"/"0" and numeric strings for the same attributes across versions, so
  * everything is read leniently from the element tree.
  */
@@ -284,9 +284,19 @@ internal suspend fun plexScan(s: ServiceConfig, key: String?) {
     app.client.text(s, "/library/sections/${key ?: "all"}/refresh")
 }
 
+/** An older server answers 404/405/501 to a POST on this endpoint, which it only serves as GET. */
+internal fun plexTerminateNeedsGetFallback(code: Int): Boolean = code == 404 || code == 405 || code == 501
+
 /** Stop a stream. Plex allows this only for a Plex Pass server owner: 401/403 get a plain explanation. */
 internal suspend fun plexTerminate(s: ServiceConfig, sessionId: String, reason: String) {
-    val (code, text) = rawCall(s, "/status/sessions/terminate?sessionId=${enc(sessionId)}&reason=${enc(reason)}", timeoutSec = 20)
+    val path = "/status/sessions/terminate?sessionId=${enc(sessionId)}&reason=${enc(reason)}"
+    // It changes state, so POST. Older servers only know the GET form: retry with it when POST isn't recognised.
+    var (code, text) = rawCall(s, path, "POST", timeoutSec = 20)
+    if (plexTerminateNeedsGetFallback(code)) {
+        val get = rawCall(s, path, "GET", timeoutSec = 20)
+        code = get.first
+        text = get.second
+    }
     when {
         code in 200..299 -> Unit
         code == 401 || code == 403 -> throw ServiceException("Stopping streams needs Plex Pass and the server owner's token", code)

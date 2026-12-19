@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.ServiceType
+import app.bosunarr.feature.services.episodeLabel
 import app.bosunarr.nav.AlbumRoute
 import app.bosunarr.nav.ArtistRoute
 import app.bosunarr.nav.MovieRoute
@@ -142,8 +143,6 @@ fun arrTimeLeft(t: String?): String? {
     }
 }
 
-private fun pad(n: Int) = n.toString().padStart(2, '0')
-
 object ArrQueue {
     private fun api(s: ServiceConfig) = if (s.serviceType == ServiceType.Lidarr) "/api/v1" else "/api/v3"
 
@@ -207,8 +206,8 @@ object ArrQueue {
             title = q.series?.title?.takeIf { it.isNotBlank() }
                 ?: q.movie?.let { if (it.year > 0) "${it.title} (${it.year})" else it.title }?.takeIf { it.isNotBlank() }
                 ?: releaseTitle,
-            subtitle = if (ep != null) "S${pad(ep.seasonNumber)}E${pad(ep.episodeNumber)}" + (ep.title?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
-            else if (q.series == null && q.movie == null) "Not matched to your library" else q.title.takeIf { it.isNotBlank() },
+            subtitle = ep?.let { episodeLabel(it.seasonNumber, it.episodeNumber, it.title) }
+                ?: if (q.series == null && q.movie == null) "Not matched to your library" else q.title.takeIf { it.isNotBlank() },
             progress = if (size > 0) (1f - left.toFloat() / size).coerceIn(0f, 1f) else 0f,
             size = size,
             sizeLeft = left,

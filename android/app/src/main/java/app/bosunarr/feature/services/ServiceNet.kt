@@ -146,3 +146,11 @@ fun arrPoster(s: ServiceConfig, images: List<ArrImage>?, size: Int = 500, ownerI
 
 /** "S01E05" */
 fun episodeCode(season: Int, episode: Int): String = "S%02dE%02d".format(season, episode)
+
+/** "S01E02", or null when the episode has no numbers at all (season and episode both 0/missing: extras, by-date shows). */
+fun episodeCodeOrNull(season: Int?, episode: Int?): String? =
+    if (season == null || episode == null || (season == 0 && episode == 0)) null else episodeCode(season, episode)
+
+/** "S01E02 · Title", just the title or just the code; null when there's neither. "TBA" and blank titles are dropped. */
+fun episodeLabel(season: Int?, episode: Int?, title: String?): String? =
+    listOfNotNull(episodeCodeOrNull(season, episode), title?.takeIf { it.isNotBlank() && it != "TBA" }).joinToString(" · ").ifBlank { null }

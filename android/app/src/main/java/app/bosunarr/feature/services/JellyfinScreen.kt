@@ -269,7 +269,7 @@ internal fun nowPlaying(s: ServiceConfig, x: JfSession): NowPlaying? {
         user = x.user ?: "Someone",
         device = listOfNotNull(x.client, x.device).filter { d -> d.isNotBlank() }.joinToString(" · "),
         title = (if (isEp) it.seriesName else null) ?: it.name ?: "Unknown",
-        subtitle = if (isEp) "${episodeCode(it.season ?: 0, it.episode ?: 0)} · ${it.name.orEmpty()}" else it.year?.toString(),
+        subtitle = if (isEp) episodeLabel(it.season, it.episode, it.name) else it.year?.toString(),
         poster = posterOf(s, it),
         position = ((x.playState.position ?: 0) / TICKS).coerceAtLeast(0.0),
         runtime = ((it.runTimeTicks ?: 0) / TICKS).coerceAtLeast(0.0),
