@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -31,7 +30,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -58,6 +56,11 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.plural
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.caption
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -167,17 +170,17 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text(
                 "Request ${m.item.title}", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp),
+                modifier = Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.s),
             )
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 if (showSwitch) {
                     Row(
-                        Modifier.fillMaxWidth().toggleRow(is4k, enabled = !busy) { is4k = it }.padding(horizontal = 24.dp, vertical = 8.dp),
+                        Modifier.fillMaxWidth().toggleRow(is4k, enabled = !busy) { is4k = it }.padding(horizontal = Spacing.xl, vertical = Spacing.s),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("4K", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text("Request the 4K copy instead of the regular one", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("4K", style = MaterialTheme.typography.rowTitle)
+                            Text("Request the 4K copy instead of the regular one", style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = is4k, onCheckedChange = null)
                     }
@@ -198,14 +201,14 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
                         Row(
                             Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Checkbox) {
                                 picked = if (all) emptyList() else requestable.map { it.number }
-                            }.padding(horizontal = 12.dp, vertical = 4.dp),
+                            }.padding(horizontal = Spacing.m, vertical = Spacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            TriStateCheckbox(state = state, onClick = null, modifier = Modifier.padding(12.dp))
-                            Text("All seasons", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            Text("${chosen.size} of ${requestable.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
+                            TriStateCheckbox(state = state, onClick = null, modifier = Modifier.padding(Spacing.m))
+                            Text("All seasons", style = MaterialTheme.typography.rowTitle, modifier = Modifier.weight(1f))
+                            Text("${chosen.size} of ${requestable.size}", style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = Spacing.m))
                         }
-                        HorizontalDivider(Modifier.padding(horizontal = 24.dp))
+                        HorizontalDivider(Modifier.padding(horizontal = Spacing.xl), color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     m.seasons.forEach { se ->
                         val st = statusOf(se)
@@ -216,19 +219,19 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
                                 .toggleable(checked, enabled = open && !busy, role = Role.Checkbox) { on ->
                                     picked = if (on) (picked + se.number).distinct() else picked - se.number
                                 }
-                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                                .padding(horizontal = Spacing.m, vertical = Spacing.xxs),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked = checked, onCheckedChange = null, enabled = open, modifier = Modifier.padding(12.dp))
+                            Checkbox(checked = checked, onCheckedChange = null, enabled = open, modifier = Modifier.padding(Spacing.m))
                             Column(Modifier.weight(1f)) {
-                                Text(se.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                Text(se.name, style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     color = if (open) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     listOfNotNull(plural(se.episodes, "episode"), yearOf(se.airDate)?.toString()).joinToString(" · "),
-                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            if (!open) StatusBadge(st.label, st.tone, Modifier.padding(start = 8.dp, end = 12.dp))
+                            if (!open) StatusBadge(st.label, st.tone, Modifier.padding(start = Spacing.s, end = Spacing.m))
                         }
                     }
                     if (requestable.isEmpty()) Note("Every season is already requested or available$q.")
@@ -236,21 +239,21 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
 
                 if (servers.isNotEmpty() && canSubmitAtAll(m, is4k)) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp).clickable { advancedOpen = !advancedOpen }.padding(horizontal = 24.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(top = Spacing.s).clickable { advancedOpen = !advancedOpen }.padding(horizontal = Spacing.xl, vertical = Spacing.m),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Advanced", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text("Advanced", style = MaterialTheme.typography.rowTitle, modifier = Modifier.weight(1f))
                         Icon(if (advancedOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (advancedOpen) "Hide advanced options" else "Show advanced options")
                     }
                     AnimatedVisibility(advancedOpen) {
-                        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                             val det = serverDetail
                             if (servers.size > 1) Picker(
                                 "Server", servers.map { it.id.toString() to (it.name + if (it.isDefault) " (default)" else "") }, serverId?.toString(),
                             ) { v -> serverId = v.toInt(); serverDetail = null; profileId = null; rootFolder = null; touched = true }
                             when {
-                                serverError != null -> Text(serverError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                                det == null || det.server.id != serverId -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+                                serverError != null -> Text(serverError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.rowMeta)
+                                det == null || det.server.id != serverId -> Box(Modifier.fillMaxWidth().padding(Spacing.s), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
                                 else -> {
                                     Picker("Quality profile", det.profiles.map { it.id.toString() to it.name }, profileId?.toString()) { profileId = it.toInt(); touched = true }
                                     Picker(
@@ -265,22 +268,22 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
                 }
 
                 error?.let {
-                    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                        Text("Couldn't request: $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = AppShapes.inner,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.s)) {
+                        Text("Couldn't request: $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(Spacing.m))
                     }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.m),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = { close() }, enabled = !busy) { Text("Cancel") }
                 Button(onClick = { submit() }, enabled = canSubmit) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Spacing.s))
                     }
                     Text(submitLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -295,7 +298,7 @@ private fun canSubmitAtAll(m: MediaDetail, is4k: Boolean): Boolean =
 
 @Composable
 private fun Note(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.s))
 }
 
 /** Labelled dropdown (options are value → label). */
@@ -303,12 +306,18 @@ private fun Note(text: String) {
 private fun Picker(label: String, options: List<Pair<String, String>>, value: String?, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedCard(onClick = { if (options.isNotEmpty()) open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // A quiet filled field (surfaceContainer, 16 dp corners) rather than an outlined card.
+        Surface(
+            onClick = { if (options.isNotEmpty()) open = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = AppShapes.inner,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(label, style = MaterialTheme.typography.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(options.firstOrNull { it.first == value }?.second ?: if (options.isEmpty()) "None available" else "Choose…",
-                        style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(Icons.Rounded.ArrowDropDown, null)
             }

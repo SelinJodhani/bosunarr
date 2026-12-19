@@ -1,10 +1,9 @@
 package app.bosunarr.feature.discover
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Explore
@@ -29,19 +27,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,12 +44,18 @@ import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.ServiceType
+import app.bosunarr.feature.services.SkeletonBox
 import app.bosunarr.nav.MediaRoute
 import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.art.SeaScene
-import app.bosunarr.ui.common.MessageBox
-import app.bosunarr.ui.common.Poster
-import app.bosunarr.ui.common.SectionTitle
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.HeaderStyle
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.PosterCard
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.screenMargin
 
 /**
  * Runs [onWrite] when a Seerr write happened since this screen last looked — including writes made on another
@@ -92,7 +93,7 @@ fun currentSeerr(list: List<ServiceConfig>): ServiceConfig? {
 
 @Composable
 fun NoSeerr(nav: NavController, modifier: Modifier = Modifier) {
-    MessageBox(
+    EmptyState(
         Icons.Rounded.Explore, "No request service yet", modifier,
         hint = "Add Seerr in Settings to discover and request movies and series.",
         action = "Open Settings", onAction = { nav.navigate(SettingsRoute) },
@@ -131,62 +132,60 @@ fun toneColors(tone: Tone): Triple<Color, Color, Color?> {
     }
 }
 
+/** Pill-shaped availability / request status label in the tone's colours. */
 @Composable
 fun StatusBadge(text: String, tone: Tone, modifier: Modifier = Modifier, large: Boolean = false) {
     val (bg, fg, border) = toneColors(tone)
     Surface(
-        color = bg, contentColor = fg, shape = RoundedCornerShape(8.dp), modifier = modifier,
+        color = bg, contentColor = fg, shape = AppShapes.pill, modifier = modifier,
         border = border?.let { BorderStroke(1.dp, it.copy(alpha = 0.6f)) },
     ) {
         Text(
             text, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = if (large) 10.dp else 8.dp, vertical = if (large) 5.dp else 3.dp),
+            modifier = Modifier.padding(horizontal = if (large) Spacing.m else Spacing.s, vertical = if (large) Spacing.xs + 1.dp else Spacing.xxs + 1.dp),
         )
     }
 }
 
-/** Poster card: 2:3 poster with availability badge, title (2 lines, fixed height) and year. */
+/** Poster badge content for [PosterCard] (typed as its badge slot, so it is a composable BoxScope lambda). */
+private fun posterBadgeContent(text: String, tone: Tone): @Composable BoxScope.() -> Unit = { StatusBadge(text, tone) }
+
+/** Google-TV poster card (design-system [PosterCard]): availability badge, title and "2019 · Movie". */
 @Composable
 fun MediaCard(service: ServiceConfig, item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp? = 112.dp) {
     val m = if (width != null) modifier.width(width) else modifier.fillMaxWidth()
-    Column(m.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
-            Poster(service, tmdbImage(item.posterPath, "w342"), Modifier.fillMaxWidth(), title = item.title)
-            posterBadge(item.status, item.status4k)?.let { (text, tone) ->
-                StatusBadge(text, tone, Modifier.align(Alignment.TopEnd).padding(6.dp))
-            }
-        }
-        Text(
-            item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-            maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp),
-        )
-        Text(
-            listOfNotNull(item.year?.toString(), if (item.mediaType == "tv") "Series" else "Movie").joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
-        )
-    }
+    val badge = posterBadge(item.status, item.status4k)
+    PosterCard(
+        service = service,
+        imagePath = tmdbImage(item.posterPath, "w342"),
+        title = item.title,
+        modifier = m,
+        kind = if (item.mediaType == "tv") MediaKind.Series else MediaKind.Movie,
+        subtitle = listOfNotNull(item.year?.toString(), if (item.mediaType == "tv") "Series" else "Movie").joinToString(" · "),
+        onClick = onClick,
+        badge = badge?.let { posterBadgeContent(it.first, it.second) },
+    )
 }
 
-/** Grey card shape matching [MediaCard] for loading rows. */
+/** Skeleton matching [MediaCard] for loading rows. */
 @Composable
 fun MediaCardSkeleton(width: Dp = 112.dp) {
-    val c = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(Modifier.width(width)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(c))
-        Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.85f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(c))
-        Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(c))
+        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), shape = AppShapes.poster)
+        SkeletonBox(Modifier.padding(top = Spacing.s).fillMaxWidth(0.85f).height(14.dp))
+        SkeletonBox(Modifier.padding(top = Spacing.xs).fillMaxWidth(0.5f).height(12.dp))
     }
 }
 
+/** A titled, horizontally scrolling row of posters (Google TV rail). */
 @Composable
 fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>, nav: NavController, modifier: Modifier = Modifier) {
+    val margin = screenMargin()
     Column(modifier) {
-        SectionTitle(title)
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(items, key = { it.key }) { item ->
+        SectionHeader(title, Modifier.padding(top = Spacing.s), horizontalPadding = margin, style = HeaderStyle.Content)
+        LazyRow(contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            items(items, key = { it.key }, contentType = { "poster" }) { item ->
                 MediaCard(service, item, onClick = { nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) })
             }
         }
@@ -195,9 +194,10 @@ fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>,
 
 @Composable
 fun CarouselSkeleton(modifier: Modifier = Modifier) {
+    val margin = screenMargin()
     Column(modifier) {
-        Box(Modifier.padding(start = 16.dp, top = 24.dp, bottom = 12.dp).width(140.dp).height(18.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
+        SkeletonBox(Modifier.padding(start = margin, top = Spacing.xl, bottom = Spacing.m).width(140.dp).height(18.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(Spacing.m), userScrollEnabled = false) {
             items(6) { MediaCardSkeleton() }
         }
     }

@@ -22,24 +22,29 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ManageSearch
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
-import androidx.compose.material.icons.automirrored.rounded.ManageSearch
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +62,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,11 +77,7 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.feature.library.seasonpass.SeasonPassChange
 import app.bosunarr.feature.library.seasonpass.SeasonPassSheet
 import app.bosunarr.nav.ReleaseSearchRoute
-import app.bosunarr.ui.common.ErrorBox
-import app.bosunarr.ui.common.LoadingBox
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.SectionTitle
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.back
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.date
@@ -83,6 +87,21 @@ import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.relative
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.runtime
+import app.bosunarr.ui.design.CenteredContent
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.HeroHeader
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.AppSizes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -95,6 +114,9 @@ fun NavController.backFrom(entry: NavBackStackEntry) {
 }
 
 private fun pad(n: Int) = n.toString().padStart(2, '0')
+
+/** Corners of an episode row: small on all sides, so open episodes read as part of their season's group. */
+private val EpisodeShape = RoundedCornerShape(AppShapes.segmentInner)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -220,110 +242,146 @@ fun SeriesScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceC
                 PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 64.dp))
             },
         ) {
-            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + 32.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + Spacing.xxl), modifier = Modifier.fillMaxSize()) {
                 item("header") {
-                    DetailHeader(
+                    val seasonCount = x?.seasons?.count { it.seasonNumber > 0 } ?: 0
+                    val hero = x?.let { s ->
+                        val st = s.statistics
+                        val status = seriesStatus(s)
+                        val episodes = if (st != null && st.episodeCount > 0) "${st.episodeFileCount} of ${st.episodeCount} episodes" else null
+                        when (status) {
+                            LibStatus.Downloaded -> heroStatus(status, st?.episodeFileCount?.takeIf { it > 0 }?.let { plural(it, "episode") })
+                            LibStatus.Partial -> (episodes ?: status.label) to StatusKind.Warning
+                            else -> heroStatus(status)
+                        }
+                    }
+                    HeroHeader(
                         service,
-                        fanart = x?.let { arrImage(service, it.images, "fanart", ownerId = it.id) },
-                        poster = x?.let { arrImage(service, it.images, "poster", 500, it.id) } ?: cached?.poster,
+                        backdropPath = x?.let { arrImage(service, it.images, "fanart", ownerId = it.id) },
+                        posterPath = x?.let { arrImage(service, it.images, "poster", 500, it.id) } ?: cached?.poster,
                         title = title,
-                        lines = listOf(
-                            listOfNotNull((x?.year ?: cached?.year)?.takeIf { it > 0 }?.toString(), x?.network ?: cached?.network).joinToString(" · "),
-                            x?.let { s -> listOfNotNull(seriesStatusLabel(s.status), runtime(s.runtime).takeIf { it.isNotEmpty() }).joinToString(" · ") }.orEmpty(),
-                        ),
-                    )
-                }
-                when {
-                    d == null && state.error != null -> item("error") { ErrorBox(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
-                    d == null || x == null -> item("loading") { LoadingBox() }
-                    else -> {
-                        item("actions") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp)) {
-                                DetailAction(if (x.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (x.monitored) "Monitored" else "Unmonitored", ::toggleSeries, selected = x.monitored, toggle = true)
-                                DetailAction(Icons.Rounded.Search, "Search", { busyAction("search", "Searching for monitored episodes") { LibraryApi.searchSeries(service, id) } }, busy = busy["search"] == true)
-                                DetailAction(Icons.Rounded.Refresh, "Refresh", {
+                        kind = MediaKind.Series,
+                        backdropHeight = HeaderHeight,
+                        metadata = listOfNotNull(
+                            (x?.year ?: cached?.year)?.takeIf { it > 0 }?.toString(),
+                            if (seasonCount > 0) plural(seasonCount, "season") else null,
+                            x?.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: (x?.network ?: cached?.network),
+                        ).joinToString(" · ").ifEmpty { null },
+                        status = hero?.first,
+                        statusKind = hero?.second ?: StatusKind.Neutral,
+                        actions = {
+                            if (x != null) {
+                                HeroPrimaryAction(
+                                    Icons.Rounded.Search, "Search missing",
+                                    { busyAction("search", "Searching for monitored episodes") { LibraryApi.searchSeries(service, id) } },
+                                    modifier = Modifier.weight(1f),
+                                    busy = busy["search"] == true,
+                                )
+                                HeroToggleAction(
+                                    if (x.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    if (x.monitored) "Monitored" else "Not monitored",
+                                    checked = x.monitored, onToggle = ::toggleSeries,
+                                )
+                                HeroIconAction(Icons.Rounded.Refresh, "Refresh and rescan", {
                                     busyAction("refresh", "Refreshing and rescanning") {
                                         LibraryApi.refreshSeries(service, id)
                                         app.scope.launch(Dispatchers.Main) { delay(5000); loader.refresh() }
                                     }
                                 }, busy = busy["refresh"] == true)
-                                DetailAction(Icons.Rounded.Checklist, "Seasons", { seasonPass = true })
+                                HeroIconAction(Icons.Rounded.Checklist, "Season pass", { seasonPass = true })
                             }
+                        },
+                    )
+                }
+                when {
+                    d == null && state.error != null -> item("error") { ErrorState(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
+                    d == null || x == null -> item("loading") { LoadingState() }
+                    else -> {
+                        if (!x.overview.isNullOrBlank()) readableItem("overview") {
+                            ExpandableText(x.overview, Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.l).fillMaxWidth())
                         }
-                        item("facts") {
+                        // Mockup-style icon rows for the show's files, then the plain facts.
+                        readableItem("files-title") { SectionHeader("Files") }
+                        readableItem("files") {
                             val st = x.statistics
-                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (st != null && st.episodeCount > 0) {
-                                    val done = st.episodeFileCount >= st.episodeCount
-                                    Tag(
-                                        "${st.episodeFileCount}/${st.episodeCount} episodes",
-                                        container = if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer,
-                                        content = if (done) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onTertiaryContainer,
-                                    )
-                                }
-                                if ((st?.sizeOnDisk ?: 0) > 0) Tag(bytes(st?.sizeOnDisk))
-                                d.profile?.let { Tag(it) }
-                                x.seriesType?.takeIf { it != "standard" && it.isNotBlank() }?.let { Tag(it.replaceFirstChar { c -> c.titlecase() }) }
-                                x.ratings?.best?.let { Tag("★ ${String.format(Locale.getDefault(), "%.1f", it)}") }
-                                x.certification?.takeIf { it.isNotBlank() }?.let { Tag(it) }
-                            }
-                        }
-                        if (!x.overview.isNullOrBlank()) item("overview") { ExpandableText(x.overview, Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth()) }
-                        if (x.genres.isNotEmpty()) item("genres") {
-                            Text(
-                                x.genres.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
-                            )
-                        }
-                        item("info") {
-                            InfoCard(
-                                listOf(
-                                    "Next episode" to x.nextAiring?.let { "${dateTime(it)} (${relative(it)})" },
-                                    "Previous" to x.previousAiring?.let { dateTime(it) },
-                                    "First aired" to x.firstAired?.let { date(it) },
-                                    "Added" to x.added?.let { date(it) },
-                                    "Path" to x.path,
-                                    "Instance" to service.name,
+                            DetailGroup(
+                                listOfNotNull(
+                                    d.profile?.let { DetailRow("Quality profile", it, Icons.Rounded.Tune) },
+                                    x.path?.takeIf { it.isNotBlank() }?.let { DetailRow("Path", it, Icons.Rounded.Folder) },
+                                    st?.takeIf { it.sizeOnDisk > 0 }?.let { stats ->
+                                        DetailRow(
+                                            "Size on disk",
+                                            listOfNotNull(bytes(stats.sizeOnDisk), stats.episodeCount.takeIf { it > 0 }?.let { "${stats.episodeFileCount} of $it episodes" }).joinToString(" · "),
+                                            Icons.Rounded.Storage,
+                                        )
+                                    },
+                                    x.ratings?.best?.let { r -> DetailRow("Rating", String.format(Locale.getDefault(), "%.1f", r), Icons.Rounded.Star) },
                                 ),
                             )
                         }
                         val seasons = x.seasons.sortedWith(compareBy<ArrSeason> { it.seasonNumber == 0 }.thenByDescending { it.seasonNumber })
                         val bySeason = d.episodes.groupBy { it.seasonNumber }
-                        if (seasons.isNotEmpty()) item("seasons-title") { SectionTitle("Seasons", Modifier.padding(top = 8.dp)) }
-                        seasons.forEach { season ->
+                        if (seasons.isNotEmpty()) readableItem("seasons-title") { SectionHeader("Seasons", Modifier.padding(top = Spacing.s)) }
+                        seasons.forEachIndexed { index, season ->
                             val n = season.seasonNumber
                             val eps = bySeason[n].orEmpty().sortedBy { it.episodeNumber }
                             val open = n in expanded
-                            item("s$n") {
-                                SeasonRow(
-                                    season, eps, open,
-                                    modifier = Modifier.animateItem(),
-                                    onToggleOpen = { expanded = if (open) expanded - n else expanded + n },
-                                    onToggleMonitored = { toggleSeason(n, !season.monitored) },
-                                    searching = busy["season-$n"] == true,
-                                    onSearch = { busyAction("season-$n", "Searching ${seasonName(n).lowercase()}") { LibraryApi.searchSeason(service, id, n) } },
-                                    onInteractive = { interactive(seasonName(n), seasonNumber = n) },
-                                )
+                            item("s$n", contentType = "season") {
+                                CenteredContent(Modifier.animateItem()) {
+                                    SeasonRow(
+                                        season, eps, open,
+                                        shape = segmentShape(index, seasons.size),
+                                        modifier = Modifier.padding(horizontal = Spacing.l).padding(top = if (index == 0) 0.dp else Spacing.segmentGap),
+                                        onToggleOpen = { expanded = if (open) expanded - n else expanded + n },
+                                        onToggleMonitored = { toggleSeason(n, !season.monitored) },
+                                        searching = busy["season-$n"] == true,
+                                        onSearch = { busyAction("season-$n", "Searching ${seasonName(n).lowercase()}") { LibraryApi.searchSeason(service, id, n) } },
+                                        onInteractive = { interactive(seasonName(n), seasonNumber = n) },
+                                    )
+                                }
                             }
                             if (open) {
                                 if (eps.isEmpty()) item("s$n-empty") {
-                                    Text("No episodes yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.animateItem().padding(start = 72.dp, top = 4.dp, bottom = 12.dp))
+                                    CenteredContent(Modifier.animateItem()) {
+                                        Text(
+                                            "No episodes yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = Spacing.xxl, vertical = Spacing.m),
+                                        )
+                                    }
                                 }
                                 items(eps, key = { "e${it.id}" }, contentType = { "episode" }) { e ->
-                                    EpisodeRow(
-                                        e, d.files[e.episodeFileId],
-                                        modifier = Modifier.animateItem(),
-                                        seasonMonitored = season.monitored,
-                                        showOverview = e.id in openEpisodes,
-                                        onClick = { openEpisodes = if (e.id in openEpisodes) openEpisodes - e.id else openEpisodes + e.id },
-                                        onToggleMonitored = { toggleEpisode(e) },
-                                        searching = busy["ep-${e.id}"] == true,
-                                        onSearch = { busyAction("ep-${e.id}", "Searching S${pad(e.seasonNumber)}E${pad(e.episodeNumber)}") { LibraryApi.searchEpisodes(service, listOf(e.id)) } },
-                                        onInteractive = { interactive("S${pad(e.seasonNumber)}E${pad(e.episodeNumber)}", episodeId = e.id) },
-                                    )
+                                    CenteredContent(Modifier.animateItem()) {
+                                        EpisodeRow(
+                                            e, d.files[e.episodeFileId],
+                                            modifier = Modifier.padding(horizontal = Spacing.l).padding(top = Spacing.segmentGap),
+                                            seasonMonitored = season.monitored,
+                                            showOverview = e.id in openEpisodes,
+                                            onClick = { openEpisodes = if (e.id in openEpisodes) openEpisodes - e.id else openEpisodes + e.id },
+                                            onToggleMonitored = { toggleEpisode(e) },
+                                            searching = busy["ep-${e.id}"] == true,
+                                            onSearch = { busyAction("ep-${e.id}", "Searching S${pad(e.seasonNumber)}E${pad(e.episodeNumber)}") { LibraryApi.searchEpisodes(service, listOf(e.id)) } },
+                                            onInteractive = { interactive("S${pad(e.seasonNumber)}E${pad(e.episodeNumber)}", episodeId = e.id) },
+                                        )
+                                    }
                                 }
-                                item("s$n-end") { HorizontalDivider(Modifier.animateItem().padding(start = 16.dp, top = 4.dp)) }
+                                item("s$n-end") { Spacer(Modifier.animateItem().height(Spacing.s)) }
                             }
+                        }
+                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.s)) }
+                        readableItem("info") {
+                            InfoCard(
+                                listOf(
+                                    "Status" to seriesStatusLabel(x.status),
+                                    "Network" to x.network,
+                                    "Type" to x.seriesType?.takeIf { it != "standard" && it.isNotBlank() }?.replaceFirstChar { c -> c.titlecase() },
+                                    "Certification" to x.certification,
+                                    "Next episode" to x.nextAiring?.let { "${dateTime(it)} (${relative(it)})" },
+                                    "Previous episode" to x.previousAiring?.let { dateTime(it) },
+                                    "First aired" to x.firstAired?.let { date(it) },
+                                    "Added" to x.added?.let { date(it) },
+                                    "Server" to service.name,
+                                ),
+                            )
                         }
                     }
                 }
@@ -362,6 +420,7 @@ private fun SeasonRow(
     season: ArrSeason,
     episodes: List<ArrEpisode>,
     open: Boolean,
+    shape: Shape,
     modifier: Modifier = Modifier,
     onToggleOpen: () -> Unit,
     onToggleMonitored: () -> Unit,
@@ -377,42 +436,45 @@ private fun SeasonRow(
     val size = st?.sizeOnDisk ?: 0
     val rotation by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier.fillMaxWidth().clickable(onClick = onToggleOpen).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+    // Segmented row (mockup groups): number in a 40 dp circle, "Season 2", "8 of 10 episodes · 12 GB", a thin
+    // completion bar; actions on the end.
+    Surface(shape = shape, color = cs.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onToggleOpen).padding(start = Spacing.l, end = Spacing.xs, top = Spacing.m, bottom = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             val complete = total > 0 && have >= total
-            CircularProgressIndicator(
-                progress = { if (total > 0) (have.toFloat() / total).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.size(36.dp),
-                strokeWidth = 3.dp,
-                color = if (season.monitored) cs.primary else cs.outline,
-                trackColor = cs.surfaceContainerHighest,
-                gapSize = 0.dp,
-            )
-            if (complete) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = cs.primary)
-            else Text(if (total > 0) "$have" else "–", style = MaterialTheme.typography.labelMedium)
+            Box(
+                Modifier.size(AppSizes.rowLeading).clip(CircleShape).background(cs.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (complete) Icon(Icons.Rounded.Check, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+                else Text(if (season.seasonNumber == 0) "SP" else "${season.seasonNumber}", style = MaterialTheme.typography.rowTitle, color = cs.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f).padding(start = Spacing.rowIconGap)) {
+                Text(seasonName(season.seasonNumber), style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(
+                        if (all == 0) "No episodes yet" else if (total > 0) "$have of $total episodes" else plural(all, "episode"),
+                        if (size > 0) bytes(size) else null,
+                        if (!season.monitored) "Not monitored" else null,
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (total > 0 && !complete) {
+                    Spacer(Modifier.height(Spacing.s))
+                    TransferProgress(have.toFloat() / total, active = false, color = if (season.monitored) cs.primary else cs.outline)
+                }
+            }
+            IconButton(onClick = onToggleMonitored) {
+                Icon(if (season.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (season.monitored) "Stop monitoring season" else "Monitor season", tint = if (season.monitored) cs.primary else cs.onSurfaceVariant)
+            }
+            IconButton(onClick = onSearch, enabled = !searching) {
+                if (searching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Search, "Search season")
+            }
+            RowMenu("More for ${seasonName(season.seasonNumber).lowercase()}", onInteractive)
+            Icon(Icons.Rounded.ExpandMore, if (open) "Collapse" else "Expand", Modifier.padding(end = Spacing.s).rotate(rotation), tint = cs.onSurfaceVariant)
         }
-        Column(Modifier.weight(1f).padding(start = 16.dp)) {
-            Text(seasonName(season.seasonNumber), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(
-                    if (all == 0) "No episodes yet" else if (total > 0) "$have of $total episodes" else plural(all, "episode"),
-                    if (size > 0) bytes(size) else null,
-                    if (!season.monitored) "Unmonitored" else null,
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        IconButton(onClick = onToggleMonitored) {
-            Icon(if (season.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (season.monitored) "Unmonitor season" else "Monitor season", tint = if (season.monitored) cs.primary else cs.onSurfaceVariant)
-        }
-        IconButton(onClick = onSearch, enabled = !searching) {
-            if (searching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Search, "Search season")
-        }
-        RowMenu("More for ${seasonName(season.seasonNumber).lowercase()}", onInteractive)
-        Icon(Icons.Rounded.ExpandMore, if (open) "Collapse" else "Expand", Modifier.padding(end = 8.dp).rotate(rotation), tint = cs.onSurfaceVariant)
     }
 }
 
@@ -433,7 +495,8 @@ private fun EpisodeRow(
     val air = parseInstant(e.airDateUtc)
     val aired = air != null && air.isBefore(Instant.now())
     val (stateText, stateColor) = when {
-        e.hasFile -> (listOfNotNull(file?.quality?.quality?.name, file?.size?.takeIf { it > 0 }?.let { bytes(it) }).joinToString(" · ").ifEmpty { "Downloaded" }) to cs.primary
+        // Calm when it's fine; colour only for problems.
+        e.hasFile -> (listOfNotNull(file?.quality?.quality?.name, file?.size?.takeIf { it > 0 }?.let { bytes(it) }).joinToString(" · ").ifEmpty { "Downloaded" }) to cs.onSurfaceVariant
         !aired -> "Not aired" to cs.onSurfaceVariant
         e.monitored && seasonMonitored -> "Missing" to cs.error
         else -> "Not downloaded" to cs.onSurfaceVariant
@@ -443,37 +506,39 @@ private fun EpisodeRow(
         aired -> date(e.airDateUtc)
         else -> "${date(e.airDateUtc)} (${relative(air)})"
     }
-    Row(
-        modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = if (e.hasFile) cs.primaryContainer else cs.surfaceContainerHigh,
-            contentColor = if (e.hasFile) cs.onPrimaryContainer else cs.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp).widthIn(min = 40.dp),
+    Surface(shape = EpisodeShape, color = cs.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Spacing.l, end = Spacing.xs, top = Spacing.s, bottom = Spacing.s),
+            verticalAlignment = Alignment.Top,
         ) {
-            Text("${e.episodeNumber}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp))
-        }
-        Column(Modifier.weight(1f).padding(start = 16.dp, top = 2.dp)) {
-            Text(e.title?.takeIf { it.isNotBlank() } ?: "Episode ${e.episodeNumber}", style = MaterialTheme.typography.bodyLarge, maxLines = if (showOverview) 4 else 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(airText, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
-                Text("  ·  ", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                Text(stateText, style = MaterialTheme.typography.bodySmall, color = stateColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Surface(
+                shape = AppShapes.pill,
+                color = if (e.hasFile) cs.primaryContainer else cs.surfaceContainerHigh,
+                contentColor = if (e.hasFile) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xs).widthIn(min = 40.dp),
+            ) {
+                Text("${e.episodeNumber}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.s))
             }
-            if (showOverview) {
-                Spacer(Modifier.height(4.dp))
-                Text(e.overview?.takeIf { it.isNotBlank() } ?: "No description.", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(start = Spacing.l, top = Spacing.xxs)) {
+                Text(e.title?.takeIf { it.isNotBlank() } ?: "Episode ${e.episodeNumber}", style = MaterialTheme.typography.rowTitle, maxLines = if (showOverview) 4 else 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(airText, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1)
+                    Text(" · ", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant)
+                    Text(stateText, style = MaterialTheme.typography.rowMeta, color = stateColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                }
+                if (showOverview) {
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(e.overview?.takeIf { it.isNotBlank() } ?: "No description.", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant)
+                }
             }
+            IconButton(onClick = onToggleMonitored) {
+                Icon(if (e.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (e.monitored) "Stop monitoring episode" else "Monitor episode", tint = if (e.monitored) cs.primary else cs.onSurfaceVariant)
+            }
+            IconButton(onClick = onSearch, enabled = !searching) {
+                if (searching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Search, "Search episode")
+            }
+            RowMenu("More for episode ${e.episodeNumber}", onInteractive)
         }
-        IconButton(onClick = onToggleMonitored) {
-            Icon(if (e.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (e.monitored) "Unmonitor episode" else "Monitor episode", tint = if (e.monitored) cs.primary else cs.onSurfaceVariant)
-        }
-        IconButton(onClick = onSearch, enabled = !searching) {
-            if (searching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Icon(Icons.Rounded.Search, "Search episode")
-        }
-        RowMenu("More for episode ${e.episodeNumber}", onInteractive)
     }
 }
 

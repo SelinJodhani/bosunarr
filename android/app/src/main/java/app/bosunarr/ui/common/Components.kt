@@ -77,6 +77,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.ui.design.ConfirmSheet
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.fabContentPadding
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.sectionTitle
 import coil3.compose.AsyncImage
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
@@ -140,17 +148,16 @@ fun ServiceImage(
     }
 }
 
-/** 2:3 rounded poster. */
+/** 2:3 rounded poster ([AppShapes.poster]). */
 @Composable
 fun Poster(service: ServiceConfig?, path: String?, modifier: Modifier = Modifier, width: Dp? = null, title: String? = null) {
-    val m = (if (width != null) modifier.width(width) else modifier).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp))
+    val m = (if (width != null) modifier.width(width) else modifier).aspectRatio(2f / 3f).clip(AppShapes.poster)
     ServiceImage(service, path, m, contentDescription = title)
 }
 
+/** Whole-screen first load: the expressive loading indicator ([LoadingState]). */
 @Composable
-fun LoadingBox(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(vertical = 64.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator() }
-}
+fun LoadingBox(modifier: Modifier = Modifier) = LoadingState(modifier)
 
 /**
  * Empty or info state: a headline, a plain-language [hint] and an optional action, with either a small icon tile or,
@@ -217,9 +224,9 @@ private fun MessageBoxImpl(
                 scaleX = s; scaleY = s
             }
             .fillMaxWidth()
-            .padding(horizontal = if (scene != null) 24.dp else 32.dp, vertical = if (scene != null) 16.dp else 48.dp),
+            .padding(horizontal = if (scene != null) Spacing.xl else Spacing.xxl, vertical = if (scene != null) Spacing.l else Spacing.xxl + Spacing.l),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         if (scene != null) {
             // Compact: a disc illustration above the text, smaller on short screens.
@@ -228,15 +235,15 @@ private fun MessageBoxImpl(
             val fit = if (cfg.screenHeightDp < 640) minOf(wide, 220) else wide
             SeaArt(scene, size = if (artSize != Dp.Unspecified) artSize else fit.dp)
         } else if (icon != null) {
-            Box(Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(72.dp).clip(AppShapes.featureCard).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp))
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Text(title, style = if (scene != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(Spacing.s))
+        Text(title, style = if (scene != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.sectionTitle, textAlign = TextAlign.Center)
         if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         if (action != null && onAction != null) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.s))
             FilledTonalButton(onClick = onAction) { Text(action) }
         }
         below?.invoke()
@@ -271,19 +278,19 @@ private fun FullBleedMessage(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = calmTop + 12.dp, bottom = 24.dp)
-                    .padding(horizontal = 32.dp)
+                    .padding(top = calmTop + Spacing.m, bottom = Spacing.xl)
+                    .padding(horizontal = Spacing.xxl)
                     .graphicsLayer {
                         val p = progress()
                         translationY = (1f - p) * 12.dp.toPx()
                     },
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.s),
             ) {
                 Text(title, style = MaterialTheme.typography.headlineSmall, color = text.title, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 480.dp))
                 if (hint != null) Text(hint, style = MaterialTheme.typography.bodyMedium, color = text.hint, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 480.dp))
                 if (action != null && onAction != null) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     Button(onClick = onAction) { Text(action) }
                 }
                 below?.invoke()
@@ -365,7 +372,7 @@ fun ErrorBox(
     } else {
         Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             MessageBox(Icons.Rounded.CloudOff, title, hint = hint, action = if (onRetry != null) "Try again" else null, onAction = onRetry, scene = art, fullBleed = false)
-            if (e.details != null) ErrorDetails(e.details, Modifier.padding(horizontal = 32.dp).padding(bottom = 24.dp))
+            if (e.details != null) ErrorDetails(e.details, Modifier.padding(horizontal = Spacing.xxl).padding(bottom = Spacing.xl))
         }
     }
 }
@@ -392,7 +399,7 @@ fun ErrorDetails(details: String, modifier: Modifier = Modifier, toggleColor: Co
                     details,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().clip(AppShapes.inner).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(Spacing.m),
                 )
             }
         }
@@ -431,27 +438,28 @@ fun <T> LoadContent(
 
 @Composable
 fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
-    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(12.dp), modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Text(friendlyMessage(message), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), maxLines = 3, overflow = TextOverflow.Ellipsis)
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = AppShapes.inner, modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs)) {
+        Text(friendlyMessage(message), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.rowMeta, modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Small rounded label: "Downloaded", "4K", "Missing". */
 @Composable
 fun Tag(text: String, modifier: Modifier = Modifier, container: Color = MaterialTheme.colorScheme.secondaryContainer, content: Color = MaterialTheme.colorScheme.onSecondaryContainer) {
-    Surface(color = container, contentColor = content, shape = RoundedCornerShape(8.dp), modifier = modifier) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), maxLines = 1)
+    Surface(color = container, contentColor = content, shape = AppShapes.thumb, modifier = modifier) {
+        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.xxs), maxLines = 1)
     }
 }
 
+/**
+ * Section title in a list: the design-system [SectionHeader] (Pixel-Settings group label in primary) with a small
+ * extra gap, so its top space adds up to [Spacing.section] between groups.
+ */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        trailing?.invoke()
-    }
-}
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) =
+    SectionHeader(text, modifier.padding(top = Spacing.s), trailing = trailing)
 
+/** Confirmation before an action; the design-system [ConfirmSheet] (one style everywhere). */
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -460,21 +468,10 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = text?.let { { Text(it) } },
-        confirmButton = {
-            if (destructive) Button(onClick = { onConfirm(); onDismiss() }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text(confirm) }
-            else Button(onClick = { onConfirm(); onDismiss() }) { Text(confirm) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
+) = ConfirmSheet(title = title, confirm = confirm, onConfirm = onConfirm, onDismiss = onDismiss, text = text, destructive = destructive)
 
-/** Padding for scrolling content so the last item clears the bottom bar / FAB. */
-val ListPadding = PaddingValues(bottom = 96.dp)
+/** Padding for scrolling content so the last item clears the FAB (see also [fabContentPadding]). */
+val ListPadding = PaddingValues(bottom = Spacing.fabClearance)
 
 /** True when [url] is on the same scheme/host/port as [base] and under its path (so keys never leak to other hosts). */
 internal fun sameOrigin(base: String, url: String): Boolean {

@@ -35,8 +35,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.relative
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.launch
 
 /** App-wide "Update available" dialog, shown when [Updater.prompt] holds an update. */
@@ -53,12 +63,15 @@ fun UpdatePrompt() {
         onDismissRequest = { if (!busy) Updater.prompt.value = null },
         properties = DialogProperties(dismissOnClickOutside = !busy, usePlatformDefaultWidth = false),
     ) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth()) {
-            Column(Modifier.padding(24.dp).animateContentSize()) {
-                Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(28.dp).align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(16.dp))
-                Text("Update available", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(4.dp))
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.padding(horizontal = Spacing.xl).widthIn(max = 560.dp).fillMaxWidth()) {
+            Column(Modifier.padding(Spacing.xl).animateContentSize()) {
+                Box(
+                    Modifier.size(56.dp).clip(AppShapes.pill).background(MaterialTheme.colorScheme.secondaryContainer).align(Alignment.CenterHorizontally),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.SystemUpdate, null, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
+                Spacer(Modifier.height(Spacing.l))
+                Text("Update available", style = MaterialTheme.typography.headlineSmall.emphasized(), modifier = Modifier.align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(Spacing.xs))
                 Text(
                     listOfNotNull("Version ${u.version}", u.apkSize.takeIf { it > 0 }?.let { bytes(it) }, u.published?.let { relative(it) }.takeIf { !it.isNullOrBlank() })
                         .joinToString(" · "),
@@ -73,25 +86,25 @@ fun UpdatePrompt() {
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 if (u.notes.isNotBlank()) {
-                    Spacer(Modifier.height(16.dp))
-                    Text("What's new", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Spacing.l))
+                    Text("What's new", style = MaterialTheme.typography.titleSmall.emphasized())
+                    Spacer(Modifier.height(Spacing.s))
                     Text(
                         u.notes,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()),
                     )
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(Spacing.l))
                 when (val s = state) {
                     is Updater.State.Downloading -> {
-                        LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth().height(6.dp))
-                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(AppShapes.pill))
+                        Spacer(Modifier.height(Spacing.s))
                         Text("Downloading… ${(s.progress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     is Updater.State.Failed -> {
                         Text(s.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(Spacing.m))
                     }
                     else -> Unit
                 }
@@ -102,7 +115,7 @@ fun UpdatePrompt() {
                             if (ready != null) Updater.install(ctx, ready.file)
                             else scope.launch { Updater.downloadAndInstall(ctx, u) }
                         },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     ) { Text(if (ready != null) "Install" else "Update now") }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = { Updater.skip(u) }) { Text("Skip this version") }
@@ -114,13 +127,9 @@ fun UpdatePrompt() {
     }
 }
 
-/** Settings → About row: current version, check now, and the state of any update. */
+/** Settings → About segment ([shape] from its segmented group): current version, check now, and any update's state. */
 @Composable
-fun UpdateSettingsRow(
-    modifier: Modifier = Modifier,
-    leading: @Composable (() -> Unit)? = null,
-    colors: androidx.compose.material3.ListItemColors = androidx.compose.material3.ListItemDefaults.colors(),
-) {
+fun UpdateSettingsItem(shape: Shape, modifier: Modifier = Modifier) {
     val state by Updater.state.collectAsState()
     val (line, action) = when (val s = state) {
         Updater.State.Idle -> "Version ${Updater.currentVersion}" to "Check for updates"
@@ -131,13 +140,15 @@ fun UpdateSettingsRow(
         is Updater.State.Ready -> "Version ${s.update.version} downloaded" to "Install"
         is Updater.State.Failed -> s.message to "Try again"
     }
-    androidx.compose.material3.ListItem(
+    val failed = state is Updater.State.Failed
+    SegmentedItem(
+        "Updates", shape,
         modifier = modifier,
-        colors = colors,
-        leadingContent = leading,
-        headlineContent = { Text("Updates") },
-        supportingContent = { Text(line, color = if (state is Updater.State.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) },
-        trailingContent = { UpdateAction(state, action) },
+        supporting = line,
+        icon = if (failed) Icons.Rounded.ErrorOutline else Icons.Rounded.SystemUpdate,
+        iconTint = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+        iconContainer = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+        trailing = { UpdateAction(state, action) },
     )
 }
 

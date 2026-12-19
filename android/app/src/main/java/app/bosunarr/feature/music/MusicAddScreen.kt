@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -82,15 +84,24 @@ import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ErrorBanner
-import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.FullScreenScroll
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.MessageBox
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.back
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.toggleRow
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SearchField
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -167,7 +178,7 @@ fun MusicAddScreen(nav: NavController, initialTerm: String) {
     AppScaffold("Add artist", onBack = { nav.back() }) { p ->
         if (loaded != null && services.isEmpty()) {
             FullScreenScroll(Modifier.padding(p)) { m ->
-                MessageBox(
+                EmptyState(
                     Icons.Rounded.LibraryMusic, "No Lidarr yet", m, hint = "Add a Lidarr service to add artists.",
                     action = "Open Settings", onAction = { nav.navigate(SettingsRoute) },
                     scene = SeaScene.Harbor,
@@ -176,43 +187,35 @@ fun MusicAddScreen(nav: NavController, initialTerm: String) {
             return@AppScaffold
         }
         Column(Modifier.padding(p).fillMaxSize()) {
-            TextField(
+            SearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search for an artist") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; runCatching { focus.requestFocus() } }) { Icon(Icons.Rounded.Close, "Clear") } },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search(services, query) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus),
+                placeholder = "Search for an artist",
+                onSearch = { keyboard?.hide(); vm.search(services, query) },
+                fieldModifier = Modifier.focusRequester(focus),
+                modifier = Modifier.padding(vertical = Spacing.s),
             )
-            Box(Modifier.fillMaxWidth().height(4.dp).padding(horizontal = 16.dp)) {
+            Box(Modifier.fillMaxWidth().height(Spacing.xs).padding(horizontal = Spacing.l)) {
                 if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             s.result?.errors?.takeIf { it.isNotEmpty() }?.let { errs -> ErrorBanner(errs.joinToString("\n") { it.message }) }
             val result = s.result
             when {
                 query.isBlank() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    MessageBox(
+                    EmptyState(
                         Icons.Rounded.LibraryMusic, "Find an artist",
                         hint = "Search by name, or paste a MusicBrainz id like lidarr:cc197bad-dc9c-440d-a5b5-d52ba2e14234.",
                         scene = SeaScene.Spyglass,
                         fullBleed = false,
                     )
                 }
-                s.error != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ErrorBox(s.error!!, onRetry = { vm.search(services, query, force = true) }, fullBleed = false) }
+                s.error != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ErrorState(s.error!!, onRetry = { vm.search(services, query, force = true) }, fullBleed = false) }
                 result == null -> Unit
                 result.results.isEmpty() && !s.loading -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    MessageBox(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No artists match “${s.term}”. Check the spelling.", scene = SeaScene.Spyglass, fullBleed = false)
+                    EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No artists match “${s.term}”. Check the spelling.", scene = SeaScene.Spyglass, fullBleed = false)
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
-                    items(result.results, key = { it.key }) { f ->
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)) {
+                    items(result.results, key = { it.key }, contentType = { "artist" }) { f ->
                         ResultRow(f, services) {
                             keyboard?.hide()
                             if (services.all { it.id in f.inLibrary }) {
@@ -248,21 +251,21 @@ private fun ResultRow(f: MusicApi.Found, services: List<ServiceConfig>, onClick:
     val cs = MaterialTheme.colorScheme
     val inAll = services.all { it.id in f.inLibrary }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
-        SquareCover(services.firstOrNull { it.id == f.posterService }, f.poster, 64.dp, f.name)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(f.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        SquareCover(services.firstOrNull { it.id == f.posterService }, f.poster, 72.dp, null)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            Text(f.name, style = MaterialTheme.typography.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(f.artistType, f.disambiguation, f.genres.firstOrNull()).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (f.inLibrary.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Tag(
+                Spacer(Modifier.height(Spacing.xs))
+                StatusPill(
                     if (inAll || services.size == 1) "In library" else "In " + services.filter { it.id in f.inLibrary }.joinToString(", ") { it.name },
-                    container = cs.primaryContainer, content = cs.onPrimaryContainer,
+                    StatusKind.Online,
                 )
             }
         }
@@ -270,7 +273,7 @@ private fun ResultRow(f: MusicApi.Found, services: List<ServiceConfig>, onClick:
             if (inAll) Icons.Rounded.ChevronRight else Icons.Rounded.Add,
             if (inAll) "Open" else "Add",
             tint = if (inAll) cs.onSurfaceVariant else cs.primary,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = Spacing.xs),
         )
     }
 }
@@ -332,8 +335,8 @@ private fun AddArtistSheet(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
             SquareCover(services.firstOrNull { it.id == f.posterService }, f.poster, 56.dp, f.name)
             Column(Modifier.weight(1f)) {
                 Text(f.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -343,15 +346,14 @@ private fun AddArtistSheet(
         }
 
         if (services.size > 1) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text("Add to", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChipRow(contentPadding = PaddingValues(0.dp)) {
                     available.forEach { svc ->
-                        FilterChip(
+                        AppFilterChip(
                             selected = svc.id == target?.id,
                             onClick = { targetId = svc.id; error = null },
-                            label = { Text(svc.name) },
-                            leadingIcon = if (svc.id == target?.id) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                            label = svc.name,
                         )
                     }
                 }
@@ -367,7 +369,7 @@ private fun AddArtistSheet(
         val opts = options
         when {
             target == null -> Unit
-            opts == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            opts == null -> LoadingState()
             opts.isFailure -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(opts.exceptionOrNull()?.friendlyMessage() ?: "Couldn't load options", color = cs.error, style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { reload++ }) { Text("Try again") }
@@ -385,10 +387,10 @@ private fun AddArtistSheet(
                 PickerField("Monitor new albums", MONITOR_NEW.firstOrNull { it.second == monitorNew }?.first ?: monitorNew, MONITOR_NEW, onPick = { monitorNew = it })
                 val canSearch = monitor != "none"
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleRow(search && canSearch, enabled = canSearch, onValueChange = { search = it }).padding(vertical = 4.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(AppShapes.inner).toggleRow(search && canSearch, enabled = canSearch, onValueChange = { search = it }).padding(vertical = Spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                    Column(Modifier.weight(1f).padding(end = Spacing.l)) {
                         Text("Start search for missing", style = MaterialTheme.typography.bodyLarge, color = if (canSearch) cs.onSurface else cs.onSurface.copy(alpha = 0.38f))
                         Text("Look for monitored albums right away", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
@@ -424,12 +426,12 @@ private fun AddArtistSheet(
                         }
                     },
                     enabled = !adding && profileId != null && metadataId != null && rootPath != null,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
                     if (adding) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = cs.onPrimary)
                     else {
                         Icon(Icons.Rounded.Add, null)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                         Text(if (services.size > 1) "Add to ${target.name}" else "Add", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

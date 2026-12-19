@@ -1,18 +1,9 @@
 package app.bosunarr.feature.services
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,12 +14,10 @@ import androidx.compose.material.icons.automirrored.rounded.FactCheck
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,27 +28,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.feature.dashboard.healthTitle
 import app.bosunarr.net.AppJson
 import app.bosunarr.net.ServiceException
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.Loader
-import app.bosunarr.ui.common.MessageBox
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.relative
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.design.segmentShape
+import androidx.compose.ui.graphics.Shape
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
@@ -174,8 +172,7 @@ fun ProwlarrServiceScreen(s: ServiceConfig, nav: NavController) {
     val clients = rememberHubLoader(hub, "svc:prowlarr:clients:${s.id}") { prowlarrClients(s) }
     var addingClient by rememberSaveable { mutableStateOf(false) }
     val snackbarRunner = rememberActionRunner()
-    val version = overview.value?.version
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { "v$it" }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             TabbedBody(listOf("Indexers", "Search", "Stats")) { tab ->
                 when (tab) {
@@ -203,8 +200,9 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
     val o = loader.value
     CardList {
         item("summary") {
-            if (o == null) StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) } }
-            else StatRow {
+            // A load error shows once, in the Indexers card below.
+            if (o == null) { if (loader.state.error == null) ServiceStatsSkeleton(3) }
+            else ServiceStats {
                 StatTile("Indexers", o.indexers.size.toString(), Modifier.weight(1f))
                 StatTile("Enabled", o.indexers.count { it.i.enable }.toString(), Modifier.weight(1f))
                 val failing = o.indexers.count { it.failingSince != null }
@@ -214,32 +212,35 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
         }
         item("test") {
             val busy = runner.isBusy("prowlarr:${s.id}:testall")
-            FilledTonalButton(
-                onClick = {
-                    runner.run("prowlarr:${s.id}:testall", after = { loader.refresh() }) { testAll(s) }
-                },
-                enabled = !busy && o != null && o.indexers.any { it.i.enable },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(Icons.AutoMirrored.Rounded.FactCheck, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (busy) "Testing indexers…" else "Test all indexers")
-            }
+            val enabled = o?.indexers?.count { it.i.enable } ?: 0
+            ActionGroup(
+                listOf(
+                    ServiceAction(
+                        if (busy) "Testing indexers…" else "Test all indexers",
+                        Icons.AutoMirrored.Rounded.FactCheck,
+                        busy = busy || o == null || enabled == 0,
+                        supporting = if (o == null) null else if (enabled == 0) "No enabled indexers" else "${plural(enabled, "enabled indexer")}",
+                    ) {
+                        runner.run("prowlarr:${s.id}:testall", after = { loader.refresh() }) { testAll(s) }
+                    },
+                ),
+            )
         }
-        if (o != null && (o.health.isNotEmpty() || !o.healthKnown || !o.statusKnown)) item("health") {
-            SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
-                if (!o.healthKnown) HealthRow("warning", "Couldn't read Prowlarr's health checks, so its status is unknown. Pull to refresh.")
-                if (!o.statusKnown) HealthRow("warning", "Couldn't read which indexers are failing, so they're shown without a status. Pull to refresh.")
-                o.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = h.source) }
+        if (o != null) item("health") {
+            val checks = buildList {
+                if (!o.healthKnown) add(HealthCheck("warning", "Couldn't read Prowlarr's health checks, so its status is unknown. Pull to refresh."))
+                if (!o.statusKnown) add(HealthCheck("warning", "Couldn't read which indexers are failing, so they're shown without a status. Pull to refresh."))
+                o.health.forEach { h -> add(HealthCheck(h.type, h.message.orEmpty(), source = healthTitle(h.source))) }
             }
+            HealthGroup(checks)
         }
         item("indexers") {
-            SectionCard("Indexers", icon = Icons.Rounded.TravelExplore) {
-                CardLoad(loader, placeholder = { SkeletonRows(4, rowHeight = 40.dp) }) { ov ->
-                    if (ov.indexers.isEmpty()) CardEmpty("No indexers yet — add them in Prowlarr")
-                    ov.indexers.forEachIndexed { idx, r ->
-                        if (idx > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        IndexerItem(r, ov.statusKnown)
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Indexers")
+                CardLoad(loader, placeholder = { SkeletonRows(4) }) { ov ->
+                    if (ov.indexers.isEmpty()) CardEmpty("No indexers yet. Add them in Prowlarr.")
+                    SegmentedColumn {
+                        ov.indexers.forEachIndexed { i, r -> IndexerItem(r, ov.statusKnown, segmentShape(i, ov.indexers.size)) }
                     }
                 }
             }
@@ -249,41 +250,49 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
 }
 
 @Composable
-private fun IndexerItem(r: IndexerRow, statusKnown: Boolean = true) {
+private fun IndexerItem(r: IndexerRow, statusKnown: Boolean = true, shape: Shape? = null) {
     val i = r.i
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(
-            when {
-                !i.enable -> MaterialTheme.colorScheme.outline
-                !statusKnown -> MaterialTheme.colorScheme.outline
-                r.failingSince != null -> MaterialTheme.colorScheme.error
-                else -> okColor()
-            },
-            size = 10.dp,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(i.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (i.enable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            val meta = listOfNotNull(
-                i.implementationName?.takeIf { it.isNotBlank() && it != i.name },
-                i.protocol?.replaceFirstChar { it.uppercase() },
-                i.privacy?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() },
-                if (!i.enable) "Disabled" else null,
-            ).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (r.failingSince != null) {
-                Text(
-                    "Failing since ${relative(r.failingSince)}" + (r.disabledTill?.let { " · retrying ${relative(it)}" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Tag("P${i.priority}", container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    val meta = listOfNotNull(
+        i.implementationName?.takeIf { it.isNotBlank() && it != i.name },
+        i.protocol?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() },
+        i.privacy?.takeIf { it.isNotBlank() }?.let(::privacyLabel),
+        "Priority ${i.priority}",
+        if (!i.enable) "Disabled" else null,
+    ).joinToString(" · ")
+    val failingSince = r.failingSince
+    ServiceListRow(
+        i.name,
+        supporting = meta,
+        muted = !i.enable,
+        shape = shape,
+        leading = {
+            StatusDot(
+                when {
+                    !i.enable -> MaterialTheme.colorScheme.outline
+                    !statusKnown -> MaterialTheme.colorScheme.outline
+                    failingSince != null -> MaterialTheme.colorScheme.error
+                    else -> okColor()
+                },
+                size = 10.dp,
+            )
+        },
+        below = if (failingSince != null) ({
+            Text(
+                "Failing since ${relative(failingSince)}" + (r.disabledTill?.let { " · retrying ${relative(it)}" } ?: ""),
+                color = MaterialTheme.colorScheme.error,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }) else null,
+    )
+}
+
+/** Prowlarr's privacy ids ("semiPrivate") as words. */
+private fun privacyLabel(p: String): String = when (p) {
+    "public" -> "Public"
+    "private" -> "Private"
+    "semiPrivate" -> "Semi-private"
+    else -> p.replace(Regex("([a-z])([A-Z])"), "$1 $2").lowercase().replaceFirstChar { it.uppercase() }
 }
 
 /** Prowlarr answers 200 when every indexer passes and 400 (with the same list) when any fails. */
@@ -346,57 +355,51 @@ private fun SearchTab(s: ServiceConfig, hub: RefreshHub, clients: Loader<List<PD
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+    ServiceRowList {
         item("box") {
             OutlinedTextField(
                 value = input,
                 onValueChange = { if (it.length <= 200) input = it },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, top = Spacing.s),
                 placeholder = { Text("Search all indexers") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (input.isNotEmpty()) IconButton(onClick = { input = "" }) { Icon(Icons.Rounded.Clear, "Clear") } },
+                trailingIcon = { if (input.isNotEmpty()) IconButton(onClick = { input = "" }) { Icon(Icons.Rounded.Clear, "Clear search") } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submit() }),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                shape = AppShapes.pill,
             )
         }
         item("cats") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(Cat.entries, key = { it.name }) { c -> FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(c.label) }) }
+            FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
+                Cat.entries.forEach { c -> AppFilterChip(selected = cat == c, onClick = { cat = c }, label = c.label) }
             }
         }
         when {
             loader == null || st == null -> item("hint") {
-                MessageBox(Icons.Rounded.TravelExplore, "Search your indexers", hint = "Results come straight from Prowlarr. Grabbing sends the release to Prowlarr's download client.", scene = SeaScene.Spyglass, fullBleed = false)
+                EmptyState(Icons.Rounded.TravelExplore, "Search your indexers", hint = "Results come straight from Prowlarr. Grabbing sends the release to Prowlarr's download client.", scene = SeaScene.Spyglass)
             }
             sorted != null -> {
                 item("head") {
                     Column {
-                        if (st.loading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                        if (st.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.l))
                         if (st.error != null) InlineError(st.error, compact = true)
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(Sort.entries, key = { it.name }) { o -> FilterChip(selected = sort == o, onClick = { sort = o }, label = { Text(o.label) }) }
+                        FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l)) {
+                            Sort.entries.forEach { o -> AppFilterChip(selected = sort == o, onClick = { sort = o }, label = o.label) }
                         }
                         Text(
                             plural(sorted.size, "result"),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.rowMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.titleInset, vertical = Spacing.xs),
                         )
-                        if (sorted.isEmpty()) CardEmpty("Nothing found")
+                        if (sorted.isEmpty()) CardEmpty("Nothing found. Try fewer words or another category.")
                     }
                 }
                 items(sorted, key = { "${it.r.indexerId}:${it.r.guid}" }) { r -> ReleaseItem(r) { grab = r.r } }
             }
             st.error != null -> item("error") { InlineError(st.error, onRetry = { loader.refresh() }) }
-            else -> item("loading") {
-                Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text("Searching indexers…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            else -> item("loading") { LoadingState(label = "Searching indexers…") }
         }
     }
 
@@ -443,32 +446,25 @@ private fun SearchTab(s: ServiceConfig, hub: RefreshHub, clients: Loader<List<PD
 @Composable
 private fun ReleaseItem(row: ReleaseRow, onClick: () -> Unit) {
     val r = row.r
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text(r.title ?: "(untitled)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            val torrent = r.protocol == "torrent"
-            Tag(if (torrent) "Torrent" else if (r.protocol == "usenet") "Usenet" else "?", container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.onSurfaceVariant)
-            val age = row.at?.let { relative(it).removeSuffix(" ago") } ?: r.ageHours?.let { h -> if (h < 48) "${h.toInt()} h" else "${(h / 24).toInt()} days" }
-            Text(
-                listOfNotNull(r.indexer, bytes(r.size).takeIf { r.size > 0 }, age).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+    val torrent = r.protocol == "torrent"
+    val protocol = if (torrent) "Torrent" else if (r.protocol == "usenet") "Usenet" else null
+    val age = row.at?.let { relative(it).removeSuffix(" ago") } ?: r.ageHours?.let { h -> if (h < 48) "${h.toInt()} h" else "${(h / 24).toInt()} days" }
+    ServiceListRow(
+        r.title ?: "Untitled release",
+        supporting = listOfNotNull(protocol, r.indexer, bytes(r.size).takeIf { r.size > 0 }, age).joinToString(" · "),
+        onClick = onClick,
+        trailing = {
             if (torrent) {
                 val seeders = r.seeders ?: 0
                 Text(
-                    "▲$seeders ▼${r.leechers ?: 0}",
+                    plural(seeders, "seed"),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (seeders > 0) okColor() else MaterialTheme.colorScheme.error,
                     maxLines = 1,
                 )
-            } else r.grabs?.let { Text(plural(it, "grab"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-        }
-    }
+            } else r.grabs?.let { Text(plural(it, "grab"), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+        },
+    )
 }
 
 /* ================================================================ stats */
@@ -489,13 +485,14 @@ private fun StatsTab(s: ServiceConfig, hub: RefreshHub) {
     val list = loader.value
     CardList {
         item("periods") {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PERIODS.forEach { d -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text("$d days") }) }
+            FilterChipRow {
+                PERIODS.forEach { d -> AppFilterChip(selected = days == d, onClick = { days = d }, label = "$d days") }
             }
         }
         item("totals") {
-            if (list == null) StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) } }
-            else StatRow {
+            // A load error shows once, in the card below.
+            if (list == null) { if (loader.state.error == null) ServiceStatsSkeleton(3) }
+            else ServiceStats {
                 StatTile("Queries", list.sumOf { it.numberOfQueries }.toString(), Modifier.weight(1f))
                 StatTile("Grabs", list.sumOf { it.numberOfGrabs }.toString(), Modifier.weight(1f))
                 val failed = list.sumOf { it.numberOfFailedQueries + it.numberOfFailedGrabs }
@@ -503,31 +500,21 @@ private fun StatsTab(s: ServiceConfig, hub: RefreshHub) {
             }
         }
         item("per") {
-            SectionCard("Per indexer", icon = Icons.Rounded.BarChart) {
-                CardLoad(loader, placeholder = { SkeletonRows(4, rowHeight = 36.dp) }) { rows ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Per indexer")
+                CardLoad(loader, placeholder = { SkeletonRows(4) }) { rows ->
                     if (rows.isEmpty()) CardEmpty("No activity in this period")
                     val max = (rows.maxOfOrNull { it.numberOfQueries } ?: 0).coerceAtLeast(1)
-                    rows.forEach { st ->
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(st.indexerName ?: "Indexer ${st.indexerId}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text("${st.averageResponseTime.toInt()} ms", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { st.numberOfQueries.toFloat() / max },
-                                modifier = Modifier.fillMaxWidth().height(4.dp),
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                drawStopIndicator = {},
-                            )
-                            Spacer(Modifier.height(4.dp))
+                    SegmentedColumn {
+                        rows.forEachIndexed { i, st ->
                             val fails = st.numberOfFailedQueries + st.numberOfFailedGrabs
-                            Text(
-                                "${plural(st.numberOfQueries, "query", "queries")} · ${plural(st.numberOfGrabs, "grab")} · ${st.numberOfRssQueries} RSS" + if (fails > 0) " · $fails failed" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (fails > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            ServiceListRow(
+                                st.indexerName ?: "Indexer ${st.indexerId}",
+                                supporting = "${plural(st.numberOfQueries, "query", "queries")} · ${plural(st.numberOfGrabs, "grab")} · ${st.numberOfRssQueries} RSS" + if (fails > 0) " · $fails failed" else "",
+                                supportingColor = if (fails > 0) MaterialTheme.colorScheme.error else Color.Unspecified,
+                                shape = segmentShape(i, rows.size),
+                                trailing = { Text("${st.averageResponseTime.toInt()} ms", style = MaterialTheme.typography.rowMeta, maxLines = 1) },
+                                below = { TransferProgress(st.numberOfQueries.toFloat() / max, active = false, modifier = Modifier.padding(top = Spacing.s)) },
                             )
                         }
                     }

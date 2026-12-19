@@ -43,6 +43,9 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import app.bosunarr.R
 import app.bosunarr.data.ServiceType
+import app.bosunarr.ui.design.serviceGlyph
+import app.bosunarr.ui.design.serviceIconColors
+import app.bosunarr.ui.theme.ServiceIconUnknownBrand
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -170,26 +173,26 @@ internal fun dayLabel(epochDay: Long, today: LocalDate = LocalDate.now()): Strin
 /** Refresh spinner shows only for a recent tap (a killed refresh must not spin forever). */
 internal fun isRefreshing(since: Long): Boolean = since > 0 && System.currentTimeMillis() - since < 2 * 60_000
 
-/** Service logos for the status widget (Whisparr deliberately absent: it never appears on widgets). */
-internal fun serviceIcon(type: String): Int? = when (ServiceType.of(type)) {
-    ServiceType.Sonarr -> R.drawable.svc_sonarr
-    ServiceType.Radarr -> R.drawable.svc_radarr
-    ServiceType.Lidarr -> R.drawable.svc_lidarr
-    ServiceType.Prowlarr -> R.drawable.svc_prowlarr
-    ServiceType.Bazarr -> R.drawable.svc_bazarr
-    ServiceType.Jellyseerr, ServiceType.Overseerr -> R.drawable.svc_seerr
-    ServiceType.QBittorrent -> R.drawable.svc_qbittorrent
-    ServiceType.Transmission -> R.drawable.svc_transmission
-    ServiceType.Deluge -> R.drawable.svc_deluge
-    ServiceType.Cleanuparr -> R.drawable.svc_cleanuparr
-    ServiceType.Autobrr -> R.drawable.svc_autobrr
-    ServiceType.Maintainerr -> R.drawable.svc_maintainerr
-    ServiceType.Jellyfin -> R.drawable.svc_jellyfin
-    ServiceType.Jellystat -> R.drawable.svc_jellystat
-    ServiceType.Plex -> R.drawable.svc_plex
-    ServiceType.Tautulli -> R.drawable.svc_tautulli
-    ServiceType.Wizarr -> R.drawable.svc_wizarr
-    ServiceType.Tdarr -> R.drawable.svc_tdarr
-    ServiceType.Emby -> R.drawable.svc_emby
-    else -> null
+/**
+ * The app's tonal service icon (ui/design/ServiceIcon.kt) for widgets: the service's Material Symbol glyph on its
+ * tinted rounded square, light and dark colours computed the same way as in the app. Corners need Android 12+
+ * (square before that). Unknown types fall back to the Server glyph.
+ */
+@Composable
+internal fun WidgetServiceIcon(type: String, size: Dp, description: String?) {
+    val t = ServiceType.of(type)
+    val brand = t?.color ?: ServiceIconUnknownBrand
+    val light = serviceIconColors(brand, dark = false)
+    val dark = serviceIconColors(brand, dark = true)
+    Box(
+        GlanceModifier.size(size).cornerRadius(size / 3).background(ColorProvider(day = light.container, night = dark.container)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            ImageProvider(serviceGlyph(t)),
+            description,
+            GlanceModifier.size(size * 0.6f),
+            colorFilter = ColorFilter.tint(ColorProvider(day = light.glyph, night = dark.glyph)),
+        )
+    }
 }

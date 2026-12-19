@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +33,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -70,6 +73,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -88,12 +92,22 @@ import app.bosunarr.nav.SettingsRoute
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ErrorBanner
-import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.MessageBox
-import app.bosunarr.ui.common.Poster
-import app.bosunarr.ui.common.Tag
+import app.bosunarr.ui.common.ServiceImage
 import app.bosunarr.ui.common.back
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SearchField
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.mediaPlaceholderIcon
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.plural
 import kotlinx.coroutines.CancellationException
@@ -187,7 +201,7 @@ fun LibraryAddScreen(nav: NavController, route: LibraryAddRoute) {
     AppScaffold(if (adult) "Add to Whisparr" else if (kind == LibKind.Series) "Add series" else "Add movie", onBack = { nav.back() }) { p ->
         if (loaded != null && services.isEmpty()) {
             FullScreenScroll(Modifier.padding(p)) { m ->
-                MessageBox(
+                EmptyState(
                     Icons.Rounded.Search, "No Sonarr or Radarr yet", m, hint = "Add a Sonarr or Radarr service to add series and movies.",
                     action = "Open Settings", onAction = { nav.navigate(SettingsRoute) },
                     scene = SeaScene.Harbor,
@@ -197,37 +211,29 @@ fun LibraryAddScreen(nav: NavController, route: LibraryAddRoute) {
         }
         Column(Modifier.padding(p).fillMaxSize()) {
             if (!adult && sonarrs.isNotEmpty() && radarrs.isNotEmpty()) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs)) {
                     listOf(LibKind.Series to "Series", LibKind.Movie to "Movies").forEachIndexed { i, (k, label) ->
                         SegmentedButton(selected = kind == k, onClick = { chosenKind = k }, shape = SegmentedButtonDefaults.itemShape(i, 2)) { Text(label) }
                     }
                 }
             }
-            TextField(
+            SearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(if (kind == LibKind.Series) "Search for a series" else "Search for a movie") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; runCatching { focus.requestFocus() } }) { Icon(Icons.Rounded.Close, "Clear") } },
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search(kind, services, query) }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus),
+                placeholder = if (kind == LibKind.Series) "Search for a series" else "Search for a movie",
+                onSearch = { keyboard?.hide(); vm.search(kind, services, query) },
+                fieldModifier = Modifier.focusRequester(focus),
+                modifier = Modifier.padding(vertical = Spacing.s),
             )
             // Reserve the progress bar's space so results don't jump when it appears.
-            Box(Modifier.fillMaxWidth().height(4.dp).padding(horizontal = 16.dp)) {
+            Box(Modifier.fillMaxWidth().height(Spacing.xs).padding(horizontal = Spacing.l)) {
                 if (s.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             s.result?.errors?.takeIf { it.isNotEmpty() }?.let { errs -> ErrorBanner(errs.joinToString("\n") { it.message }) }
             val result = s.result
             when {
                 query.isBlank() -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    MessageBox(
+                    EmptyState(
                         if (kind == LibKind.Series) Icons.Rounded.Tv else Icons.Rounded.Movie,
                         if (kind == LibKind.Series) "Find a series" else "Find a movie",
                         hint = "Search by title, or paste an id like ${if (kind == LibKind.Series) "tvdb:81189" else "tmdb:603 or imdb:tt0133093"}.",
@@ -235,13 +241,13 @@ fun LibraryAddScreen(nav: NavController, route: LibraryAddRoute) {
                         fullBleed = false,
                     )
                 }
-                s.error != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ErrorBox(s.error!!, onRetry = { vm.search(kind, services, query, force = true) }, fullBleed = false) }
+                s.error != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { ErrorState(s.error!!, onRetry = { vm.search(kind, services, query, force = true) }, fullBleed = false) }
                 result == null -> Unit
                 result.results.isEmpty() && !s.loading -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    MessageBox(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No results for “${s.term}”. Check the spelling or try the original title.", scene = SeaScene.Spyglass, fullBleed = false)
+                    EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No results for “${s.term}”. Check the spelling or try the original title.", scene = SeaScene.Spyglass, fullBleed = false)
                 }
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
-                    items(result.results, key = { it.key }) { f ->
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = Spacing.xs, bottom = Spacing.xxl)) {
+                    items(result.results, key = { it.key }, contentType = { "result" }) { f ->
                         ResultRow(f, services) {
                             keyboard?.hide()
                             val missingFrom = services.filter { it.id !in f.inLibrary }
@@ -284,25 +290,25 @@ private fun ResultRow(f: LibraryApi.Found, services: List<ServiceConfig>, onClic
     val posterService = services.firstOrNull { it.id == f.posterService }
     val inAll = services.all { it.id in f.inLibrary }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.l, vertical = Spacing.s),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.l),
     ) {
-        Poster(posterService, f.poster, width = 72.dp, title = f.title)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(f.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        ResultArt(posterService, f.poster, f.kind, 72.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            Text(f.title, style = MaterialTheme.typography.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 f.year?.toString(),
                 f.network,
                 if (f.kind == LibKind.Series && f.seasonCount > 0) plural(f.seasonCount, "season") else null,
             ).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (f.inLibrary.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Tag(
+                Spacer(Modifier.height(Spacing.xs))
+                StatusPill(
                     if (inAll || services.size == 1) "In library" else "In " + services.filter { it.id in f.inLibrary }.joinToString(", ") { it.name },
-                    container = cs.primaryContainer, content = cs.onPrimaryContainer,
+                    StatusKind.Online,
                 )
             }
         }
@@ -310,9 +316,20 @@ private fun ResultRow(f: LibraryApi.Found, services: List<ServiceConfig>, onClic
             if (inAll) Icons.Rounded.ChevronRight else Icons.Rounded.Add,
             if (inAll) "Open" else "Add",
             tint = if (inAll) cs.onSurfaceVariant else cs.primary,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = Spacing.xs),
         )
     }
+}
+
+/** Search-result artwork: a 2:3 poster with the right placeholder for series or movies. */
+@Composable
+private fun ResultArt(service: ServiceConfig?, path: String?, kind: LibKind, width: Dp) {
+    ServiceImage(
+        service, path,
+        Modifier.width(width).aspectRatio(2f / 3f).clip(AppShapes.poster),
+        contentDescription = null,
+        placeholderIcon = mediaPlaceholderIcon(kind.mediaKind()),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -357,9 +374,9 @@ private fun AddSheet(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Poster(services.firstOrNull { it.id == f.posterService }, f.poster, width = 56.dp, title = f.title)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+            ResultArt(services.firstOrNull { it.id == f.posterService }, f.poster, f.kind, 56.dp)
             Column(Modifier.weight(1f)) {
                 Text(f.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(f.year?.toString(), f.network).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -368,15 +385,14 @@ private fun AddSheet(
 
         // Instance picker (only when there's a choice to make or a copy elsewhere to open).
         if (services.size > 1) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text("Add to", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChipRow(contentPadding = PaddingValues(0.dp)) {
                     available.forEach { svc ->
-                        FilterChip(
+                        AppFilterChip(
                             selected = svc.id == target?.id,
                             onClick = { targetId = svc.id; error = null },
-                            label = { Text(svc.name) },
-                            leadingIcon = if (svc.id == target?.id) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                            label = svc.name,
                         )
                     }
                 }
@@ -391,7 +407,7 @@ private fun AddSheet(
 
         when {
             target == null -> Unit
-            options == null -> Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            options == null -> LoadingState()
             options!!.isFailure -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(options!!.exceptionOrNull()?.friendlyMessage() ?: "Couldn't load options", color = cs.error, style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { reload++ }) { Text("Try again") }
@@ -409,7 +425,7 @@ private fun AddSheet(
                 )
                 if (f.kind == LibKind.Series) {
                     PickerField("Monitor", MONITOR.firstOrNull { it.second == monitor }?.first ?: monitor, MONITOR, onPick = { monitor = it })
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         Text("Series type", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             SERIES_TYPES.forEachIndexed { i, (label, v) ->
@@ -463,12 +479,12 @@ private fun AddSheet(
                         }
                     },
                     enabled = !adding && profileId != null && rootPath != null,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
                     if (adding) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = cs.onPrimary)
                     else {
                         Icon(Icons.Rounded.Add, null)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                         Text(if (services.size > 1) "Add to ${target.name}" else "Add", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -480,10 +496,10 @@ private fun AddSheet(
 @Composable
 private fun SwitchRow(title: String, hint: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleRow(checked, enabled = enabled, onValueChange = onChange).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(AppShapes.inner).toggleRow(checked, enabled = enabled, onValueChange = onChange).padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+        Column(Modifier.weight(1f).padding(end = Spacing.l)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -24,9 +24,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +45,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,11 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -66,38 +72,47 @@ import kotlinx.serialization.json.JsonPrimitive
 internal fun DownloadClientsCard(s: ServiceConfig, loader: Loader<List<PDownloadClient>>, onAdd: () -> Unit) {
     val runner = rememberActionRunner()
     var removing by remember { mutableStateOf<PDownloadClient?>(null) }
-    SectionCard("Download clients", icon = Icons.Rounded.Download) {
-        CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 40.dp) }) { list ->
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader("Download clients")
+        CardLoad(loader, placeholder = { SkeletonRows(1) }) { list ->
             if (list.isEmpty()) {
                 CardEmpty("None yet, so releases you grab from Search have nowhere to go. Add one and point movies and TV at the categories Radarr and Sonarr import from.")
             }
+            val count = list.size + 1
+            SegmentedColumn {
             list.forEachIndexed { i, c ->
-                if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    StatusDot(if (c.enable) okColor() else MaterialTheme.colorScheme.outline, size = 10.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(c.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val meta = listOfNotNull(
-                            c.implementationName?.takeIf { it.isNotBlank() && it != c.name },
-                            if (!c.enable) "Disabled" else null,
-                        ).joinToString(" · ")
-                        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val meta = listOfNotNull(
+                    c.implementationName?.takeIf { it.isNotBlank() && it != c.name },
+                    if (!c.enable) "Disabled" else null,
+                ).joinToString(" · ")
+                val mapping = mappingSummary(c.categories)
+                ServiceListRow(
+                    c.name,
+                    supporting = meta.ifEmpty { null },
+                    muted = !c.enable,
+                    shape = segmentShape(i, count),
+                    leading = { RowIcon(Icons.Rounded.Download, tint = if (c.enable) okColor() else MaterialTheme.colorScheme.outline) },
+                    trailing = {
+                        IconButton(onClick = { removing = c }, enabled = !runner.isBusy("prowlarr:${s.id}:dc:${c.id}")) {
+                            Icon(Icons.Rounded.DeleteOutline, "Remove ${c.name}")
+                        }
+                    },
+                    below = {
                         Text(
-                            mappingSummary(c.categories) ?: "No categories mapped: grabs aren't imported into your library",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (c.categories.isEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            mapping ?: "No categories mapped, so grabs aren't imported into your library",
+                            color = if (mapping == null) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    IconButton(onClick = { removing = c }, enabled = !runner.isBusy("prowlarr:${s.id}:dc:${c.id}")) {
-                        Icon(Icons.Rounded.DeleteOutline, "Remove ${c.name}")
-                    }
-                }
+                    },
+                )
             }
-            FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Add download client")
+            ServiceListRow(
+                "Add download client",
+                onClick = onAdd,
+                shape = segmentShape(count - 1, count),
+                leading = { RowIcon(Icons.Rounded.Add, tint = MaterialTheme.colorScheme.primary) },
+            )
             }
         }
     }
@@ -206,10 +221,10 @@ internal fun AddDownloadClientSheet(s: ServiceConfig, onDismiss: () -> Unit, onS
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            Text("Add download client", style = MaterialTheme.typography.titleLarge)
+            Text("Add download client", style = MaterialTheme.typography.headlineSmall.emphasized(), modifier = Modifier.semantics { heading() })
             if (sources.isEmpty()) {
                 Text(
                     "Add your download client to Bosunarr first (Settings → Services: qBittorrent, Transmission, Deluge, SABnzbd or NZBGet), then come back. Bosunarr sets Prowlarr up with the login you saved there.",
@@ -219,18 +234,18 @@ internal fun AddDownloadClientSheet(s: ServiceConfig, onDismiss: () -> Unit, onS
                 return@Column
             }
             Text("Grabs from ${s.name}'s search go to this client.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 sources.forEach { c -> FilterChip(selected = c.id == sourceId, onClick = { sourceId = c.id }, label = { Text(c.name) }) }
             }
             if (loading) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(Spacing.s))
                     Text("Checking how Radarr and Sonarr reach it…", style = MaterialTheme.typography.bodySmall)
                 }
             }
             OutlinedTextField(name, { name = it }, label = { Text("Name in ${s.name}") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 OutlinedTextField(
                     host, { host = it }, label = { Text("Address") }, singleLine = true, modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -251,7 +266,7 @@ internal fun AddDownloadClientSheet(s: ServiceConfig, onDismiss: () -> Unit, onS
             OutlinedTextField(urlBase, { urlBase = it }, label = { Text("URL base (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             source?.let { Text("Signs in with the login saved for ${it.name} in Bosunarr.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
-            Text("Categories", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+            Text("Categories", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Spacing.xs))
             Text(
                 "Radarr and Sonarr import finished downloads from their own category, so grabs here reach your library — as long as the movie or show is already in Radarr or Sonarr.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -270,21 +285,21 @@ internal fun AddDownloadClientSheet(s: ServiceConfig, onDismiss: () -> Unit, onS
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             tested?.let { Text(it, color = okColor(), style = MaterialTheme.typography.bodyMedium) }
 
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { scope.launch { sheet.hide(); onDismiss() } }) { Text("Cancel") }
                 OutlinedButton(onClick = { act("test", save = false) }, enabled = busy == null && !loading && source != null) {
-                    if (busy == "test") { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+                    if (busy == "test") { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(Spacing.s)) }
                     Text("Test")
                 }
                 Button(onClick = { act("save", save = true) }, enabled = busy == null && !loading && source != null) {
                     if (busy == "save") {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Spacing.s))
                     }
                     Text("Save")
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

@@ -23,10 +23,11 @@ import app.bosunarr.feature.activity.queue.QueueEntry
 import app.bosunarr.feature.torrent.TorrentClients
 import app.bosunarr.net.fanOut
 import app.bosunarr.ui.common.friendlyMessage
-import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.FullScreenScroll
 import app.bosunarr.ui.common.Loader
-import app.bosunarr.ui.common.LoadingBox
+import app.bosunarr.ui.common.expandTopBarFirst
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.LoadingState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -82,10 +83,13 @@ fun <T> PolledContent(loader: Loader<T>, modifier: Modifier = Modifier, content:
         modifier = modifier.fillMaxSize(),
     ) {
         val value = s.value
-        when {
-            value != null -> Box(Modifier.fillMaxSize()) { content(value) }
-            s.error != null -> FullScreenScroll { m -> ErrorBox(s.error, m, onRetry = { loader.refresh() }) }
-            else -> LoadingBox()
+        // Under a large top bar, a pull first re-expands the bar, then refreshes.
+        Box(Modifier.fillMaxSize().expandTopBarFirst()) {
+            when {
+                value != null -> content(value)
+                s.error != null -> FullScreenScroll { m -> ErrorState(s.error, m, onRetry = { loader.refresh() }) }
+                else -> LoadingState()
+            }
         }
     }
 }

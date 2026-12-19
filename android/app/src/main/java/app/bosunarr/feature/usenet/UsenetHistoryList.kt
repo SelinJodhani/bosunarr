@@ -71,6 +71,28 @@ import app.bosunarr.ui.common.eta
 import app.bosunarr.ui.common.expandTopBarFirst
 import app.bosunarr.ui.common.relative
 import app.bosunarr.ui.common.rememberLoader
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Shape
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.ProgressRow
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.statusColors
+import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.design.fabContentPadding
+import app.bosunarr.feature.services.ActionGroup
+import app.bosunarr.feature.services.InfoGroup
+import app.bosunarr.feature.services.InfoItem
+import app.bosunarr.feature.services.ServiceAction
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -98,7 +120,7 @@ fun UsenetHistoryList(
     services: List<ServiceConfig>,
     modifier: Modifier = Modifier,
     showClient: Boolean = services.count { isUsenet(it.serviceType) } > 1,
-    contentPadding: PaddingValues = PaddingValues(bottom = 96.dp),
+    contentPadding: PaddingValues = fabContentPadding(),
 ) {
     var failedOnly by rememberSaveable { mutableStateOf(false) }
     val ids = services.filter { isUsenet(it.serviceType) }.joinToString(",") { it.id }
@@ -142,10 +164,7 @@ fun UsenetHistoryList(
             val data = st.value
             LazyColumn(Modifier.fillMaxSize().expandTopBarFirst(), contentPadding = contentPadding) {
                 item("filter") {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
                         FilterChip(selected = !failedOnly, onClick = { failedOnly = false }, label = { Text("All") })
                         FilterChip(selected = failedOnly, onClick = { failedOnly = true }, label = { Text("Failed") })
                     }
@@ -155,14 +174,22 @@ fun UsenetHistoryList(
                         (listOfNotNull(st.error) + data.errors).distinct().forEach { e -> item("err:$e") { InlineError(e, compact = true) } }
                         val items = data.items.filter { it.key !in hidden }
                         if (items.isEmpty()) item("empty") {
-                            MessageBox(Icons.Rounded.History, if (failedOnly) "No failed downloads" else "History is empty", hint = if (failedOnly) "Nice." else "Finished downloads show up here.")
+                            EmptyState(Icons.Rounded.History, if (failedOnly) "No failed downloads" else "History is empty", hint = if (failedOnly) "Nice." else "Finished downloads show up here.")
                         }
-                        items(items, key = { it.key }, contentType = { "hist" }) { h ->
-                            HistoryRow(h, showClient, onClick = { open = h.key }, modifier = Modifier.animateItem())
+                        val n = items.size
+                        itemsIndexed(items, key = { _, h -> h.key }, contentType = { _, _ -> "hist" }) { i, h ->
+                            HistoryRow(
+                                h, showClient, onClick = { open = h.key },
+                                modifier = Modifier
+                                    .animateItem()
+                                    .padding(horizontal = Spacing.l)
+                                    .padding(top = if (i == 0) 0.dp else Spacing.segmentGap),
+                                shape = segmentShape(i, n),
+                            )
                         }
                     }
-                    st.error != null -> item("error") { ErrorBox(st.error, onRetry = { loader.refresh() }) }
-                    else -> item("loading") { LoadingBox() }
+                    st.error != null -> item("error") { ErrorState(st.error, onRetry = { loader.refresh() }) }
+                    else -> item("loading") { LoadingState() }
                 }
             }
         }
@@ -184,37 +211,31 @@ private fun outcomeLook(o: NzbOutcome): Pair<ImageVector, Color> = when (o) {
 
 private fun whenText(epochSec: Long): String? = epochSec.takeIf { it > 0 }?.let { relative(Instant.ofEpochSecond(it)) }
 
+/** One finished job ([ProgressRow] without a bar): outcome icon, name on one line, "Failed · reason · 4 GB · 2h ago". */
 @Composable
-fun HistoryRow(item: NzbHistoryItem, showClient: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun HistoryRow(item: NzbHistoryItem, showClient: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape = AppShapes.inner) {
     val cs = MaterialTheme.colorScheme
     val (icon, color) = outcomeLook(item.outcome)
-    Row(
-        modifier.fillMaxWidth().background(cs.surface).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(icon, item.stateLabel, tint = color, modifier = Modifier.padding(top = 2.dp, end = 12.dp).size(20.dp))
-        Column(Modifier.weight(1f)) {
-            Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.reason != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(item.reason, style = MaterialTheme.typography.bodySmall, color = if (item.outcome == NzbOutcome.Failed) cs.error else cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                listOfNotNull(
-                    item.stateLabel,
-                    item.size.takeIf { it > 0 }?.let { bytes(it) },
-                    whenText(item.completedAt),
-                    item.category.takeIf { it.isNotEmpty() },
-                    if (showClient) item.serviceName else null,
-                ).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall.tabular(),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    ProgressRow(
+        title = item.name,
+        status = listOfNotNull(
+            item.stateLabel,
+            item.reason,
+            item.size.takeIf { it > 0 }?.let { bytes(it) },
+            whenText(item.completedAt),
+            item.category.takeIf { it.isNotEmpty() },
+            if (showClient) item.serviceName else null,
+        ).joinToString(" · "),
+        modifier = modifier,
+        shape = shape,
+        statusColor = when (item.outcome) {
+            NzbOutcome.Failed -> MaterialTheme.statusColors.error.color
+            NzbOutcome.Warning -> MaterialTheme.statusColors.warning.color
+            else -> cs.onSurfaceVariant
+        },
+        onClick = onClick,
+        leading = { Icon(icon, item.stateLabel, tint = color, modifier = Modifier.size(24.dp)) },
+    )
 }
 
 private val DATE_TIME = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
@@ -226,40 +247,43 @@ private fun HistorySheet(item: NzbHistoryItem, onRetry: () -> Unit, onRemove: (p
     var confirm by rememberSaveable { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
     val (icon, color) = outcomeLook(item.outcome)
+    val nzbget = item.type == ServiceType.Nzbget
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.padding(top = 2.dp, end = 12.dp).size(24.dp).background(color.copy(alpha = 0.14f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Spacing.l)) {
+            Row(Modifier.padding(horizontal = Spacing.xl), verticalAlignment = Alignment.Top) {
+                Icon(icon, item.stateLabel, tint = color, modifier = Modifier.padding(top = Spacing.xs, end = Spacing.m).size(24.dp))
+                // The full name (rows show one line), selectable so it can be copied.
+                SelectionContainer(Modifier.weight(1f)) {
+                    Text(item.name, style = MaterialTheme.typography.titleLarge.emphasized(), modifier = Modifier.semantics { heading() })
                 }
-                Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
-            Spacer(Modifier.height(12.dp))
-            InfoLine("Status", item.stateLabel)
-            if (item.reason != null) InfoLine(if (item.outcome == NzbOutcome.Failed) "Reason" else "Note", item.reason)
-            if (item.size > 0) InfoLine("Size", bytes(item.size))
-            if (item.completedAt > 0) InfoLine("Finished", Instant.ofEpochSecond(item.completedAt).atZone(ZoneId.systemDefault()).format(DATE_TIME))
-            if (item.downloadSeconds > 0) InfoLine("Download time", eta(item.downloadSeconds))
-            InfoLine("Category", item.category.ifEmpty { "None" })
-            InfoLine("Client", item.serviceName)
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            Spacer(Modifier.height(Spacing.l))
+            InfoGroup(
+                listOfNotNull(
+                    InfoItem("Status", item.stateLabel),
+                    item.reason?.let { InfoItem(if (item.outcome == NzbOutcome.Failed) "Reason" else "Note", it) },
+                    if (item.size > 0) InfoItem("Size", bytes(item.size)) else null,
+                    if (item.completedAt > 0) InfoItem("Finished", Instant.ofEpochSecond(item.completedAt).atZone(ZoneId.systemDefault()).format(DATE_TIME)) else null,
+                    if (item.downloadSeconds > 0) InfoItem("Download time", eta(item.downloadSeconds)) else null,
+                    InfoItem("Category", item.category.ifEmpty { "None" }),
+                    InfoItem("Client", item.serviceName),
+                ),
+            )
+            Spacer(Modifier.height(Spacing.m))
             if (item.canRetry) {
-                ListItem(
-                    headlineContent = { Text(if (item.type == ServiceType.Nzbget) "Download again" else "Retry") },
-                    supportingContent = {
-                        Text(if (item.type == ServiceType.Nzbget) "Puts it back in the queue and downloads it from scratch" else "Tries again with what was already downloaded")
-                    },
-                    leadingContent = { Icon(Icons.Rounded.RestartAlt, null, tint = cs.onSurfaceVariant) },
-                    colors = colors,
-                    modifier = Modifier.clickable { onRetry(); onDismiss() },
+                Text(
+                    if (nzbget) "Download again puts it back in the queue and downloads it from scratch." else "Retry tries again with what was already downloaded.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs),
                 )
             }
-            ListItem(
-                headlineContent = { Text("Remove from history", color = cs.error) },
-                leadingContent = { Icon(Icons.Rounded.Delete, null, tint = cs.error) },
-                colors = colors,
-                modifier = Modifier.clickable { confirm = true },
+            ActionGroup(
+                listOfNotNull(
+                    if (item.canRetry) ServiceAction(if (nzbget) "Download again" else "Retry", Icons.Rounded.RestartAlt) { onRetry(); onDismiss() } else null,
+                    ServiceAction("Remove from history", Icons.Rounded.Delete, destructive = true) { confirm = true },
+                ),
+                title = null,
             )
         }
     }

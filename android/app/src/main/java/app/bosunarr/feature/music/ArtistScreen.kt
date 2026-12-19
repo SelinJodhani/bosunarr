@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +28,17 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Tune
+import app.bosunarr.feature.library.DetailGroup
+import app.bosunarr.feature.library.DetailRow
+import app.bosunarr.feature.library.heroStatus
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -40,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
@@ -55,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
@@ -63,25 +76,36 @@ import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.feature.library.DeleteDialog
-import app.bosunarr.feature.library.DetailAction
-import app.bosunarr.feature.library.DetailHeader
 import app.bosunarr.feature.library.DetailScaffold
 import app.bosunarr.feature.library.ExpandableText
+import app.bosunarr.feature.library.HeaderHeight
+import app.bosunarr.feature.library.HeroIconAction
+import app.bosunarr.feature.library.HeroPrimaryAction
+import app.bosunarr.feature.library.HeroToggleAction
 import app.bosunarr.feature.library.InfoCard
 import app.bosunarr.feature.library.LibKind
 import app.bosunarr.feature.library.LibStatus
 import app.bosunarr.feature.library.LibraryStore
 import app.bosunarr.feature.library.backFrom
 import app.bosunarr.feature.library.libKey
+import app.bosunarr.feature.library.readableItem
 import app.bosunarr.feature.library.releaseDate
 import app.bosunarr.feature.library.runAction
 import app.bosunarr.nav.AlbumRoute
-import app.bosunarr.ui.common.ErrorBox
-import app.bosunarr.ui.common.LoadingBox
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.SectionTitle
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.back
+import app.bosunarr.ui.design.CenteredContent
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.HeroHeader
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.date
 import app.bosunarr.ui.common.plural
@@ -113,6 +137,14 @@ fun ArtistScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceC
 
     val a = d?.artist
     val title = a?.artistName ?: cached?.title ?: ""
+    val hero = a?.let { ar ->
+        val st = ar.statistics
+        when (val status = artistStatus(ar)) {
+            LibStatus.Partial -> if (st != null && st.trackCount > 0) "${st.trackFileCount} of ${st.trackCount} tracks" to StatusKind.Warning else heroStatus(status)
+            LibStatus.Downloaded -> heroStatus(status, st?.trackFileCount?.takeIf { it > 0 }?.let { plural(it, "track") })
+            else -> heroStatus(status)
+        }
+    }
 
     fun busyAction(tag: String, success: String?, block: suspend () -> Unit) {
         if (busy[tag] == true) return
@@ -173,107 +205,123 @@ fun ArtistScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceC
                 PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).padding(top = top + 64.dp))
             },
         ) {
-            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + 32.dp), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + Spacing.xxl), modifier = Modifier.fillMaxSize()) {
                 item("header") {
-                    DetailHeader(
+                    val albumCount = a?.statistics?.albumCount?.takeIf { it > 0 } ?: cached?.albums?.takeIf { it > 0 }
+                    HeroHeader(
                         service,
-                        fanart = a?.let { artistFanart(service, it) },
-                        poster = a?.let { artistPoster(service, it) } ?: cached?.poster,
+                        backdropPath = a?.let { artistFanart(service, it) },
+                        posterPath = a?.let { artistPoster(service, it) } ?: cached?.poster,
                         title = title,
-                        lines = listOf(
-                            listOfNotNull(
-                                a?.artistType?.takeIf { it.isNotBlank() },
-                                a?.disambiguation?.takeIf { it.isNotBlank() },
-                                if (a?.ended == true || a?.status == "ended") "Ended" else null,
-                            ).joinToString(" · "),
-                            a?.statistics?.albumCount?.takeIf { it > 0 }?.let { plural(it, "album") } ?: cached?.albums?.takeIf { it > 0 }?.let { plural(it, "album") } ?: "",
-                        ),
-                        square = true,
-                        placeholderIcon = Icons.Rounded.MusicNote,
-                    )
-                }
-                when {
-                    d == null && state.error != null -> item("error") { ErrorBox(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
-                    d == null || a == null -> item("loading") { LoadingBox() }
-                    else -> {
-                        item("actions") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp)) {
-                                DetailAction(if (a.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder, if (a.monitored) "Monitored" else "Unmonitored", ::toggleArtist, selected = a.monitored, toggle = true)
-                                DetailAction(Icons.Rounded.Search, "Search", { busyAction("search", "Searching for monitored albums") { MusicApi.searchArtist(service, id) } }, busy = busy["search"] == true)
-                                DetailAction(Icons.Rounded.Refresh, "Refresh", {
+                        kind = MediaKind.Music,
+                        backdropHeight = HeaderHeight,
+                        metadata = listOfNotNull(
+                            a?.artistType?.takeIf { it.isNotBlank() },
+                            albumCount?.let { plural(it, "album") },
+                            if (a?.ended == true || a?.status == "ended") "Ended" else null,
+                            a?.disambiguation?.takeIf { it.isNotBlank() },
+                        ).joinToString(" · ").ifEmpty { null },
+                        status = hero?.first,
+                        statusKind = hero?.second ?: StatusKind.Neutral,
+                        actions = {
+                            if (a != null) {
+                                HeroPrimaryAction(
+                                    Icons.Rounded.Search, "Search",
+                                    { busyAction("search", "Searching for monitored albums") { MusicApi.searchArtist(service, id) } },
+                                    busy = busy["search"] == true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroToggleAction(
+                                    if (a.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    if (a.monitored) "Monitored" else "Not monitored",
+                                    checked = a.monitored, onToggle = ::toggleArtist,
+                                )
+                                HeroIconAction(Icons.Rounded.Refresh, "Refresh and rescan", {
                                     busyAction("refresh", "Refreshing and rescanning") {
                                         MusicApi.refreshArtist(service, id)
                                         app.scope.launch(Dispatchers.Main) { delay(5000); loader.refresh() }
                                     }
                                 }, busy = busy["refresh"] == true)
                             }
+                        },
+                    )
+                }
+                when {
+                    d == null && state.error != null -> item("error") { ErrorState(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
+                    d == null || a == null -> item("loading") { LoadingState() }
+                    else -> {
+                        if (!a.overview.isNullOrBlank()) readableItem("overview") {
+                            ExpandableText(a.overview, Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.l).fillMaxWidth())
                         }
-                        item("facts") {
-                            val cs = MaterialTheme.colorScheme
-                            val st = a.statistics
-                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (st != null && st.trackCount > 0) {
-                                    val done = st.trackFileCount >= st.trackCount
-                                    Tag(
-                                        "${st.trackFileCount}/${st.trackCount} tracks",
-                                        container = if (done) cs.primaryContainer else cs.tertiaryContainer,
-                                        content = if (done) cs.onPrimaryContainer else cs.onTertiaryContainer,
-                                    )
-                                }
-                                if ((st?.sizeOnDisk ?: 0) > 0) Tag(bytes(st?.sizeOnDisk))
-                                d.profile?.let { Tag(it) }
-                                d.metadataProfile?.let { Tag(it) }
-                                a.ratings?.value?.takeIf { it > 0 }?.let { Tag("★ ${String.format(Locale.getDefault(), "%.1f", it)}") }
-                            }
-                        }
-                        if (!a.overview.isNullOrBlank()) item("overview") { ExpandableText(a.overview, Modifier.padding(horizontal = 16.dp, vertical = 16.dp).fillMaxWidth()) }
-                        if (a.genres.isNotEmpty()) item("genres") {
-                            Text(
-                                a.genres.take(6).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
-                            )
-                        }
-                        item("info") {
-                            InfoCard(
-                                listOf(
-                                    "New albums" to a.monitorNewItems?.let { MONITOR_NEW_LABELS[it] ?: it },
-                                    "Added" to a.added?.let { date(it) },
-                                    "Path" to a.path,
-                                    "Instance" to service.name,
-                                ),
-                            )
+                        val st = a.statistics
+                        val size = st?.sizeOnDisk ?: 0L
+                        val fileRows = listOfNotNull(
+                            d.profile?.let { DetailRow("Quality profile", it, Icons.Rounded.Tune) },
+                            d.metadataProfile?.let { DetailRow("Metadata profile", it, Icons.Rounded.Tune) },
+                            a.path?.takeIf { it.isNotBlank() }?.let { DetailRow("Path", it, Icons.Rounded.Folder) },
+                            if (size > 0 || (st?.trackCount ?: 0) > 0) DetailRow(
+                                "Size on disk",
+                                listOfNotNull(
+                                    size.takeIf { it > 0 }?.let { bytes(it) },
+                                    st?.trackCount?.takeIf { it > 0 }?.let { "${st?.trackFileCount ?: 0} of $it tracks" },
+                                ).joinToString(" · "),
+                                Icons.Rounded.Storage,
+                            ) else null,
+                            a.ratings?.value?.takeIf { it > 0 }?.let { DetailRow("Rating", String.format(Locale.getDefault(), "%.1f", it), Icons.Rounded.Star) },
+                        )
+                        if (fileRows.isNotEmpty()) {
+                            readableItem("files-title") { SectionHeader("Files", Modifier.padding(top = Spacing.s)) }
+                            readableItem("files") { DetailGroup(fileRows) }
                         }
                         val types = albumTypes(d.albums)
                         val shown = d.albums.filter { typeFilter == null || it.albumType == typeFilter }
-                        item("albums-title") { SectionTitle(if (d.albums.isEmpty()) "Albums" else "Albums (${d.albums.size})", Modifier.padding(top = 8.dp)) }
-                        if (types.size > 1) item("album-types") {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        readableItem("albums-title") {
+                            SectionHeader(
+                                "Albums", Modifier.padding(top = Spacing.s),
+                                supporting = if (d.albums.isEmpty()) null else plural(d.albums.size, "release"),
+                            )
+                        }
+                        if (types.size > 1) readableItem("album-types") {
+                            FilterChipRow(Modifier.padding(bottom = Spacing.xs)) {
                                 types.forEach { t ->
-                                    FilterChip(
+                                    AppFilterChip(
                                         selected = typeFilter == t,
                                         onClick = { typeFilter = if (typeFilter == t) null else t },
-                                        label = { Text(t) },
-                                        leadingIcon = if (typeFilter == t) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                                        label = t,
                                     )
                                 }
                             }
                         }
-                        if (d.albums.isEmpty()) item("albums-empty") {
+                        if (d.albums.isEmpty()) readableItem("albums-empty") {
                             Text(
                                 "No albums yet. Lidarr's metadata profile decides which releases are listed.",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                             )
                         }
-                        items(shown, key = { "al${it.id}" }, contentType = { "album" }) { al ->
-                            AlbumRow(
-                                service, al,
-                                modifier = Modifier.animateItem(),
-                                artistMonitored = a.monitored,
-                                onClick = { nav.navigate(AlbumRoute(service.id, al.id)) },
-                                onToggleMonitored = { toggleAlbum(al) },
-                                searching = busy["al-${al.id}"] == true,
-                                onSearch = { busyAction("al-${al.id}", "Searching for ${al.title}") { MusicApi.searchAlbums(service, listOf(al.id)) } },
+                        itemsIndexed(shown, key = { _, al -> "al${al.id}" }, contentType = { _, _ -> "album" }) { index, al ->
+                            CenteredContent(Modifier.animateItem()) {
+                                AlbumRow(
+                                    service, al,
+                                    shape = segmentShape(index, shown.size),
+                                    modifier = Modifier.padding(horizontal = Spacing.l).padding(top = if (index == 0) 0.dp else Spacing.segmentGap),
+                                    artistMonitored = a.monitored,
+                                    onClick = { nav.navigate(AlbumRoute(service.id, al.id)) },
+                                    onToggleMonitored = { toggleAlbum(al) },
+                                    searching = busy["al-${al.id}"] == true,
+                                    onSearch = { busyAction("al-${al.id}", "Searching for ${al.title}") { MusicApi.searchAlbums(service, listOf(al.id)) } },
+                                )
+                            }
+                        }
+                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.l)) }
+                        readableItem("info") {
+                            InfoCard(
+                                listOf(
+                                    "Genres" to a.genres.take(6).joinToString(", ").ifEmpty { null },
+                                    "New albums" to a.monitorNewItems?.let { MONITOR_NEW_LABELS[it] ?: it },
+                                    "Added" to a.added?.let { date(it) },
+                                    "Server" to service.name,
+                                ),
                             )
                         }
                     }
@@ -297,6 +345,7 @@ fun ArtistScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceC
 private fun AlbumRow(
     service: ServiceConfig,
     al: LidarrAlbum,
+    shape: Shape,
     modifier: Modifier = Modifier,
     artistMonitored: Boolean,
     onClick: () -> Unit,
@@ -308,34 +357,29 @@ private fun AlbumRow(
     val status = albumStatus(al)
     val percent = albumPercent(al)
     val effective = al.monitored && artistMonitored
+    Surface(shape = shape, color = cs.surfaceContainer, modifier = modifier.fillMaxWidth()) {
     Row(
-        modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Spacing.m, end = Spacing.xs, top = Spacing.m, bottom = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SquareCover(service, albumCover(service, al.images, al.id), 56.dp, al.title, Modifier.alpha(if (effective) 1f else 0.55f))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(al.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            Text(al.title, style = MaterialTheme.typography.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 al.releaseDate?.let { releaseDate(it) }?.takeIf { it.isNotBlank() },
                 al.albumType?.takeIf { it.isNotBlank() && it != "Album" },
                 al.statistics?.totalTrackCount?.takeIf { it > 0 }?.let { plural(it, "track") },
             ).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
-                status == LibStatus.Upcoming -> Text("Not released yet", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                percent != null && percent in 1..99 -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(
-                        progress = { percent / 100f },
-                        modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)),
-                        color = if (effective) cs.primary else cs.outline,
-                        drawStopIndicator = {},
-                        gapSize = 0.dp,
-                    )
-                    Text("$percent%", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                status == LibStatus.Upcoming -> Text("Not released yet", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant)
+                percent != null && percent in 1..99 -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    TransferProgress(percent / 100f, active = false, modifier = Modifier.weight(1f), color = if (effective) cs.primary else cs.outline)
+                    Text("$percent%", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant)
                 }
-                percent == 100 -> Text("Downloaded", style = MaterialTheme.typography.labelSmall, color = cs.primary)
-                effective && status == LibStatus.Missing -> Text("Missing", style = MaterialTheme.typography.labelSmall, color = cs.error)
-                !al.monitored -> Text("Unmonitored", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                percent == 100 -> Text("Downloaded", style = MaterialTheme.typography.rowMeta, color = cs.primary)
+                effective && status == LibStatus.Missing -> Text("Missing", style = MaterialTheme.typography.rowMeta, color = cs.error)
+                !al.monitored -> Text("Not monitored", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant)
             }
         }
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -349,5 +393,6 @@ private fun AlbumRow(
                 tint = if (al.monitored) cs.primary else cs.onSurfaceVariant,
             )
         }
+    }
     }
 }

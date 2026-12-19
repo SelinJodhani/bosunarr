@@ -1,0 +1,185 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bosunarr Home — 3 directions</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=swap" rel="stylesheet">
+<style>
+/* Shared M3 tokens: a deep-teal seed scheme (what a typical wallpaper gives), light + dark */
+:root{
+  --font:"Google Sans Flex","Google Sans",Roboto,system-ui,sans-serif;
+}
+.light{--bg:#f6faf9;--s1:#eef5f3;--s2:#e8efed;--s3:#e2e9e7;--on:#161d1c;--on2:#3f4947;--mut:#6f7977;
+  --pri:#00696b;--onpri:#fff;--pc:#9cf1f0;--onpc:#002020;--sec:#4a6363;--sc:#cce8e7;--onsc:#051f1f;
+  --ter:#4b607c;--tc:#d3e4ff;--ontc:#041c35;--err:#ba1a1a;--ec:#ffdad6;--onec:#410002;--ok:#2e7d32;--okc:#c8f0c4;--warn:#8a5100;--wc:#ffdcbe;--out:#bec9c7}
+.dark{--bg:#0e1514;--s1:#161d1c;--s2:#1a2120;--s3:#252b2a;--on:#dde4e2;--on2:#bec9c7;--mut:#889391;
+  --pri:#80d5d4;--onpri:#003738;--pc:#004f51;--onpc:#9cf1f0;--sec:#b0cccb;--sc:#324b4b;--onsc:#cce8e7;
+  --ter:#b3c8e8;--tc:#334863;--ontc:#d3e4ff;--err:#ffb4ab;--ec:#93000a;--onec:#ffdad6;--ok:#8fd88a;--okc:#1d4a1f;--warn:#ffb871;--wc:#5c3600;--out:#3f4947}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#cfd6d4;font-family:var(--font);padding:28px;display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px}
+.cap{font:600 15px var(--font);color:#1f2a28;max-width:412px}
+.cap small{display:block;font-weight:400;color:#46524f;margin-top:4px;line-height:1.35}
+.phone{width:412px;height:892px;border-radius:36px;overflow:hidden;background:var(--bg);color:var(--on);position:relative;
+  box-shadow:0 20px 50px rgba(0,0,0,.18);font-family:var(--font)}
+.status{height:36px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font:500 14px var(--font);color:var(--on)}
+.ms{font-family:"Material Symbols Rounded";font-weight:400;font-style:normal;font-size:24px;line-height:1;display:inline-block;font-variation-settings:"FILL" 0}
+.fill{font-variation-settings:"FILL" 1}
+.scroll{position:absolute;top:36px;bottom:80px;left:0;right:0;overflow:hidden}
+.nav{position:absolute;bottom:0;left:0;right:0;height:80px;background:var(--s2);display:flex;justify-content:space-around;align-items:flex-start;padding-top:12px}
+.nav div{display:flex;flex-direction:column;align-items:center;gap:4px;font:500 12px var(--font);color:var(--on2);width:64px}
+.nav .pill{width:56px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.nav .on .pill{background:var(--sc);color:var(--onsc)} .nav .on{color:var(--on);font-weight:700}
+.row{display:flex;align-items:center}
+.svc{width:28px;height:28px;border-radius:50%;object-fit:cover;background:#fff}
+.poster{border-radius:14px;object-fit:cover;display:block}
+.bar{height:4px;border-radius:2px;background:var(--s3);overflow:hidden}.bar i{display:block;height:100%;background:var(--pri);border-radius:2px}
+.h-title{font:500 22px var(--font);letter-spacing:-.2px}
+.sect{display:flex;justify-content:space-between;align-items:baseline;padding:0 20px;margin:22px 0 10px}
+.sect b{font:600 16px var(--font)} .sect a{font:600 14px var(--font);color:var(--pri);text-decoration:none}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;font:600 13px var(--font)}
+
+/* ---------- A: Calm control centre ---------- */
+.A .top{display:flex;justify-content:space-between;align-items:center;padding:10px 20px 0}
+.A .brand{display:flex;align-items:center;gap:10px;font:600 20px var(--font)}
+.A .logo{width:36px;height:36px;border-radius:12px;background:var(--pc);color:var(--onpc);display:flex;align-items:center;justify-content:center}
+.A .iconbtn{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;color:var(--on2)}
+.A .hello{padding:22px 20px 0}
+.A .hello h1{font:400 34px/1.1 var(--font);letter-spacing:-.6px}
+.A .status-line{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.A .ok{background:var(--okc);color:var(--ok)} .A .neutral{background:var(--s2);color:var(--on2)}
+.A .dl{margin:18px 16px 0;background:var(--s1);border-radius:28px;padding:16px}
+.A .dlhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.A .dlhead b{font:600 16px var(--font)} .A .speed{font:500 13px var(--font);color:var(--on2);font-variant-numeric:tabular-nums}
+.A .item{display:flex;gap:12px;align-items:center;padding:8px 0}
+.A .item .t{font:500 15px var(--font)} .A .item .m{font:400 13px var(--font);color:var(--mut);margin:2px 0 6px;font-variant-numeric:tabular-nums}
+.A .svcs{display:flex;gap:10px;padding:0 20px;overflow:hidden}
+.A .sv{display:flex;flex-direction:column;align-items:center;gap:6px;width:60px;font:500 12px var(--font);color:var(--on2)}
+.A .sv .ic{width:56px;height:56px;border-radius:18px;background:var(--s2);display:flex;align-items:center;justify-content:center;position:relative}
+.A .sv .ic img{width:32px;height:32px;border-radius:50%}
+.A .sv .warn{position:absolute;right:-2px;top:-2px;width:18px;height:18px;border-radius:9px;background:var(--wc);color:var(--warn);font-size:14px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}
+.A .up{display:flex;gap:12px;padding:0 20px;overflow:hidden}
+.A .up div{width:112px;flex:none} .A .up .poster{width:112px;height:168px}
+.A .up p{font:500 13px var(--font);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.A .up span{font:400 12px var(--font);color:var(--mut)}
+
+/* ---------- B: Media-first (Google TV) ---------- */
+.B .hero{position:relative;height:380px;margin-top:-36px}
+.B .hero img{width:100%;height:100%;object-fit:cover}
+.B .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 45%,var(--bg) 100%)}
+.B .herotop{position:absolute;top:44px;left:20px;right:12px;display:flex;justify-content:space-between;align-items:center;z-index:2;color:#fff;font:600 20px var(--font)}
+.B .herotxt{position:absolute;left:20px;right:20px;bottom:14px;z-index:2}
+.B .kicker{display:inline-flex;align-items:center;gap:6px;background:var(--pc);color:var(--onpc);border-radius:10px;padding:4px 10px;font:600 12px var(--font)}
+.B .herotxt h2{font:500 32px/1.05 var(--font);margin:10px 0 4px;letter-spacing:-.6px}
+.B .herotxt p{font:400 14px var(--font);color:var(--on2)}
+.B .acts{display:flex;gap:8px;margin-top:14px}
+.B .btn{height:40px;border-radius:20px;padding:0 18px;display:inline-flex;align-items:center;gap:6px;font:600 14px var(--font)}
+.B .filled{background:var(--pri);color:var(--onpri)} .B .tonal{background:var(--sc);color:var(--onsc);width:40px;padding:0;justify-content:center}
+.B .dlrow{display:flex;gap:14px;padding:0 20px;overflow:hidden}
+.B .dlc{width:150px;flex:none}
+.B .dlc .th{position:relative;width:150px;height:84px;border-radius:14px;overflow:hidden}
+.B .dlc .th img{width:100%;height:100%;object-fit:cover}
+.B .dlc .th .bar{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(255,255,255,.35)}
+.B .dlc .th .bar i{background:#fff}
+.B .dlc p{font:500 13px var(--font);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.B .dlc span{font:400 12px var(--font);color:var(--mut);font-variant-numeric:tabular-nums}
+.B .strip{margin:20px 16px 0;background:var(--s1);border-radius:20px;padding:12px 14px;display:flex;align-items:center;gap:10px}
+.B .stack{display:flex}.B .stack img{width:26px;height:26px;border-radius:50%;border:2px solid var(--s1);margin-left:-8px;background:#fff}.B .stack img:first-child{margin-left:0}
+.B .strip .t{font:600 14px var(--font)} .B .strip .m{font:400 12px var(--font);color:var(--mut)}
+
+/* ---------- C: Pixel-style dense list ---------- */
+.C .lt{padding:28px 20px 6px}.C .lt h1{font:400 36px var(--font);letter-spacing:-.6px}.C .lt p{font:400 15px var(--font);color:var(--on2);margin-top:6px}
+.C .grp{margin:10px 16px 0;display:flex;flex-direction:column;gap:2px}
+.C .it{background:var(--s1);padding:14px 16px;display:flex;align-items:center;gap:14px}
+.C .it:first-child{border-radius:24px 24px 6px 6px}.C .it:last-child{border-radius:6px 6px 24px 24px}.C .it:only-child{border-radius:24px}
+.C .lead{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;flex:none}
+.C .it .t{font:500 16px var(--font)}.C .it .m{font:400 13px var(--font);color:var(--on2);margin-top:2px;font-variant-numeric:tabular-nums}
+.C .grow{flex:1;min-width:0}
+.C .trail{font:600 14px var(--font);color:var(--on2);font-variant-numeric:tabular-nums}
+.C .hdr{font:600 14px var(--font);color:var(--pri);padding:20px 32px 6px}
+.C .thumb{width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none}
+</style></head><body>
+
+<!-- ===================== A ===================== -->
+<div class="col"><div class="cap">A · Calm control centre <small>Google Home style. Status in one line, what's downloading right now with real posters, services as small app-icon tiles that only light up when something is wrong, and an "Up next" poster row.</small></div>
+<div class="phone A light">
+ <div class="status"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll">
+  <div class="top"><div class="brand"><div class="logo"><span class="ms fill" style="font-size:22px">sailing</span></div>Bosunarr</div>
+   <div class="row"><div class="iconbtn"><span class="ms">search</span></div><div class="iconbtn"><span class="ms">settings</span></div></div></div>
+  <div class="hello"><h1>Good evening, Selin</h1>
+   <div class="status-line"><span class="chip ok"><span class="ms fill" style="font-size:18px">check_circle</span>Everything's running</span><span class="chip neutral">3 downloading</span><span class="chip neutral">2 new tonight</span></div></div>
+  <div class="dl"><div class="dlhead"><b>Downloading</b><span class="speed">↓ 7.6 MB/s · ↑ 2.8 MB/s</span></div>
+   <div class="item"><img class="poster" src="../../android/app/src/main/assets/demo/images/sintel-poster.webp" style="width:44px;height:64px;border-radius:10px"><div style="flex:1"><div class="t">Sintel</div><div class="m">1.4 of 2.1 GB · 2 min left</div><div class="bar"><i style="width:66%"></i></div></div></div>
+   <div class="item"><img class="poster" src="../../android/app/src/main/assets/demo/images/sherlock-holmes-1954-poster.webp" style="width:44px;height:64px;border-radius:10px"><div style="flex:1"><div class="t">Sherlock Holmes · S01E21</div><div class="m">310 of 820 MB · 6 min left</div><div class="bar"><i style="width:38%"></i></div></div></div>
+   <div class="item"><img class="poster" src="../../android/app/src/main/assets/demo/images/tears-of-steel-poster.webp" style="width:44px;height:64px;border-radius:10px"><div style="flex:1"><div class="t">Tears of Steel</div><div class="m">Queued · waiting for a slot</div><div class="bar"><i style="width:4%"></i></div></div></div>
+  </div>
+  <div class="sect"><b>Services</b><a>All 11</a></div>
+  <div class="svcs">
+   <div class="sv"><div class="ic"><img src="../../android/app/src/main/res/drawable-nodpi/svc_sonarr.png"></div>Sonarr</div>
+   <div class="sv"><div class="ic"><img src="../../android/app/src/main/res/drawable-nodpi/svc_radarr.png"><span class="warn ms fill">priority_high</span></div>Radarr</div>
+   <div class="sv"><div class="ic"><img src="../../android/app/src/main/res/drawable-nodpi/svc_qbittorrent.png"></div>qBit</div>
+   <div class="sv"><div class="ic"><img src="../../android/app/src/main/res/drawable-nodpi/svc_jellyfin.png"></div>Jellyfin</div>
+   <div class="sv"><div class="ic"><img src="../../android/app/src/main/res/drawable-nodpi/svc_seerr.png"></div>Seerr</div>
+   <div class="sv"><div class="ic"><img src="../../android/app/src/main/res/drawable-nodpi/svc_prowlarr.png"></div>Prowlarr</div>
+  </div>
+  <div class="sect"><b>Up next</b><a>Calendar</a></div>
+  <div class="up">
+   <div><img class="poster" src="../../android/app/src/main/assets/demo/images/sherlock-holmes-1954-poster.webp"><p>Sherlock Holmes</p><span>Tonight · 9 PM</span></div>
+   <div><img class="poster" src="../../android/app/src/main/assets/demo/images/charge-poster.webp"><p>Charge</p><span>Tomorrow</span></div>
+   <div><img class="poster" src="../../android/app/src/main/assets/demo/images/spring-poster.webp"><p>Spring</p><span>Fri</span></div>
+  </div>
+ </div>
+ <div class="nav"><div class="on"><div class="pill"><span class="ms fill">home</span></div>Home</div><div><div class="pill"><span class="ms">video_library</span></div>Library</div><div><div class="pill"><span class="ms">explore</span></div>Discover</div><div><div class="pill"><span class="ms">calendar_month</span></div>Calendar</div><div><div class="pill"><span class="ms">download</span></div>Activity</div></div>
+</div></div>
+
+<!-- ===================== B ===================== -->
+<div class="col"><div class="cap">B · Media first <small>Google TV style. Opens on a big picture of what's airing next, then what's downloading as thumbnails, recently added, and one slim line for service health. Feels like an entertainment app, not a server panel.</small></div>
+<div class="phone B dark">
+ <div class="status" style="position:relative;z-index:3;color:#fff"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll" style="top:36px">
+  <div class="hero"><img src="../../android/app/src/main/assets/demo/images/sherlock-holmes-1954-fanart.webp">
+   <div class="herotop"><span>Bosunarr</span><span class="row" style="gap:14px"><span class="ms">search</span><span class="ms">settings</span></span></div>
+   <div class="herotxt"><span class="kicker"><span class="ms fill" style="font-size:16px">schedule</span>Airs tonight · 9:00 PM</span>
+    <h2>Sherlock Holmes</h2><p>S01E21 · The Case of the Laughing Mummy · Sonarr</p>
+    <div class="acts"><span class="btn filled"><span class="ms fill" style="font-size:20px">search</span>Search now</span><span class="btn tonal"><span class="ms">bookmark</span></span><span class="btn tonal"><span class="ms">more_horiz</span></span></div></div></div>
+  <div class="sect" style="margin-top:14px"><b>Downloading · 7.6 MB/s</b><a>Activity</a></div>
+  <div class="dlrow">
+   <div class="dlc"><div class="th"><img src="../../android/app/src/main/assets/demo/images/sintel-fanart.webp"><div class="bar"><i style="width:66%"></i></div></div><p>Sintel</p><span>66% · 2 min</span></div>
+   <div class="dlc"><div class="th"><img src="../../android/app/src/main/assets/demo/images/tears-of-steel-fanart.webp"><div class="bar"><i style="width:38%"></i></div></div><p>Tears of Steel</p><span>38% · 6 min</span></div>
+   <div class="dlc"><div class="th"><img src="../../android/app/src/main/assets/demo/images/spring-fanart.webp"><div class="bar"><i style="width:8%"></i></div></div><p>Spring</p><span>Queued</span></div>
+  </div>
+  <div class="sect"><b>Recently added</b><a>Library</a></div>
+  <div class="dlrow">
+   <img class="poster" src="../../android/app/src/main/assets/demo/images/big-buck-bunny-poster.webp" style="width:100px;height:150px"><img class="poster" src="../../android/app/src/main/assets/demo/images/charade-poster.webp" style="width:100px;height:150px"><img class="poster" src="../../android/app/src/main/assets/demo/images/metropolis-poster.webp" style="width:100px;height:150px"><img class="poster" src="../../android/app/src/main/assets/demo/images/detour-poster.webp" style="width:100px;height:150px">
+  </div>
+  <div class="strip"><div class="stack"><img src="../../android/app/src/main/res/drawable-nodpi/svc_sonarr.png"><img src="../../android/app/src/main/res/drawable-nodpi/svc_radarr.png"><img src="../../android/app/src/main/res/drawable-nodpi/svc_qbittorrent.png"><img src="../../android/app/src/main/res/drawable-nodpi/svc_jellyfin.png"></div>
+   <div style="flex:1"><div class="t">11 services running</div><div class="m">Radarr has an update available</div></div><span class="ms" style="color:var(--on2)">chevron_right</span></div>
+ </div>
+ <div class="nav"><div class="on"><div class="pill"><span class="ms fill">home</span></div>Home</div><div><div class="pill"><span class="ms">video_library</span></div>Library</div><div><div class="pill"><span class="ms">explore</span></div>Discover</div><div><div class="pill"><span class="ms">calendar_month</span></div>Calendar</div><div><div class="pill"><span class="ms">download</span></div>Activity</div></div>
+</div></div>
+
+<!-- ===================== C ===================== -->
+<div class="col"><div class="cap">C · Pixel Settings style <small>Clean grouped lists like Android 16's Settings. Dense and calm: one status summary, then live rows for downloads, today's schedule and services. Most "pro tool", least decorative.</small></div>
+<div class="phone C light">
+ <div class="status"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll">
+  <div class="lt"><h1>Home</h1><p>All 11 services running · 3 downloading</p></div>
+  <div class="hdr">Right now</div>
+  <div class="grp">
+   <div class="it"><div class="lead" style="background:var(--pc);color:var(--onpc)"><span class="ms fill">downloading</span></div><div class="grow"><div class="t">Downloads</div><div class="m">↓ 7.6 MB/s · ↑ 2.8 MB/s · 3 active</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+   <div class="it"><img class="thumb" src="../../android/app/src/main/assets/demo/images/sintel-poster.webp"><div class="grow"><div class="t">Sintel</div><div class="m">1.4 of 2.1 GB · 2 min left</div><div class="bar" style="margin-top:8px"><i style="width:66%"></i></div></div></div>
+   <div class="it"><img class="thumb" src="../../android/app/src/main/assets/demo/images/sherlock-holmes-1954-poster.webp"><div class="grow"><div class="t">Sherlock Holmes · S01E21</div><div class="m">310 of 820 MB · 6 min left</div><div class="bar" style="margin-top:8px"><i style="width:38%"></i></div></div></div>
+  </div>
+  <div class="hdr">Today</div>
+  <div class="grp">
+   <div class="it"><img class="thumb" src="../../android/app/src/main/assets/demo/images/charge-poster.webp"><div class="grow"><div class="t">Charge</div><div class="m">Radarr · releases today</div></div><span class="trail">Missing</span></div>
+   <div class="it"><img class="thumb" src="../../android/app/src/main/assets/demo/images/spring-poster.webp"><div class="grow"><div class="t">Spring · S02E04</div><div class="m">Sonarr · 9:00 PM</div></div><span class="trail">9 PM</span></div>
+  </div>
+  <div class="hdr">Services</div>
+  <div class="grp">
+   <div class="it"><div class="lead" style="background:var(--okc);color:var(--ok)"><span class="ms fill">check_circle</span></div><div class="grow"><div class="t">10 running normally</div><div class="m">Sonarr, qBittorrent, Jellyfin and 7 more</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+   <div class="it"><img class="svc" src="../../android/app/src/main/res/drawable-nodpi/svc_radarr.png" style="width:40px;height:40px"><div class="grow"><div class="t">Radarr</div><div class="m">Update available · 6.0.5</div></div><span class="chip" style="background:var(--wc);color:var(--warn);height:28px">Update</span></div>
+  </div>
+ </div>
+ <div class="nav"><div class="on"><div class="pill"><span class="ms fill">home</span></div>Home</div><div><div class="pill"><span class="ms">video_library</span></div>Library</div><div><div class="pill"><span class="ms">explore</span></div>Discover</div><div><div class="pill"><span class="ms">calendar_month</span></div>Calendar</div><div><div class="pill"><span class="ms">download</span></div>Activity</div></div>
+</div></div>
+
+</body></html>

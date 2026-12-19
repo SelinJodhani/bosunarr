@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,15 +44,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.feature.library.ArrEpisode
+import app.bosunarr.feature.library.ArrSeason
 import app.bosunarr.feature.library.ArrSeries
 import app.bosunarr.feature.library.LibraryApi
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.toggleRow
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
 
@@ -107,14 +113,17 @@ fun SeasonPassSheet(
     val dirty = changed.isNotEmpty() || monitored != series.monitored || newChanged
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-            Text("Season pass", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = Spacing.l)) {
+            Text(
+                "Season pass", style = MaterialTheme.typography.headlineSmall.emphasized(),
+                modifier = Modifier.padding(horizontal = Spacing.xl).semantics { heading() },
+            )
             Text(
                 "Choose which seasons ${service.name} monitors for ${series.title}. Monitoring a season monitors all its episodes.",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.s),
             )
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 PresetChip("All", Icons.Rounded.DoneAll) { preset({ true }, true, "all") }
                 PresetChip("None", Icons.Rounded.Block) {
                     preset({ false }, false, "none")
@@ -124,18 +133,18 @@ fun SeasonPassSheet(
                 PresetChip("Future", Icons.Rounded.Schedule) { preset({ it in airing }, true, "all") }
                 if (0 in seasons) PresetChip("Specials off", Icons.Rounded.NewReleases) { seasons = seasons + (0 to false) }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.s))
             SwitchRow("Monitor series", "Off: nothing is searched for, whatever the seasons say", monitored) { monitored = it }
             when {
-                newOriginal == null -> Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                newOriginal == null -> Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(Spacing.m))
                     Text("Checking new-season setting…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 supportsNew -> SwitchRow("Monitor new seasons", "Seasons added later start monitored", monitorNew == "all") { monitorNew = if (it) "all" else "none" }
             }
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            val ordered = series.seasons.sortedWith(compareBy<app.bosunarr.feature.library.ArrSeason> { it.seasonNumber == 0 }.thenByDescending { it.seasonNumber })
+            HorizontalDivider(Modifier.padding(vertical = Spacing.s))
+            val ordered = series.seasons.sortedWith(compareBy<ArrSeason> { it.seasonNumber == 0 }.thenByDescending { it.seasonNumber })
             ordered.forEach { s ->
                 val n = s.seasonNumber
                 val st = s.statistics
@@ -148,7 +157,7 @@ fun SeasonPassSheet(
                 ).joinToString(" · ")
                 SwitchRow(seasonName(n), info, seasons[n] == true) { seasons = seasons + (n to it) }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).padding(top = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
                 TextButton(onClick = onDismiss) { Text("Cancel") }
                 Button(
                     enabled = dirty,
@@ -170,14 +179,14 @@ private fun PresetChip(label: String, icon: ImageVector, onClick: () -> Unit) {
 @Composable
 private fun SwitchRow(title: String, subtitle: String?, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleRow(value) { onChange(it) }.padding(horizontal = 24.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleRow(value) { onChange(it) }.padding(horizontal = Spacing.xl, vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(Spacing.l))
         Switch(value, onCheckedChange = null)
     }
 }

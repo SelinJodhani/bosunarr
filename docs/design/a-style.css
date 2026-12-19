@@ -1,0 +1,93 @@
+
+/* Shared M3 tokens: a deep-teal seed scheme (what a typical wallpaper gives), light + dark */
+:root{
+  --font:"Google Sans Flex","Google Sans",Roboto,system-ui,sans-serif;
+}
+.light{--bg:#f6faf9;--s1:#eef5f3;--s2:#e8efed;--s3:#e2e9e7;--on:#161d1c;--on2:#3f4947;--mut:#6f7977;
+  --pri:#00696b;--onpri:#fff;--pc:#9cf1f0;--onpc:#002020;--sec:#4a6363;--sc:#cce8e7;--onsc:#051f1f;
+  --ter:#4b607c;--tc:#d3e4ff;--ontc:#041c35;--err:#ba1a1a;--ec:#ffdad6;--onec:#410002;--ok:#2e7d32;--okc:#c8f0c4;--warn:#8a5100;--wc:#ffdcbe;--out:#bec9c7}
+.dark{--bg:#0e1514;--s1:#161d1c;--s2:#1a2120;--s3:#252b2a;--on:#dde4e2;--on2:#bec9c7;--mut:#889391;
+  --pri:#80d5d4;--onpri:#003738;--pc:#004f51;--onpc:#9cf1f0;--sec:#b0cccb;--sc:#324b4b;--onsc:#cce8e7;
+  --ter:#b3c8e8;--tc:#334863;--ontc:#d3e4ff;--err:#ffb4ab;--ec:#93000a;--onec:#ffdad6;--ok:#8fd88a;--okc:#1d4a1f;--warn:#ffb871;--wc:#5c3600;--out:#3f4947}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#cfd6d4;font-family:var(--font);padding:28px;display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px}
+.cap{font:600 15px var(--font);color:#1f2a28;max-width:412px}
+.cap small{display:block;font-weight:400;color:#46524f;margin-top:4px;line-height:1.35}
+.phone{width:412px;height:892px;border-radius:36px;overflow:hidden;background:var(--bg);color:var(--on);position:relative;
+  box-shadow:0 20px 50px rgba(0,0,0,.18);font-family:var(--font)}
+.status{height:36px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;font:500 14px var(--font);color:var(--on)}
+.ms{font-family:"Material Symbols Rounded";font-weight:400;font-style:normal;font-size:24px;line-height:1;display:inline-block;font-variation-settings:"FILL" 0}
+.fill{font-variation-settings:"FILL" 1}
+.scroll{position:absolute;top:36px;bottom:80px;left:0;right:0;overflow:hidden}
+.nav{position:absolute;bottom:0;left:0;right:0;height:80px;background:var(--s2);display:flex;justify-content:space-around;align-items:flex-start;padding-top:12px}
+.nav div{display:flex;flex-direction:column;align-items:center;gap:4px;font:500 12px var(--font);color:var(--on2);width:64px}
+.nav .pill{width:56px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center}
+.nav .on .pill{background:var(--sc);color:var(--onsc)} .nav .on{color:var(--on);font-weight:700}
+.row{display:flex;align-items:center}
+.svc{width:28px;height:28px;border-radius:50%;object-fit:cover;background:#fff}
+.poster{border-radius:14px;object-fit:cover;display:block}
+.bar{height:4px;border-radius:2px;background:var(--s3);overflow:hidden}.bar i{display:block;height:100%;background:var(--pri);border-radius:2px}
+.h-title{font:500 22px var(--font);letter-spacing:-.2px}
+.sect{display:flex;justify-content:space-between;align-items:baseline;padding:0 20px;margin:22px 0 10px}
+.sect b{font:600 16px var(--font)} .sect a{font:600 14px var(--font);color:var(--pri);text-decoration:none}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:16px;font:600 13px var(--font)}
+
+/* ---------- A: Calm control centre ---------- */
+.A .top{display:flex;justify-content:space-between;align-items:center;padding:10px 20px 0}
+.A .brand{display:flex;align-items:center;gap:10px;font:600 20px var(--font)}
+.A .logo{width:36px;height:36px;border-radius:12px;background:var(--pc);color:var(--onpc);display:flex;align-items:center;justify-content:center}
+.A .iconbtn{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;color:var(--on2)}
+.A .hello{padding:22px 20px 0}
+.A .hello h1{font:400 34px/1.1 var(--font);letter-spacing:-.6px}
+.A .status-line{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.A .ok{background:var(--okc);color:var(--ok)} .A .neutral{background:var(--s2);color:var(--on2)}
+.A .dl{margin:18px 16px 0;background:var(--s1);border-radius:28px;padding:16px}
+.A .dlhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.A .dlhead b{font:600 16px var(--font)} .A .speed{font:500 13px var(--font);color:var(--on2);font-variant-numeric:tabular-nums}
+.A .item{display:flex;gap:12px;align-items:center;padding:8px 0}
+.A .item .t{font:500 15px var(--font)} .A .item .m{font:400 13px var(--font);color:var(--mut);margin:2px 0 6px;font-variant-numeric:tabular-nums}
+.A .svcs{display:flex;gap:10px;padding:0 20px;overflow:hidden}
+.A .sv{display:flex;flex-direction:column;align-items:center;gap:6px;width:60px;font:500 12px var(--font);color:var(--on2)}
+.A .sv .ic{width:56px;height:56px;border-radius:18px;background:var(--s2);display:flex;align-items:center;justify-content:center;position:relative}
+.A .sv .ic img{width:32px;height:32px;border-radius:50%}
+.A .sv .warn{position:absolute;right:-2px;top:-2px;width:18px;height:18px;border-radius:9px;background:var(--wc);color:var(--warn);font-size:14px;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg)}
+.A .up{display:flex;gap:12px;padding:0 20px;overflow:hidden}
+.A .up div{width:112px;flex:none} .A .up .poster{width:112px;height:168px}
+.A .up p{font:500 13px var(--font);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.A .up span{font:400 12px var(--font);color:var(--mut)}
+
+/* ---------- B: Media-first (Google TV) ---------- */
+.B .hero{position:relative;height:380px;margin-top:-36px}
+.B .hero img{width:100%;height:100%;object-fit:cover}
+.B .hero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 45%,var(--bg) 100%)}
+.B .herotop{position:absolute;top:44px;left:20px;right:12px;display:flex;justify-content:space-between;align-items:center;z-index:2;color:#fff;font:600 20px var(--font)}
+.B .herotxt{position:absolute;left:20px;right:20px;bottom:14px;z-index:2}
+.B .kicker{display:inline-flex;align-items:center;gap:6px;background:var(--pc);color:var(--onpc);border-radius:10px;padding:4px 10px;font:600 12px var(--font)}
+.B .herotxt h2{font:500 32px/1.05 var(--font);margin:10px 0 4px;letter-spacing:-.6px}
+.B .herotxt p{font:400 14px var(--font);color:var(--on2)}
+.B .acts{display:flex;gap:8px;margin-top:14px}
+.B .btn{height:40px;border-radius:20px;padding:0 18px;display:inline-flex;align-items:center;gap:6px;font:600 14px var(--font)}
+.B .filled{background:var(--pri);color:var(--onpri)} .B .tonal{background:var(--sc);color:var(--onsc);width:40px;padding:0;justify-content:center}
+.B .dlrow{display:flex;gap:14px;padding:0 20px;overflow:hidden}
+.B .dlc{width:150px;flex:none}
+.B .dlc .th{position:relative;width:150px;height:84px;border-radius:14px;overflow:hidden}
+.B .dlc .th img{width:100%;height:100%;object-fit:cover}
+.B .dlc .th .bar{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(255,255,255,.35)}
+.B .dlc .th .bar i{background:#fff}
+.B .dlc p{font:500 13px var(--font);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.B .dlc span{font:400 12px var(--font);color:var(--mut);font-variant-numeric:tabular-nums}
+.B .strip{margin:20px 16px 0;background:var(--s1);border-radius:20px;padding:12px 14px;display:flex;align-items:center;gap:10px}
+.B .stack{display:flex}.B .stack img{width:26px;height:26px;border-radius:50%;border:2px solid var(--s1);margin-left:-8px;background:#fff}.B .stack img:first-child{margin-left:0}
+.B .strip .t{font:600 14px var(--font)} .B .strip .m{font:400 12px var(--font);color:var(--mut)}
+
+/* ---------- C: Pixel-style dense list ---------- */
+.C .lt{padding:28px 20px 6px}.C .lt h1{font:400 36px var(--font);letter-spacing:-.6px}.C .lt p{font:400 15px var(--font);color:var(--on2);margin-top:6px}
+.C .grp{margin:10px 16px 0;display:flex;flex-direction:column;gap:2px}
+.C .it{background:var(--s1);padding:14px 16px;display:flex;align-items:center;gap:14px}
+.C .it:first-child{border-radius:24px 24px 6px 6px}.C .it:last-child{border-radius:6px 6px 24px 24px}.C .it:only-child{border-radius:24px}
+.C .lead{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;flex:none}
+.C .it .t{font:500 16px var(--font)}.C .it .m{font:400 13px var(--font);color:var(--on2);margin-top:2px;font-variant-numeric:tabular-nums}
+.C .grow{flex:1;min-width:0}
+.C .trail{font:600 14px var(--font);color:var(--on2);font-variant-numeric:tabular-nums}
+.C .hdr{font:600 14px var(--font);color:var(--pri);padding:20px 32px 6px}
+.C .thumb{width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none}

@@ -1,6 +1,5 @@
 package app.bosunarr.feature.discover
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -32,14 +29,16 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -55,7 +54,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,13 +68,21 @@ import app.bosunarr.ui.common.bleed
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ConfirmDialog
-import app.bosunarr.ui.common.ErrorBox
 import app.bosunarr.ui.common.LocalSnackbar
-import app.bosunarr.ui.common.MessageBox
 import app.bosunarr.ui.common.Poster
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.back
 import app.bosunarr.ui.common.rememberLoader
+import app.bosunarr.feature.services.SkeletonBox
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -260,14 +266,13 @@ private fun RequestsContent(nav: NavController, all: List<ServiceConfig>, s: Ser
 
     AppScaffold("Requests", subtitle = if (all.size > 1) s.name else null, onBack = { nav.back() }, actions = { SeerrPicker(all, s) }) { p ->
         Column(Modifier.fillMaxSize().padding(top = p.calculateTopPadding())) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ReqFilter.entries, key = { it.name }) { f ->
+            FilterChipRow(Modifier.padding(vertical = Spacing.xs)) {
+                ReqFilter.entries.forEach { f ->
                     val n = counts.value?.pending?.takeIf { f == ReqFilter.Pending && it > 0 }
-                    FilterChip(
+                    AppFilterChip(
                         selected = f == filter,
                         onClick = { if (f != filter) vm.select(s, f) },
-                        label = { Text(if (n != null) "${f.label} · $n" else f.label) },
-                        leadingIcon = if (f == filter) { { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) } } else null,
+                        label = if (n != null) "${f.label} · $n" else f.label,
                     )
                 }
             }
@@ -281,25 +286,25 @@ private fun RequestsContent(nav: NavController, all: List<ServiceConfig>, s: Ser
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = p.calculateBottomPadding() + 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.xs, bottom = p.calculateBottomPadding() + Spacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.cardGap),
                 ) {
                     when {
                         !st.loaded && st.error != null -> item(key = "error") {
-                            ErrorBox(st.error, Modifier.fillParentMaxSize().bleed(horizontal = 16.dp, top = 4.dp, bottom = p.calculateBottomPadding() + 24.dp), onRetry = { vm.refresh(s) })
+                            ErrorState(st.error, Modifier.fillParentMaxSize().bleed(horizontal = Spacing.l, top = Spacing.xs, bottom = p.calculateBottomPadding() + Spacing.xl), onRetry = { vm.refresh(s) })
                         }
-                        !st.loaded -> items(4, key = { "sk$it" }) { RequestSkeleton() }
+                        !st.loaded -> items(4, key = { "sk$it" }, contentType = { "skeleton" }) { RequestSkeleton() }
                         st.items.isEmpty() && !st.hasMore -> item(key = "empty") {
                             // Full-bleed past the list's padding so the sea reaches the screen edges.
-                            val sea = Modifier.fillParentMaxSize().bleed(horizontal = 16.dp, top = 4.dp, bottom = p.calculateBottomPadding() + 24.dp)
-                            if (filter == ReqFilter.Pending) MessageBox(Icons.Rounded.DoneAll, "All caught up", sea, hint = "No requests waiting for approval.", scene = SeaScene.MessageBottle)
-                            else MessageBox(Icons.Rounded.Inbox, "No requests here", sea, hint = if (filter == ReqFilter.All) "Requests for movies and series show up here." else "Nothing is ${filter.label.lowercase()} right now.", scene = SeaScene.MessageBottle)
+                            val sea = Modifier.fillParentMaxSize().bleed(horizontal = Spacing.l, top = Spacing.xs, bottom = p.calculateBottomPadding() + Spacing.xl)
+                            if (filter == ReqFilter.Pending) EmptyState(Icons.Rounded.DoneAll, "All caught up", sea, hint = "No requests waiting for approval.", scene = SeaScene.MessageBottle)
+                            else EmptyState(Icons.Rounded.Inbox, "No requests here", sea, hint = if (filter == ReqFilter.All) "Requests for movies and series show up here." else "Nothing is ${filter.label.lowercase()} right now.", scene = SeaScene.MessageBottle)
                         }
                         else -> {
                             if (st.error != null) item(key = "banner") {
-                                Text(st.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))
+                                Text(st.error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.rowMeta, modifier = Modifier.padding(horizontal = Spacing.xs))
                             }
-                            items(st.items, key = { "req-${it.id}" }) { r ->
+                            items(st.items, key = { "req-${it.id}" }, contentType = { "request" }) { r ->
                                 RequestRow(
                                     s, r, filter, canManage, busy = vm.busy[r.id] == true,
                                     onOpen = { r.media?.tmdbId?.takeIf { it > 0 }?.let { nav.navigate(MediaRoute(r.mediaType, it)) } },
@@ -312,7 +317,7 @@ private fun RequestsContent(nav: NavController, all: List<ServiceConfig>, s: Ser
                                 )
                             }
                             if (st.hasMore) item(key = "more") {
-                                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxWidth().padding(Spacing.l), contentAlignment = Alignment.Center) {
                                     when {
                                         st.error != null -> TextButton(onClick = { vm.refreshError(); vm.more(s) }) { Text("Try again") }
                                         st.emptyStreak >= 3 && !st.loadingMore -> TextButton(onClick = { vm.resetStreak(); vm.more(s) }) { Text("Load more") }
@@ -396,46 +401,46 @@ private fun RequestRow(
     val info = rememberTitle(s, r.mediaType, tmdbId)
     val title = info?.let { it.title ?: it.name } ?: "TMDb $tmdbId"
     val year = yearOf(info?.releaseDate ?: info?.firstAirDate)
-    ElevatedCard(modifier.fillMaxWidth()) {
-        Row(Modifier.clickable(onClick = onOpen).padding(12.dp)) {
+    Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.clickable(onClick = onOpen).padding(Spacing.m)) {
             Poster(s, tmdbImage(info?.posterPath, "w185"), width = 64.dp, title = title)
-            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f).padding(start = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Box(Modifier.weight(1f).padding(top = 2.dp)) {
-                        if (info == null) Box(Modifier.fillMaxWidth(0.7f).height(18.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+                    Box(Modifier.weight(1f).padding(top = Spacing.xxs)) {
+                        if (info == null) SkeletonBox(Modifier.fillMaxWidth(0.7f).height(18.dp))
                         else Text(
-                            title + (year?.let { " ($it)" } ?: ""), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                            title + (year?.let { " ($it)" } ?: ""), style = MaterialTheme.typography.rowTitle,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (canManage) RowMenu(enabled = !busy, onDelete = { onAction(title, Seerr.Action.Delete) })
                 }
                 val status = rowStatus(r, filter)
-                if (status != null || r.is4k) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (status != null || r.is4k) FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     status?.let { (t, tone) -> StatusBadge(t, tone) }
-                    if (r.is4k) Tag("4K")
+                    if (r.is4k) StatusPill("4K", StatusKind.Neutral)
                 }
                 Text(
                     listOfNotNull(if (r.mediaType == "tv") "Series" else "Movie", seasonsLabel(r.seasons.map { it.seasonNumber })).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 RequesterLine(s, r)
                 val mod = r.modifiedBy
                 if (mod != null && mod.id != r.requestedBy?.id && (r.reqStatus == ReqStatus.Approved || r.reqStatus == ReqStatus.Declined)) {
-                    Text("${r.reqStatus.label} by ${mod.label}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${r.reqStatus.label} by ${mod.label}", style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (canManage && (r.reqStatus == ReqStatus.Pending || r.reqStatus == ReqStatus.Failed)) {
-                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                    Row(Modifier.fillMaxWidth().padding(top = Spacing.xxs), horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End)) {
                         if (r.reqStatus == ReqStatus.Pending) {
                             OutlinedButton(onClick = { onAction(title, Seerr.Action.Decline) }, enabled = !busy) {
-                                Icon(Icons.Rounded.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Decline")
+                                Icon(Icons.Rounded.Close, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text("Decline")
                             }
                             FilledTonalButton(onClick = { onAction(title, Seerr.Action.Approve) }, enabled = !busy) {
-                                Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Approve")
+                                Icon(Icons.Rounded.Check, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text("Approve")
                             }
                         } else {
                             FilledTonalButton(onClick = { onAction(title, Seerr.Action.Retry) }, enabled = !busy) {
-                                Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Retry")
+                                Icon(Icons.Rounded.Refresh, null, Modifier.size(ButtonDefaults.IconSize)); Spacer(Modifier.width(ButtonDefaults.IconSpacing)); Text("Retry")
                             }
                         }
                     }
@@ -449,7 +454,7 @@ private fun RequestRow(
 private fun RowMenu(enabled: Boolean, onDelete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreVert, "More actions") }
+        IconButton(onClick = { open = true }, enabled = enabled) { Icon(Icons.Rounded.MoreVert, "More actions") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text("Delete request", color = MaterialTheme.colorScheme.error) },
@@ -462,14 +467,13 @@ private fun RowMenu(enabled: Boolean, onDelete: () -> Unit) {
 
 @Composable
 private fun RequestSkeleton() {
-    val c = MaterialTheme.colorScheme.surfaceContainerHighest
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp)) {
-            Box(Modifier.width(64.dp).height(96.dp).clip(RoundedCornerShape(12.dp)).background(c))
-            Column(Modifier.weight(1f).padding(start = 12.dp, top = 2.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.fillMaxWidth(0.7f).height(18.dp).clip(RoundedCornerShape(4.dp)).background(c))
-                Box(Modifier.width(80.dp).height(20.dp).clip(RoundedCornerShape(8.dp)).background(c))
-                Box(Modifier.fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(c))
+    Surface(shape = AppShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(Spacing.m)) {
+            SkeletonBox(Modifier.width(64.dp).height(96.dp), shape = AppShapes.poster)
+            Column(Modifier.weight(1f).padding(start = Spacing.m, top = Spacing.xxs), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                SkeletonBox(Modifier.fillMaxWidth(0.7f).height(18.dp))
+                SkeletonBox(Modifier.width(80.dp).height(20.dp), shape = AppShapes.inner)
+                SkeletonBox(Modifier.fillMaxWidth(0.5f).height(12.dp))
             }
         }
     }

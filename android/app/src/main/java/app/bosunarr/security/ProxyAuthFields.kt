@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.onboarding.ServiceForm
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -75,7 +76,7 @@ internal fun ProxyAuthFields(form: ServiceForm, onEdited: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Text("Custom headers", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+        Text("Custom headers", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Spacing.xs))
         form.headers.forEachIndexed { i, (name, value) ->
             HeaderRow(
                 name = name,
@@ -100,7 +101,7 @@ internal fun ProxyAuthFields(form: ServiceForm, onEdited: () -> Unit) {
             )
         }
 
-        Text("Basic auth", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+        Text("Basic auth", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Spacing.s))
         val userError = ProxyAuth.basicUserError(form.basicUser.trim())
         OutlinedTextField(
             form.basicUser, { form.basicUser = it; onEdited() },
@@ -162,6 +163,6 @@ private fun HeaderRow(name: String, value: String, duplicate: Boolean, onName: (
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        IconButton(onClick = onRemove, modifier = Modifier.padding(top = 8.dp)) { Icon(Icons.Rounded.Close, "Remove header") }
+        IconButton(onClick = onRemove, modifier = Modifier.padding(top = Spacing.s)) { Icon(Icons.Rounded.Close, "Remove header") }
     }
 }

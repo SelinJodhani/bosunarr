@@ -20,6 +20,28 @@ Skills to follow while building: `.claude/skills/material-3` (MD3 + M3 Expressiv
 - **Google Clock / Recorder** → empty states and loading: `LoadingIndicator` (morphing shape), calm
   illustration, one clear action.
 
+## Approved direction: A · "Calm control centre" (v0.6)
+The visual spec is `docs/design/home-directions.html` (phone A only), `docs/design/a-screens.html`
+(Library, detail, Activity, a service screen, Settings) and `docs/design/a-style.css` for the tokens;
+service icons are `docs/design/icons.html` (Option 1 "Tonal"). Where this section and the older notes
+below disagree, this section wins.
+- **Surfaces** are calm tonal layers: background; `surfaceContainerLow` for groups, cards and stat tiles;
+  `surfaceContainer` for chips, the search field and the nav bar; `surfaceContainerHigh` for row icon
+  circles and progress tracks. Primary only for the main action, progress and selected states. Status
+  colours only on problems (plus the single "Everything's running" chip on Home).
+- **Type** (`ui/theme/Type.kt`): `screenTitle` 32 sp Regular, `greeting` 34 sp, `serviceTitle` 28 sp,
+  `detailTitle` 26 sp Medium, `groupLabel` 14 sp SemiBold in primary, `sectionTitle` 16 sp SemiBold,
+  `rowTitle` 15 sp Medium, `rowMeta` 13 sp tabular in onSurfaceVariant, `statValue` 24 sp, `caption` 12 sp.
+- **Shape/size** (`ui/theme/Tokens.kt`): segments 22 dp outer / 6 dp inner with 2 dp gaps, rows 14 × 16 dp
+  padding with a 40 dp leading circle or a 40 × 56 poster thumb, stat tiles 20 dp, posters 14 dp, Home's
+  Downloading card 28 dp, app-icon tiles 56 dp / 18 dp, filter chips 10 dp, search field 52 dp pill.
+- **Progress** is a thin flat 4 dp bar (no wavy bars in this direction).
+- **Service icons**: `ServiceIcon(type, size)` only — a rounded square (corners = size / 3) tinted from
+  `ServiceType.color` with a filled rounded Material Symbol; no third-party logos anywhere.
+- **Service screens**: `ServiceFrame` + `ServiceHeader` first, `ServiceStats` (three tiles), then
+  "Quick actions" (`ActionGroup`), "Health" (`HealthGroup`, one green "No problems" row when healthy),
+  "Storage" (`StorageGroup`), then service sections as group label + `SegmentedGroup`.
+
 ## System
 - **Material 3 Expressive**: compose BOM ≥ 2026.11.01 (material3 1.5.0 stable),
   `MaterialExpressiveTheme`, `MotionScheme.expressive()`. Dynamic colour on 12+, a branded seed

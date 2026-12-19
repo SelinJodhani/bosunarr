@@ -32,7 +32,14 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.ui.graphics.vector.ImageVector
-import app.bosunarr.security.SettingsRow
+import app.bosunarr.ui.design.ConfirmSheet
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.ThinProgress
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.groupLabel
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -63,6 +70,7 @@ import app.bosunarr.notify.NotifyPrefs
 import app.bosunarr.notify.NotifyScheduler
 import app.bosunarr.security.AppLock
 import app.bosunarr.ui.common.LocalSnackbar
+import app.bosunarr.ui.theme.statusColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -279,7 +287,12 @@ fun BackupDialogs(flow: BackupFlow) {
         BackupViewModel.Step.Working -> BusyDialog("Working…")
         is BackupViewModel.Step.ImportPassphrase -> ImportPassphraseDialog(s.error, onCancel = vm::cancel, onConfirm = vm::decrypt)
         is BackupViewModel.Step.Preview -> PreviewDialog(s.payload, onCancel = vm::cancel, onRestore = { mode, parts -> vm.confirm(s.payload, mode, parts) })
-        is BackupViewModel.Step.Confirm -> ConfirmRestoreDialog(s, onCancel = vm::cancel, onConfirm = { vm.restore(ctx.applicationContext, notify) })
+        is BackupViewModel.Step.Confirm -> ConfirmRestoreDialog(
+            s,
+            // The sheet calls this after confirming too: only cancel while the restore hasn't started.
+            onCancel = { if (vm.step is BackupViewModel.Step.Confirm) vm.cancel() },
+            onConfirm = { vm.restore(ctx.applicationContext, notify) },
+        )
         is BackupViewModel.Step.Failed -> AlertDialog(
             onDismissRequest = vm::cancel,
             title = { Text(s.title) },
@@ -297,7 +310,7 @@ private fun BusyDialog(text: String) {
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(Spacing.l))
                 Text(text)
             }
         },
@@ -335,7 +348,7 @@ private fun ExportPassphraseDialog(onCancel: () -> Unit, onConfirm: (String) -> 
         onDismissRequest = onCancel,
         title = { Text("Export backup") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text(
                     "Everything is encrypted with this passphrase, including your API keys and passwords. " +
                         "There's no way to recover it — without it the backup can't be restored.",
@@ -360,11 +373,11 @@ private fun StrengthMeter(s: Strength) {
     val (fraction, color) = when (s) {
         Strength.TooShort -> 0.1f to MaterialTheme.colorScheme.error
         Strength.Weak -> 0.25f to MaterialTheme.colorScheme.error
-        Strength.Fair -> 0.5f to Color(0xFFE0A100)
+        Strength.Fair -> 0.5f to MaterialTheme.statusColors.warning.color
         Strength.Strong -> 0.75f to MaterialTheme.colorScheme.primary
         Strength.VeryStrong -> 1f to MaterialTheme.colorScheme.primary
     }
-    LinearProgressIndicator(progress = { fraction }, color = color, modifier = Modifier.fillMaxWidth().height(4.dp))
+    ThinProgress(fraction, color = color)
 }
 
 @Composable
@@ -374,7 +387,7 @@ private fun ImportPassphraseDialog(error: String?, onCancel: () -> Unit, onConfi
         onDismissRequest = onCancel,
         title = { Text("Restore backup") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 Text("Enter the passphrase this backup was made with.", style = MaterialTheme.typography.bodyMedium)
                 PassphraseField(pass, { pass = it }, "Passphrase", isError = error != null, supporting = error?.let { { Text(it) } })
             }
@@ -403,7 +416,7 @@ private fun PreviewDialog(payload: BackupPayload, onCancel: () -> Unit, onRestor
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.s))
                 payload.parts.forEach { p ->
                     val label = when (p) {
                         BackupPayload.Part.Services -> "Services (${payload.services.size})"
@@ -415,13 +428,13 @@ private fun PreviewDialog(payload: BackupPayload, onCancel: () -> Unit, onRestor
                         Modifier.fillMaxWidth().toggleable(p in parts, role = Role.Checkbox) { on -> parts = if (on) parts + p else parts - p },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(checked = p in parts, onCheckedChange = null, modifier = Modifier.padding(8.dp))
-                        Text(label)
+                        Checkbox(checked = p in parts, onCheckedChange = null, modifier = Modifier.padding(Spacing.s))
+                        Text(label, style = MaterialTheme.typography.rowTitle)
                     }
                 }
                 if (BackupPayload.Part.Services in parts) {
-                    Spacer(Modifier.height(8.dp))
-                    Text("Services", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(Spacing.s))
+                    Text("Services", style = MaterialTheme.typography.groupLabel, color = MaterialTheme.colorScheme.primary)
                     ModeRow(mode == RestoreMode.Merge, "Merge", "Add new services, update ones that are already here (same service), keep the rest") { mode = RestoreMode.Merge }
                     ModeRow(mode == RestoreMode.Replace, "Replace all", "Remove the ${current.size} service(s) on this phone and use the backup's") { mode = RestoreMode.Replace }
                 }
@@ -434,11 +447,11 @@ private fun PreviewDialog(payload: BackupPayload, onCancel: () -> Unit, onRestor
 
 @Composable
 private fun ModeRow(selected: Boolean, title: String, text: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(8.dp))
-        Column(Modifier.padding(top = 6.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = Spacing.xs), verticalAlignment = Alignment.Top) {
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(Spacing.s))
+        Column(Modifier.padding(top = Spacing.s)) {
+            Text(title, style = MaterialTheme.typography.rowTitle)
+            Text(text, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -458,36 +471,44 @@ private fun ConfirmRestoreDialog(s: BackupViewModel.Step.Confirm, onCancel: () -
         if (other.isNotEmpty()) add("Your current " + other.joinToString(", ") { it.name.lowercase() } + " settings are overwritten.")
         add("This can't be undone.")
     }.joinToString("\n\n")
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(if (replacing) "Replace everything?" else "Restore backup?") },
-        text = { Text(text) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) { Text(if (replacing) "Replace all" else "Restore", color = if (replacing) MaterialTheme.colorScheme.error else Color.Unspecified) }
-        },
-        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    ConfirmSheet(
+        title = if (replacing) "Replace everything?" else "Restore backup?",
+        text = text,
+        icon = Icons.Rounded.Download,
+        confirm = if (replacing) "Replace all" else "Restore",
+        // Replacing removes the services on this phone: error colour and a confirm haptic.
+        destructive = replacing,
+        onConfirm = onConfirm,
+        onDismiss = onCancel,
     )
 }
 
-/** Settings → Backup & restore: Export and Restore rows, plus the flow's dialogs. */
+/** Settings → Backup & restore: Export and Restore as one segmented group, plus the flow's dialogs. */
 @Composable
-fun BackupSettingsRows(row: SettingsRow, icon: @Composable (ImageVector) -> Unit, colors: ListItemColors) {
+fun BackupSettingsGroup(modifier: Modifier = Modifier) {
     val flow = rememberBackupFlow()
-    Column {
-        row(0, 2, { flow.export() }) {
-            ListItem(
-                headlineContent = { Text("Export backup") },
-                supportingContent = { Text("Services, keys, dashboard and settings in one passphrase-encrypted file") },
-                leadingContent = { icon(Icons.Rounded.Upload) },
-                colors = colors,
+    // Secondary-container circles: the "App" group of the approved Settings mockup.
+    SegmentedGroup(modifier) {
+        item { shape ->
+            val cs = MaterialTheme.colorScheme
+            SegmentedItem(
+                "Export backup", shape,
+                supporting = "Services, keys, dashboard and settings in one passphrase-encrypted file",
+                icon = Icons.Rounded.Upload,
+                iconContainer = cs.secondaryContainer,
+                iconTint = cs.onSecondaryContainer,
+                onClick = { flow.export() },
             )
         }
-        row(1, 2, { flow.import() }) {
-            ListItem(
-                headlineContent = { Text("Restore from backup") },
-                supportingContent = { Text("Open a .bosunarr file") },
-                leadingContent = { icon(Icons.Rounded.Download) },
-                colors = colors,
+        item { shape ->
+            val cs = MaterialTheme.colorScheme
+            SegmentedItem(
+                "Restore from backup", shape,
+                supporting = "Open a .bosunarr file",
+                icon = Icons.Rounded.Download,
+                iconContainer = cs.secondaryContainer,
+                iconTint = cs.onSecondaryContainer,
+                onClick = { flow.import() },
             )
         }
     }

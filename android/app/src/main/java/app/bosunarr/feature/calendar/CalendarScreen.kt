@@ -6,20 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.runtime.derivedStateOf
-import app.bosunarr.ui.art.SeaScene
-import app.bosunarr.ui.common.FullScreenScroll
-import app.bosunarr.ui.common.plural
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,22 +19,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +47,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,28 +57,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.ServiceType
-import app.bosunarr.feature.music.SquareCover
-import androidx.compose.material.icons.rounded.MusicNote
+import app.bosunarr.feature.services.SkeletonBox
 import app.bosunarr.nav.SettingsRoute
+import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.ErrorBanner
-import app.bosunarr.ui.common.ErrorBox
-import app.bosunarr.ui.common.LoadingBox
-import app.bosunarr.ui.common.MessageBox
+import app.bosunarr.ui.common.FullScreenScroll
 import app.bosunarr.ui.common.OnTabReselected
-import app.bosunarr.ui.common.Poster
-import app.bosunarr.ui.common.Tag
+import app.bosunarr.ui.common.expandTopBarFirst
+import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.runtime
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.PosterThumb
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.AppSizes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.rowMeta
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -101,10 +105,10 @@ fun CalendarScreen(nav: NavController) {
     val all by app.services.collectAsState()
     val arrs = remember(all) { all.filter { it.serviceType == ServiceType.Sonarr || it.serviceType == ServiceType.Radarr || it.serviceType == ServiceType.Lidarr } }
     when {
-        loaded == null -> AppScaffold("Calendar") { p -> LoadingBox(Modifier.padding(p)) }
-        arrs.isEmpty() -> AppScaffold("Calendar") { p ->
+        loaded == null -> AppScaffold("Calendar", large = true) { p -> LoadingState(Modifier.padding(p)) }
+        arrs.isEmpty() -> AppScaffold("Calendar", large = true) { p ->
             FullScreenScroll(Modifier.padding(p)) { m ->
-                MessageBox(
+                EmptyState(
                     Icons.Rounded.Dns, "No Sonarr, Radarr or Lidarr yet", m,
                     hint = "Add a Sonarr, Radarr or Lidarr service to see upcoming episodes, movies and albums.",
                     action = "Open Settings", onAction = { nav.navigate(SettingsRoute) },
@@ -116,12 +120,15 @@ fun CalendarScreen(nav: NavController) {
     }
 }
 
-/** Flattened rows of the agenda. */
+/** Flattened rows of the agenda. Items carry their place in the day so they draw as one segmented group. */
 private sealed interface Agenda {
     data class Header(val day: LocalDate, val count: String?) : Agenda
-    data class Item(val entry: CalEntry) : Agenda
+    data class Item(val entry: CalEntry, val index: Int, val count: Int) : Agenda
     data class Nothing(val day: LocalDate) : Agenda
 }
+
+/** Agenda rows stay at a readable width on tablets / landscape, centred. */
+private val Readable = Modifier.widthIn(max = Spacing.maxContentWidth).fillMaxWidth()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -164,7 +171,7 @@ private fun CalendarContent(nav: NavController, arrs: List<ServiceConfig>) {
             for (day in days) {
                 val list = byDay[day].orEmpty()
                 out += Agenda.Header(day, countLabel(list))
-                if (list.isEmpty()) out += Agenda.Nothing(day) else list.forEach { out += Agenda.Item(it) }
+                if (list.isEmpty()) out += Agenda.Nothing(day) else list.forEachIndexed { i, e -> out += Agenda.Item(e, i, list.size) }
             }
         }
         out
@@ -181,6 +188,7 @@ private fun CalendarContent(nav: NavController, arrs: List<ServiceConfig>) {
 
     AppScaffold(
         "Calendar",
+        large = true,
         subtitle = data?.let { d ->
             val n = d.entries.count { !it.day.isBefore(today) }
             if (n == 0) "Nothing in the next 4 weeks" else "$n coming up in the next 4 weeks"
@@ -196,11 +204,11 @@ private fun CalendarContent(nav: NavController, arrs: List<ServiceConfig>) {
             ) {
                 FilledTonalButton(
                     onClick = { scope.launch { list.animateScrollToItem(todayIndex) } },
-                    contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+                    contentPadding = PaddingValues(start = Spacing.m, end = Spacing.l),
                     modifier = Modifier.height(36.dp),
                 ) {
                     Icon(Icons.Rounded.Today, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(Spacing.s))
                     Text("Today", maxLines = 1)
                 }
             }
@@ -218,24 +226,44 @@ private fun CalendarContent(nav: NavController, arrs: List<ServiceConfig>) {
                 onRefresh = { loader.pullRefresh() },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                when {
-                    data == null && state.error != null -> FullScreenScroll { m ->
-                        ErrorBox(state.error, m, onRetry = { loader.refresh() })
-                    }
-                    data == null -> Column(Modifier.fillMaxSize()) {
-                        DayHeader(today, null)
-                        repeat(6) { SkeletonRow() }
-                    }
-                    data.entries.isEmpty() -> FullScreenScroll { m ->
-                        MessageBox(Icons.Rounded.CalendarMonth, "Nothing on the horizon", m, hint = "No monitored episodes, movies or albums in the next 4 weeks.", scene = SeaScene.Horizon)
-                    }
-                    else -> LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-                        rows.forEach { r ->
-                            when (r) {
-                                is Agenda.Header -> stickyHeader(key = "d${r.day}", contentType = "header") { DayHeader(r.day, r.count) }
-                                is Agenda.Nothing -> item(key = "n${r.day}", contentType = "nothing") { EmptyDay(Modifier.animateItem()) }
-                                is Agenda.Item -> item(key = r.entry.id, contentType = "entry") {
-                                    EntryRow(r.entry, Modifier.animateItem()) { nav.navigate(r.entry.primary.route) }
+                // A downward drag re-expands the large top bar before it pulls the refresh indicator.
+                Box(Modifier.fillMaxSize().expandTopBarFirst()) {
+                    when {
+                        data == null && state.error != null -> FullScreenScroll { m ->
+                            ErrorState(state.error, m, onRetry = { loader.refresh() })
+                        }
+                        data == null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            DayHeader(today, null, Readable)
+                            Column(Readable, verticalArrangement = Arrangement.spacedBy(Spacing.segmentGap)) {
+                                repeat(6) { SkeletonRow(segmentShape(it, 6)) }
+                            }
+                        }
+                        data.entries.isEmpty() -> FullScreenScroll { m ->
+                            EmptyState(
+                                Icons.Rounded.CalendarMonth, "Nothing on the horizon", m,
+                                hint = "No monitored episodes, movies or albums in the next 4 weeks.",
+                                action = if (showPast) null else "Show past week",
+                                onAction = if (showPast) null else ({ showPast = true }),
+                                scene = SeaScene.Horizon,
+                            )
+                        }
+                        else -> LazyColumn(
+                            state = list,
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            contentPadding = PaddingValues(bottom = Spacing.fabClearance),
+                        ) {
+                            rows.forEach { r ->
+                                when (r) {
+                                    is Agenda.Header -> stickyHeader(key = "d${r.day}", contentType = "header") { DayHeader(r.day, r.count) }
+                                    is Agenda.Nothing -> item(key = "n${r.day}", contentType = "nothing") { EmptyDay(Readable.animateItem()) }
+                                    is Agenda.Item -> item(key = r.entry.id, contentType = "entry") {
+                                        // Segments of one day sit 2 dp apart, like a SegmentedGroup.
+                                        val gap = if (r.index > 0) Modifier.padding(top = Spacing.segmentGap) else Modifier
+                                        EntryRow(r.entry, segmentShape(r.index, r.count), Readable.animateItem().then(gap)) {
+                                            nav.navigate(r.entry.primary.route)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -275,122 +303,120 @@ private fun CalendarMenu(showPast: Boolean, onShowPast: (Boolean) -> Unit) {
     }
 }
 
-/** A quiet "nothing today" line under today's header, so the day still reads as part of the agenda. */
+/** A quiet "nothing today" segment under today's header, so the day still reads as part of the agenda. */
 @Composable
 private fun EmptyDay(modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(cs.surfaceContainerLow)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.EventAvailable, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(12.dp))
-        Text("Nothing scheduled today", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-    }
+    SegmentedItem(
+        "Nothing scheduled today",
+        AppShapes.card,
+        modifier.padding(horizontal = Spacing.l),
+        icon = Icons.Rounded.EventAvailable,
+    )
 }
 
-private fun dayLabel(day: LocalDate, today: LocalDate): Pair<String, String?> {
+private fun dayLabel(day: LocalDate, today: LocalDate): String {
     val full = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEEdMMMM"), Locale.getDefault())
     val short = DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "EEEdMMM"), Locale.getDefault())
     return when (day) {
-        today -> "Today" to day.format(short)
-        today.plusDays(1) -> "Tomorrow" to day.format(short)
-        today.minusDays(1) -> "Yesterday" to day.format(short)
-        else -> day.format(full) to null
+        today.plusDays(1) -> "Tomorrow · ${day.format(short)}"
+        today.minusDays(1) -> "Yesterday · ${day.format(short)}"
+        else -> day.format(full)
     }
 }
 
+/**
+ * Sticky day header: a group label ([SectionHeader]) on an opaque surface so rows never show through while it's
+ * pinned. Today carries a "Today" [StatusPill]; past days are quieter than upcoming ones; the day's count sits on
+ * the end.
+ */
 @Composable
 private fun DayHeader(day: LocalDate, count: String?, modifier: Modifier = Modifier) {
     val today = LocalDate.now()
-    val (label, secondary) = dayLabel(day, today)
     val cs = MaterialTheme.colorScheme
-    Surface(color = cs.surface, modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
-                    color = when {
-                        day == today -> cs.primary
-                        day.isBefore(today) -> cs.onSurfaceVariant
-                        else -> cs.onSurface
-                    },
-                )
-                if (secondary != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(secondary, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
-                }
-            }
-            if (count != null) {
-                Spacer(Modifier.width(12.dp))
-                Text(count, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
-            }
+    val isToday = day == today
+    Surface(color = cs.surface, modifier = Modifier.fillMaxWidth()) {
+        Box(contentAlignment = Alignment.TopCenter) {
+            SectionHeader(
+                dayLabel(day, today),
+                modifier = modifier.widthIn(max = Spacing.maxContentWidth),
+                color = if (day.isBefore(today)) cs.onSurfaceVariant else Color.Unspecified,
+                trailing = if (isToday || count != null) {
+                    {
+                        Row(
+                            Modifier.padding(start = Spacing.s, end = Spacing.s, top = Spacing.s),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                        ) {
+                            if (count != null) Text(count, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1)
+                            if (isToday) StatusPill("Today", StatusKind.Info, icon = Icons.Rounded.Today)
+                        }
+                    }
+                } else null,
+            )
         }
     }
 }
 
 @Composable
-private fun EntryRow(e: CalEntry, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun EntryRow(e: CalEntry, shape: Shape, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val timeFormat = remember(ctx) { DateFormat.getTimeFormat(ctx) }
     val status = e.status
-    Row(
-        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp).alpha(if (e.monitored) 1f else 0.6f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (e.music) {
-            // Album covers are square: centre one in the poster's slot so rows keep their rhythm.
-            Box(Modifier.width(48.dp).height(72.dp), contentAlignment = Alignment.Center) { SquareCover(e.posterService, e.poster, 48.dp, e.title) }
-        } else Poster(e.posterService, e.poster, width = 48.dp, title = e.title)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(e.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                // Albums: a note and the artist (the album is the title).
-                if (e.music) Icon(Icons.Rounded.MusicNote, "Album", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                Text(
-                    if (e.music) e.network ?: e.releaseLabel else e.episodeLabel ?: e.releaseLabel,
-                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            val meta = listOfNotNull(
-                e.time?.let { timeFormat.format(Date.from(it)) },
-                e.network.takeIf { !e.music },
-                e.runtime?.let { runtime(it) }?.takeIf { it.isNotEmpty() },
-                if (!e.monitored) "Unmonitored" else null,
-            ).joinToString(" · ")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (e.marker != null) Tag(e.marker, container = cs.tertiaryContainer, content = cs.onTertiaryContainer)
-                if (e.is4k) Tag("4K")
-                if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        val (icon, tint) = when (status) {
-            CalStatus.Downloaded -> Icons.Rounded.CheckCircle to cs.primary
-            CalStatus.Missing -> Icons.Rounded.ErrorOutline to cs.error
-            CalStatus.Upcoming -> Icons.Rounded.Schedule to cs.onSurfaceVariant
-        }
-        Icon(icon, status.label, tint = tint)
+    // Albums: the artist (the album is the title); episodes: "S01E03 · Title"; movies: the release type.
+    val what = if (e.music) e.network ?: e.releaseLabel else e.episodeLabel ?: e.releaseLabel
+    val meta = listOfNotNull(
+        e.time?.let { timeFormat.format(Date.from(it)) },
+        e.network.takeIf { !e.music },
+        e.runtime?.let { runtime(it) }?.takeIf { it.isNotEmpty() },
+        if (e.is4k) "4K" else null,
+        if (!e.monitored) "Unmonitored" else null,
+    ).joinToString(" · ")
+    val kind = when {
+        e.music -> MediaKind.Music
+        e.episodeLabel != null -> MediaKind.Series
+        else -> MediaKind.Movie
     }
+    SegmentedItem(
+        e.title,
+        shape,
+        modifier.padding(horizontal = Spacing.l).alpha(if (e.monitored) 1f else 0.6f),
+        supporting = if (meta.isEmpty()) what else "$what\n$meta",
+        supportingLines = 2,
+        leading = { PosterThumb(e.posterService, e.poster, kind = kind) },
+        onClick = onClick,
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                if (e.marker != null) StatusPill(e.marker, StatusKind.Info)
+                val (icon, tint) = when (status) {
+                    CalStatus.Downloaded -> Icons.Rounded.CheckCircle to cs.primary
+                    CalStatus.Missing -> Icons.Rounded.ErrorOutline to cs.error
+                    CalStatus.Upcoming -> Icons.Rounded.Schedule to cs.outline
+                }
+                Icon(icon, status.label, tint = tint)
+            }
+        },
+    )
 }
 
+/** Loading placeholder with the same geometry as [EntryRow]. */
 @Composable
-private fun SkeletonRow() {
-    val c = MaterialTheme.colorScheme.surfaceContainerHighest
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.width(48.dp).height(72.dp).clip(RoundedCornerShape(12.dp)).background(c))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth(0.6f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(c))
-            Box(Modifier.fillMaxWidth(0.8f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(c))
-            Box(Modifier.fillMaxWidth(0.4f).height(10.dp).clip(RoundedCornerShape(4.dp)).background(c))
+private fun SkeletonRow(shape: Shape) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.rowVertical),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.rowIconGap),
+        ) {
+            SkeletonBox(Modifier.width(AppSizes.thumbWidth).height(AppSizes.thumbHeight))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                SkeletonBox(Modifier.fillMaxWidth(0.6f).height(14.dp), AppShapes.pill)
+                SkeletonBox(Modifier.fillMaxWidth(0.8f).height(12.dp), AppShapes.pill)
+            }
         }
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(12.dp)).background(c))
     }
 }

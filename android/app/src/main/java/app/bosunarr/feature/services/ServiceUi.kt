@@ -24,15 +24,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +46,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +64,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -68,6 +75,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.data.ServiceType
 import app.bosunarr.nav.ServiceEditRoute
 import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.Loader
@@ -75,9 +83,35 @@ import app.bosunarr.ui.common.LocalSnackbar
 import app.bosunarr.ui.common.back
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.expandTopBarFirst
-import app.bosunarr.ui.settings.ServiceBadge
 import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.theme.statusColors
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.AppSizes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.caption
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
+import app.bosunarr.ui.theme.serviceTitle
+import app.bosunarr.ui.theme.statValue
+import app.bosunarr.ui.common.ServiceStatuses
+import app.bosunarr.ui.design.GroupCard
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.ServiceIcon
+import app.bosunarr.ui.design.ThinProgress
+import app.bosunarr.ui.design.segmentShape
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import app.bosunarr.ui.theme.emphasized
+import app.bosunarr.ui.theme.tabular
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.sp
@@ -198,28 +232,87 @@ fun rememberActionRunner(): ActionRunner {
 
 /* ================================================================ frame + navigation */
 
-/** Standard service screen frame: name, type/version subtitle, back, and an edit action. */
+/** What the enclosing [ServiceFrame] is showing, for its [ServiceHeader]. */
+data class ServiceFrameInfo(val service: ServiceConfig, val subtitle: String?)
+
+val LocalServiceFrame = compositionLocalOf<ServiceFrameInfo?> { null }
+
+/**
+ * The one service-screen template (every service: arrs, download clients, media servers, tools, Server), as in the
+ * Sonarr mockup: a plain top bar with back, the screen's [actions], open-in-browser and Edit; the service's name
+ * only fades into the bar once content scrolls. The first item of every service screen is the [ServiceHeader]
+ * (56 dp icon, 28 sp name, "● Running · vX" or the screen's own [subtitle]), then [ServiceStats] (three
+ * [StatTile]s), then segmented groups: [ActionGroup] ("Quick actions"), [HealthGroup], [StorageGroup], and the
+ * service-specific sections (a [SectionCard] / [InfoGroup] / SegmentedGroup each). [CardList] is the scrolling
+ * column (FAB padding included). The body is centred at a readable width on tablets.
+ */
 @Composable
 fun ServiceFrame(
     service: ServiceConfig,
     nav: NavController,
-    subtitle: String? = service.serviceType?.label,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
-    content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
+    contentMaxWidth: Dp = Spacing.maxContentWidth,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
+    val uri = LocalUriHandler.current
+    val web = service.serviceType != ServiceType.Server && service.url.startsWith("http")
     AppScaffold(
         service.name,
-        subtitle = subtitle,
         onBack = { nav.back() },
         actions = {
             actions()
+            if (web) {
+                IconButton(onClick = { runCatching { uri.openUri(app.client.baseUrl(service)) } }) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, "Open ${service.name} in the browser")
+                }
+            }
             IconButton(onClick = { nav.navigate(ServiceEditRoute(id = service.id)) }) { Icon(Icons.Rounded.Edit, "Edit service") }
         },
         floatingActionButton = floatingActionButton,
-        titleIcon = { ServiceBadge(service.serviceType, size = 32.dp) },
-        content = content,
-    )
+        titleOnScroll = true,
+        contentMaxWidth = contentMaxWidth,
+    ) { padding ->
+        CompositionLocalProvider(LocalServiceFrame provides ServiceFrameInfo(service, subtitle)) { content(padding) }
+    }
+}
+
+/**
+ * The big header of a service screen (mockup `.svh`): the service's 56 dp [ServiceIcon], its name in 28 sp and a
+ * status line: "● Running · v4.0.15" (green dot), "● Can't reach" (error) or "Checking…", unless the screen gave
+ * [ServiceFrame] its own subtitle (or passes [subtitle] here). Put it first in the screen's scrolling column.
+ */
+@Composable
+fun ServiceHeader(modifier: Modifier = Modifier, service: ServiceConfig? = null, subtitle: String? = null) {
+    val frame = LocalServiceFrame.current
+    val s = service ?: frame?.service ?: return
+    val custom = subtitle ?: frame?.subtitle
+    val status = ServiceStatuses.get(s)
+    val version = status?.version?.let { "v" + it.removePrefix("v") }
+    val (dot, line) = when {
+        custom != null -> null to custom
+        status == null -> MaterialTheme.colorScheme.outline to "Checking…"
+        status.ok -> okColor() to listOfNotNull("Running", version).joinToString(" · ")
+        else -> MaterialTheme.colorScheme.error to "Can't reach"
+    }
+    Row(
+        modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.xs, bottom = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ServiceIcon(s.serviceType, size = AppSizes.appTile)
+        Spacer(Modifier.width(Spacing.rowIconGap))
+        Column(Modifier.weight(1f)) {
+            Text(s.name, style = MaterialTheme.typography.serviceTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (dot != null) {
+                    StatusDot(dot, size = Spacing.s)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(line, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
 }
 
 /** Switch bottom-bar tab (keeps each tab's back stack). */
@@ -236,11 +329,13 @@ fun NavController.navigateTab(route: Any) {
 @Composable
 fun isDarkScheme(): Boolean = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
+/** "Online / OK" colour: the theme's online status role (harmonised with the wallpaper colours). */
 @Composable
-fun okColor(): Color = if (isDarkScheme()) Color(0xFF7BD88F) else Color(0xFF1E7B34)
+fun okColor(): Color = MaterialTheme.statusColors.online.color
 
+/** "Warning" colour: the theme's warning status role. */
 @Composable
-fun warnColor(): Color = if (isDarkScheme()) Color(0xFFFFC56B) else Color(0xFF9A6100)
+fun warnColor(): Color = MaterialTheme.statusColors.warning.color
 
 @Composable
 fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
@@ -250,9 +345,17 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
 /* ================================================================ cards */
 
 /** Corner radius of every section card (inner tiles use 16dp with 16dp gutters, so the curves nest). */
-val CardShape = RoundedCornerShape(24.dp)
+val CardShape = AppShapes.card
 
-/** Filled M3 card with an icon + title header; tappable (chevron) when [onClick] is set. */
+/**
+ * A titled section of a service screen in the Pixel-Settings style: the [title] as a primary-coloured group label
+ * (with optional [trailing] content, e.g. a pill or a "See all" link) above a single-segment group
+ * (surfaceContainerLow, 22 dp corners) holding [content]. Tappable (chevron in the label row) when [onClick] is set.
+ * [icon] is accepted for older call sites but not drawn: group labels have no icons in the approved design.
+ * Content rows inside use 16 dp horizontal padding. When the content is a list of rows, prefer
+ * SectionHeader + SegmentedGroup so each row gets its own segment.
+ */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SectionCard(
     title: String,
@@ -262,23 +365,24 @@ fun SectionCard(
     trailing: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    val body: @Composable ColumnScope.() -> Unit = {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
+    Column(modifier.fillMaxWidth()) {
+        SectionHeader(
+            title,
+            trailing = if (trailing != null || onClick != null) {
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        trailing?.invoke()
+                        if (onClick != null) {
+                            IconButton(onClick = onClick) {
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Open $title", tint = MaterialTheme.colorScheme.outline)
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            trailing?.invoke()
-            if (onClick != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-        }
-        Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) { content() }
+            } else null,
+        )
+        GroupCard(onClick = onClick, content = content)
     }
-    if (onClick != null) Card(onClick = onClick, modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CardShape, colors = colors) { body() }
-    else Card(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = CardShape, colors = colors) { body() }
 }
 
 /** Body of a card driven by a [Loader]: skeleton first, inline error with retry, stale-refresh note above data. */
@@ -299,14 +403,14 @@ fun <T> CardLoad(loader: Loader<T>, placeholder: @Composable () -> Unit, content
 @Composable
 fun InlineError(message: String, modifier: Modifier = Modifier, compact: Boolean = false, onRetry: (() -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 6.dp),
+        modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = if (compact) Spacing.xxs else Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(if (compact) 16.dp else 20.dp))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.s))
         Text(
             friendlyMessage(message),
-            style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+            style = if (compact) MaterialTheme.typography.caption else MaterialTheme.typography.rowMeta,
             color = MaterialTheme.colorScheme.error,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
@@ -321,9 +425,9 @@ fun InlineError(message: String, modifier: Modifier = Modifier, compact: Boolean
 fun CardEmpty(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.rowMeta,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m),
     )
 }
 
@@ -337,115 +441,263 @@ fun Modifier.shimmer(): Modifier {
 }
 
 @Composable
-fun SkeletonBox(modifier: Modifier = Modifier, shape: RoundedCornerShape = RoundedCornerShape(8.dp)) {
-    Box(modifier.shimmer().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+fun SkeletonBox(modifier: Modifier = Modifier, shape: RoundedCornerShape = AppShapes.thumb) {
+    Box(modifier.shimmer().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
 }
 
-/** [lines] text-ish bars, as a placeholder for list rows. */
+/** [lines] placeholder rows shaped like a segmented group, while a list loads. */
 @Composable
-fun SkeletonRows(lines: Int = 3, modifier: Modifier = Modifier, rowHeight: Dp = 44.dp) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+fun SkeletonRows(lines: Int = 3, modifier: Modifier = Modifier, rowHeight: Dp = 64.dp) {
+    Column(modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.segmentGap)) {
         repeat(lines) { i ->
-            SkeletonBox(Modifier.fillMaxWidth(if (i % 2 == 0) 1f else 0.8f).height(rowHeight))
+            val shape = segmentShape(i, lines) as? RoundedCornerShape ?: AppShapes.inner
+            SkeletonBox(Modifier.fillMaxWidth().height(rowHeight), shape = shape)
         }
     }
 }
 
 /* ================================================================ shared rows */
 
-/** Big number + label. */
+/**
+ * Big number + label (design system "StatTile", mockup `.stat`): surfaceContainerLow, 20 dp corners, 12 × 14 dp
+ * padding, a 24 sp Medium number in tabular figures that shrinks rather than clipping ("12.4 MB/s" in a narrow
+ * tile at 130 % font) and a 12 sp label that wraps to two lines instead of truncating ("Cutoff unmet"). [tint]
+ * colours the number only for problems (e.g. "12 Missing" stays calm; "3 failed" may use the error colour).
+ * In a [StatRow] all tiles take the height of the tallest.
+ */
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
     val body: @Composable () -> Unit = {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.tileHorizontal, vertical = Spacing.tileVertical)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
-                    Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(Spacing.xs))
                 }
-                // Shrinks (rather than clipping to "12.4 MB…") at large font scales or in narrow tiles.
-                val style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold, color = tint)
+                val style = MaterialTheme.typography.statValue.copy(color = tint)
                 BasicText(value, style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize))
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.caption, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    val shape = RoundedCornerShape(16.dp)
-    val color = MaterialTheme.colorScheme.surfaceContainerHigh
-    if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = modifier, content = body)
-    else Surface(color = color, shape = shape, modifier = modifier, content = body)
+    val shape = AppShapes.tile
+    val color = MaterialTheme.colorScheme.surfaceContainerLow
+    // fillMaxHeight: equal heights inside a StatRow (which measures at its tallest tile's intrinsic height).
+    if (onClick != null) Surface(onClick = onClick, color = color, shape = shape, modifier = modifier.fillMaxHeight(), content = body)
+    else Surface(color = color, shape = shape, modifier = modifier.fillMaxHeight(), content = body)
 }
 
-/** A row of [StatTile]s of equal width. */
+/** A row of [StatTile]s of equal width and equal height, 8 dp apart, with the standard margins. */
 @Composable
 fun StatRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    Row(
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        content = content,
+    )
 }
 
-/** One health check result: "error" / "warning" / "notice". */
+/** Icon and colours for a health check type ("error" / "warning" / anything else = notice). */
+@Composable
+private fun healthLook(type: String?): Triple<ImageVector, Color, Color> {
+    val st = MaterialTheme.statusColors
+    return when (type?.lowercase()) {
+        "error" -> Triple(Icons.Rounded.ErrorOutline, st.error.container, st.error.color)
+        "warning" -> Triple(Icons.Rounded.WarningAmber, st.warning.container, st.warning.color)
+        else -> Triple(Icons.Rounded.Info, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * One health check result as a row: a 40 dp circle in the problem's colour (error / warning / notice), the
+ * [message] as title and its [source] under it. Use inside a [SectionCard] or, better, [HealthGroup].
+ */
 @Composable
 fun HealthRow(type: String?, message: String, source: String? = null, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val t = type?.lowercase()
-    val (icon, tint) = when (t) {
-        "error" -> Icons.Rounded.ErrorOutline to MaterialTheme.colorScheme.error
-        "warning" -> Icons.Rounded.WarningAmber to warnColor()
-        else -> Icons.Rounded.Info to MaterialTheme.colorScheme.primary
-    }
+    val (icon, container, tint) = healthLook(type)
     Row(
-        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Top,
+        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(18.dp))
-        Spacer(Modifier.width(12.dp))
+        RowIcon(icon, container = container, tint = tint)
+        Spacer(Modifier.width(Spacing.rowIconGap))
         Column(Modifier.weight(1f)) {
-            if (!source.isNullOrBlank()) Text(source, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(message, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(message, style = MaterialTheme.typography.rowTitle, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (!source.isNullOrBlank()) Text(source, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** Disk usage bar: path, "x free of y", fill turns warning / error as it fills up. */
+/** One health check for a [HealthGroup]. */
+data class HealthCheck(val type: String?, val message: String, val source: String? = null, val onClick: (() -> Unit)? = null)
+
+/**
+ * The template's "Health" group: one segmented row per problem (error / warning / notice colours), or, when
+ * there's nothing wrong, a single calm "No problems" row with a green tick ([checkedNote], e.g. "Checked 5 min
+ * ago", under it). Draws its own "Health" label unless [title] is null.
+ */
+@Composable
+fun HealthGroup(checks: List<HealthCheck>, modifier: Modifier = Modifier, title: String? = "Health", checkedNote: String? = null) {
+    Column(modifier.fillMaxWidth()) {
+        if (title != null) SectionHeader(title)
+        SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+            if (checks.isEmpty()) {
+                item { shape ->
+                    val ok = MaterialTheme.statusColors.online
+                    SegmentedItem("No problems", shape, supporting = checkedNote, icon = Icons.Rounded.Check, iconContainer = ok.container, iconTint = ok.color)
+                }
+            } else {
+                checks.forEach { c ->
+                    item { shape ->
+                        val (icon, container, tint) = healthLook(c.type)
+                        SegmentedItem(
+                            c.message, shape, supporting = c.source?.takeIf { it.isNotBlank() }, icon = icon,
+                            iconContainer = container, iconTint = tint, supportingLines = 1, onClick = c.onClick,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Colour of a disk bar: primary, turning warning at 85 % used and error at 95 %. */
+@Composable
+private fun diskColor(used: Float?): Color = when {
+    used == null -> MaterialTheme.colorScheme.primary
+    used >= 0.95f -> MaterialTheme.colorScheme.error
+    used >= 0.85f -> warnColor()
+    else -> MaterialTheme.colorScheme.primary
+}
+
+private fun usedFraction(free: Long, total: Long?): Float? =
+    if (total != null && total > 0) ((total - free).toFloat() / total).coerceIn(0f, 1f) else null
+
+private fun freeText(free: Long, total: Long?): String =
+    if (total != null && total > 0) "${bytes(free)} free of ${bytes(total)}" else "${bytes(free)} free"
+
+/**
+ * Disk usage as a row (mockup "Storage"): drive icon in a circle, the [path] as title, "1.2 TB free of 4 TB" and a
+ * thin bar that turns warning / error as it fills up. Use inside a [SectionCard] or, better, [StorageGroup].
+ */
 @Composable
 fun DiskRow(path: String, free: Long, total: Long?, modifier: Modifier = Modifier, note: String? = null) {
-    val used = if (total != null && total > 0) ((total - free).toFloat() / total).coerceIn(0f, 1f) else null
-    val color = when {
-        used == null -> MaterialTheme.colorScheme.primary
-        used >= 0.95f -> MaterialTheme.colorScheme.error
-        used >= 0.85f -> warnColor()
-        else -> MaterialTheme.colorScheme.primary
-    }
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Storage, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(path, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (total != null && total > 0) "${bytes(free)} free of ${bytes(total)}" else "${bytes(free)} free",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+    val used = usedFraction(free, total)
+    Row(modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+        RowIcon(Icons.Rounded.Storage)
+        Spacer(Modifier.width(Spacing.rowIconGap))
+        Column(Modifier.weight(1f)) {
+            Text(path, style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(freeText(free, total), note).joinToString(" · "), style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            if (used != null) {
+                Spacer(Modifier.height(Spacing.s))
+                ThinProgress(used, color = diskColor(used))
+            }
         }
-        if (used != null) {
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { used },
-                color = color,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                drawStopIndicator = {},
-            )
-        }
-        if (note != null) Text(note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
-/** Label/value line for detail lists ("Version", "4.0.11"). */
+/** One disk for a [StorageGroup]. */
+data class DiskItem(val path: String, val free: Long, val total: Long?, val note: String? = null)
+
+/** The template's "Storage" group: one segmented row per disk (free space + usage bar). Nothing when empty. */
 @Composable
-fun InfoLine(label: String, value: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.Top) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(112.dp))
-        Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+fun StorageGroup(disks: List<DiskItem>, modifier: Modifier = Modifier, title: String? = "Storage") {
+    if (disks.isEmpty()) return
+    Column(modifier.fillMaxWidth()) {
+        if (title != null) SectionHeader(title)
+        SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+            disks.forEach { d ->
+                item { shape ->
+                    val used = usedFraction(d.free, d.total)
+                    SegmentedItem(
+                        d.path, shape,
+                        supporting = listOfNotNull(freeText(d.free, d.total), d.note).joinToString(" · "),
+                        icon = Icons.Rounded.Storage,
+                        supportingLines = 2,
+                        progress = used,
+                        progressColor = diskColor(used),
+                    )
+                }
+            }
+        }
     }
 }
+
+/** Label/value line for detail lists ("Version", "4.0.11"): 13 sp label column, 15 sp value. */
+@Composable
+fun InfoLine(label: String, value: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs + 1.dp), verticalAlignment = Alignment.Top) {
+        Text(label, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(112.dp).padding(top = 1.dp))
+        Text(value, style = MaterialTheme.typography.rowTitle.copy(fontWeight = FontWeight.Normal), modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/* ================================================================ service template pieces */
+
+/** One key–value fact for an [InfoGroup]: "Version" → "4.0.11". [onClick] makes it tappable (copy, open). */
+data class InfoItem(val label: String, val value: String, val icon: ImageVector? = null, val onClick: (() -> Unit)? = null)
+
+/**
+ * Key–value facts as a Pixel-Settings segmented group (label as title, value under it), with the standard
+ * 16 dp screen margin. Use instead of hand-rolled label/value rows on service screens.
+ */
+@Composable
+fun InfoGroup(items: List<InfoItem>, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) return
+    SegmentedGroup(modifier.padding(horizontal = Spacing.l)) {
+        items.forEach { i -> row(i.label, supporting = i.value, icon = i.icon, onClick = i.onClick) }
+    }
+}
+
+/** One action of an [ActionGroup] ("Search missing", "Restart"). [busy] disables it while it runs. */
+data class ServiceAction(
+    val label: String,
+    val icon: ImageVector? = null,
+    val busy: Boolean = false,
+    val destructive: Boolean = false,
+    /** Optional second line ("12 episodes", "Last run 2 h ago"). */
+    val supporting: String? = null,
+    val onClick: () -> Unit,
+)
+
+/**
+ * A service's actions in one consistent place, as in the mockup's "Quick actions": a primary group label and one
+ * segmented row per action (icon in a 40 dp circle, label, optional [ServiceAction.supporting] line); the whole row
+ * is the button. While an action runs ([ServiceAction.busy]) its row is disabled and shows a small spinner.
+ * Destructive actions use the error colour (and should confirm with a ConfirmSheet). [icon] is accepted for older
+ * call sites but not drawn (group labels have no icons).
+ */
+@Suppress("UNUSED_PARAMETER")
+@Composable
+fun ActionGroup(actions: List<ServiceAction>, modifier: Modifier = Modifier, title: String? = "Quick actions", icon: ImageVector? = null) {
+    if (actions.isEmpty()) return
+    val cs = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth()) {
+        if (title != null) SectionHeader(title)
+        SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+            actions.forEach { a ->
+                item { shape ->
+                    SegmentedItem(
+                        a.label, shape,
+                        modifier = Modifier.alpha(if (a.busy) 0.6f else 1f),
+                        supporting = a.supporting,
+                        icon = a.icon,
+                        iconContainer = if (a.destructive) cs.errorContainer else cs.surfaceContainerHigh,
+                        iconTint = if (a.destructive) cs.onErrorContainer else cs.onSurfaceVariant,
+                        titleColor = if (a.destructive) cs.error else Color.Unspecified,
+                        onClick = if (a.busy) null else a.onClick,
+                        trailing = if (a.busy) {
+                            { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+                        } else null,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The service's headline numbers: a [StatRow] of [StatTile]s with the standard margins. */
+@Composable
+fun ServiceStats(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = StatRow(modifier, content)

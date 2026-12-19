@@ -89,6 +89,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
+    // Google Sans Flex, downloaded through Google Play services (falls back to the system font).
+    implementation(libs.compose.ui.text.google.fonts)
     implementation(libs.compose.material.icons)
     debugImplementation(libs.compose.ui.tooling)
 

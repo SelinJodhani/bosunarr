@@ -8,9 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.GppMaybe
 import androidx.compose.material.icons.rounded.Memory
@@ -19,8 +17,20 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.MaterialTheme
+import app.bosunarr.feature.services.DiskItem
+import app.bosunarr.feature.services.HealthCheck
+import app.bosunarr.feature.services.HealthGroup
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.feature.services.ServiceStatsSkeleton
+import app.bosunarr.feature.services.StorageGroup
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowTitle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -30,9 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -43,22 +51,29 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.feature.services.CardEmpty
 import app.bosunarr.feature.services.CardList
 import app.bosunarr.feature.services.CardLoad
 import app.bosunarr.feature.services.DiskRow
 import app.bosunarr.feature.services.HubRefreshBox
-import app.bosunarr.feature.services.InfoLine
+import app.bosunarr.feature.services.InfoGroup
+import app.bosunarr.feature.services.InfoItem
 import app.bosunarr.feature.services.RefreshHub
 import app.bosunarr.feature.services.SectionCard
 import app.bosunarr.feature.services.ServiceFrame
+import app.bosunarr.feature.services.ServiceStats
+import app.bosunarr.feature.services.SkeletonBox
 import app.bosunarr.feature.services.SkeletonRows
-import app.bosunarr.feature.services.StatRow
 import app.bosunarr.feature.services.StatTile
 import app.bosunarr.feature.services.TabbedBody
 import app.bosunarr.feature.services.rememberHubLoader
 import app.bosunarr.feature.services.rememberRefreshHub
 import app.bosunarr.feature.services.warnColor
 import app.bosunarr.ui.common.bytes
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -121,9 +136,9 @@ private fun HostKeyPrompt(s: ServiceConfig, session: ServerSession, onTrusted: (
 @Composable
 internal fun HostKeyBanner(session: ServerSession) {
     val p = session.hostKeyProblem.value ?: return
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Rounded.GppMaybe, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.s))
         Text(p.message.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
     }
 }
@@ -154,20 +169,14 @@ private fun levelColor(f: Double?): Color = when {
 /** Label, value on the right, and a usage bar. */
 @Composable
 internal fun MeterRow(label: String, value: String, fraction: Double?, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Column(modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         if (fraction != null) {
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { fraction.toFloat().coerceIn(0f, 1f) },
-                color = levelColor(fraction),
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                drawStopIndicator = {},
-            )
+            Spacer(Modifier.height(Spacing.s))
+            TransferProgress(fraction.toFloat(), active = false, color = levelColor(fraction))
         }
     }
 }
@@ -180,74 +189,97 @@ private fun OverviewTab(s: ServiceConfig, session: ServerSession, hub: RefreshHu
     val loader = rememberHubLoader(hub, "svc:server:${s.id}:overview", refreshMs = 5_000, staleMs = 5_000) { session.overview(s) }
     HubRefreshBox(hub) {
         CardList {
-            item("system") {
-                SectionCard("System", icon = Icons.Rounded.Dns) {
-                    HostKeyBanner(session)
-                    CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 20.dp) }) { o ->
-                        Text(
-                            o.hostname,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            item("stats") {
+                val o = loader.value
+                if (o == null) {
+                    if (loader.state.error == null) ServiceStatsSkeleton(3)
+                } else {
+                    val ram = if (o.memTotal > 0) o.memUsed.toDouble() / o.memTotal else null
+                    ServiceStats {
+                        StatTile("CPU", pctText(o.cpu), Modifier.weight(1f), tint = levelColor(o.cpu))
+                        StatTile(
+                            "Load (1 min)", o.load.getOrNull(0)?.let { String.format(Locale.US, "%.2f", it) } ?: "—", Modifier.weight(1f),
+                            tint = if (o.cores != null && (o.load.getOrNull(0) ?: 0.0) > o.cores) warnColor() else MaterialTheme.colorScheme.onSurface,
                         )
-                        o.os?.let { InfoLine("OS", it) }
-                        o.kernel?.let { InfoLine("Kernel", it) }
-                        InfoLine("Uptime", uptimeText(o.uptimeSec))
+                        StatTile("Memory", pctText(ram), Modifier.weight(1f), tint = levelColor(ram))
                     }
                 }
             }
-            item("cpu") {
-                SectionCard("CPU", icon = Icons.Rounded.Speed) {
-                    CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 68.dp) }) { o ->
-                        StatRow {
-                            StatTile("Usage", pctText(o.cpu), Modifier.weight(1f), tint = levelColor(o.cpu))
-                            StatTile("Load (1 min)", o.load.getOrNull(0)?.let { String.format(Locale.US, "%.2f", it) } ?: "—", Modifier.weight(1f),
-                                tint = if (o.cores != null && (o.load.getOrNull(0) ?: 0.0) > o.cores) warnColor() else MaterialTheme.colorScheme.onSurface)
-                        }
-                        MeterRow("CPU", pctText(o.cpu), o.cpu)
-                        val loads = o.load.joinToString(" · ") { String.format(Locale.US, "%.2f", it) }
-                        Text(
-                            listOfNotNull("Load $loads", o.cores?.let { "$it cores" }).joinToString("  ·  "),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+            val hostKey = session.hostKeyProblem.value
+            if (loader.value != null || hostKey != null) item("health") {
+                HealthGroup(listOfNotNull(hostKey?.let { HealthCheck("error", it.message.orEmpty().ifBlank { "The server's host key isn't trusted" }) }))
             }
-            item("mem") {
-                SectionCard("Memory", icon = Icons.Rounded.Memory) {
-                    CardLoad(loader, placeholder = { SkeletonRows(2, rowHeight = 24.dp) }) { o ->
+            item("resources") {
+                Column(Modifier.fillMaxWidth()) {
+                    SectionHeader("Resources")
+                    CardLoad(loader, placeholder = { SkeletonRows(2) }) { o ->
                         val ram = if (o.memTotal > 0) o.memUsed.toDouble() / o.memTotal else null
-                        MeterRow("RAM", "${bytes(o.memUsed)} of ${bytes(o.memTotal)}", ram)
-                        if (o.swapTotal > 0) {
-                            MeterRow("Swap", "${bytes(o.swapUsed)} of ${bytes(o.swapTotal)}", o.swapUsed.toDouble() / o.swapTotal)
-                        } else Text("No swap", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                        val loads = o.load.joinToString(" · ") { String.format(Locale.US, "%.2f", it) }
+                        SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+                            item { shape ->
+                                SegmentedItem(
+                                    "CPU", shape,
+                                    supporting = listOfNotNull(pctText(o.cpu), "load $loads", o.cores?.let { "$it cores" }).joinToString(" · "),
+                                    icon = Icons.Rounded.Speed,
+                                    progress = o.cpu?.toFloat(),
+                                    progressColor = levelColor(o.cpu),
+                                )
+                            }
+                            item { shape ->
+                                SegmentedItem(
+                                    "Memory", shape,
+                                    supporting = "${bytes(o.memUsed)} of ${bytes(o.memTotal)}",
+                                    icon = Icons.Rounded.Memory,
+                                    progress = ram?.toFloat(),
+                                    progressColor = levelColor(ram),
+                                )
+                            }
+                            item { shape ->
+                                val swap = if (o.swapTotal > 0) o.swapUsed.toDouble() / o.swapTotal else null
+                                SegmentedItem(
+                                    "Swap", shape,
+                                    supporting = if (o.swapTotal > 0) "${bytes(o.swapUsed)} of ${bytes(o.swapTotal)}" else "No swap",
+                                    icon = Icons.Rounded.Memory,
+                                    progress = swap?.toFloat(),
+                                    progressColor = levelColor(swap),
+                                )
+                            }
+                        }
                     }
                 }
             }
             item("disks") {
-                SectionCard("Disks", icon = Icons.Rounded.Storage) {
-                    CardLoad(loader, placeholder = { SkeletonRows(2, rowHeight = 24.dp) }) { o ->
-                        if (o.disks.isEmpty()) Text("No disks reported", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                        o.disks.forEach { d -> DiskRow(d.mount, d.available, d.total, note = d.filesystem) }
+                val o = loader.value
+                if (o == null) {
+                    if (loader.state.error == null) Column {
+                        SectionHeader("Storage")
+                        SkeletonRows(2)
                     }
-                }
+                } else if (o.disks.isEmpty()) Column {
+                    SectionHeader("Storage")
+                    CardEmpty("No disks reported")
+                } else StorageGroup(o.disks.map { d -> DiskItem(d.mount, d.available, d.total, note = d.filesystem) })
             }
             item("net") {
-                SectionCard("Network", icon = Icons.Rounded.NetworkCheck) {
-                    CardLoad(loader, placeholder = { SkeletonRows(2, rowHeight = 24.dp) }) { o ->
-                        if (o.net.isEmpty()) Text("No interfaces reported", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-                        StatRow {
-                            StatTile("Down", rate(o.net.sumOf { it.rxPerSec }), Modifier.weight(1f), icon = Icons.AutoMirrored.Rounded.TrendingUp)
-                            StatTile("Up", rate(o.net.sumOf { it.txPerSec }), Modifier.weight(1f))
-                        }
-                        o.net.take(6).forEach { n ->
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(n.iface, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("↓ ${rate(n.rxPerSec)}   ↑ ${rate(n.txPerSec)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth()) {
+                    SectionHeader("Network")
+                    CardLoad(loader, placeholder = { SkeletonRows(2) }) { o ->
+                        if (o.net.isEmpty()) CardEmpty("No interfaces reported")
+                        else Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                            ServiceStats {
+                                StatTile("Download", rate(o.net.sumOf { it.rxPerSec }), Modifier.weight(1f))
+                                StatTile("Upload", rate(o.net.sumOf { it.txPerSec }), Modifier.weight(1f))
+                            }
+                            val ifaces = o.net.take(6)
+                            SegmentedColumn {
+                                ifaces.forEachIndexed { i, n ->
+                                    ServiceListRow(
+                                        n.iface,
+                                        supporting = "↓ ${rate(n.rxPerSec)} · ↑ ${rate(n.txPerSec)}",
+                                        shape = segmentShape(i, ifaces.size),
+                                        leading = { RowIcon(Icons.Rounded.NetworkCheck) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -255,21 +287,42 @@ private fun OverviewTab(s: ServiceConfig, session: ServerSession, hub: RefreshHu
             }
             val temps = loader.value?.temps.orEmpty()
             if (temps.isNotEmpty()) item("temps") {
-                SectionCard("Temperatures", icon = Icons.Rounded.Thermostat) {
-                    temps.forEach { t ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(t.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                String.format(Locale.US, "%.0f °C", t.celsius),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = when {
-                                    t.celsius >= 85 -> MaterialTheme.colorScheme.error
-                                    t.celsius >= 70 -> warnColor()
-                                    else -> MaterialTheme.colorScheme.onSurface
+                Column(Modifier.fillMaxWidth()) {
+                    SectionHeader("Temperatures")
+                    SegmentedColumn {
+                        temps.forEachIndexed { i, t ->
+                            ServiceListRow(
+                                t.label,
+                                shape = segmentShape(i, temps.size),
+                                leading = { RowIcon(Icons.Rounded.Thermostat) },
+                                trailing = {
+                                    Text(
+                                        String.format(Locale.US, "%.0f °C", t.celsius),
+                                        style = MaterialTheme.typography.rowTitle,
+                                        color = when {
+                                            t.celsius >= 85 -> MaterialTheme.colorScheme.error
+                                            t.celsius >= 70 -> warnColor()
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
                                 },
                             )
                         }
                     }
+                }
+            }
+            item("system") {
+                val o = loader.value
+                if (o != null) Column {
+                    SectionHeader("About")
+                    InfoGroup(
+                        listOfNotNull(
+                            InfoItem("Host name", o.hostname, icon = Icons.Rounded.Dns),
+                            o.os?.let { InfoItem("Operating system", it) },
+                            o.kernel?.let { InfoItem("Kernel", it) },
+                            InfoItem("Uptime", uptimeText(o.uptimeSec)),
+                        ),
+                    )
                 }
             }
         }

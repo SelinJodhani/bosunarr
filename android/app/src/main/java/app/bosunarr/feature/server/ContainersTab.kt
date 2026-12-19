@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,12 +28,18 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Shape
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.feature.services.ServiceStatsSkeleton
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,19 +56,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.feature.services.ActionGroup
+import app.bosunarr.feature.services.CardEmpty
 import app.bosunarr.feature.services.CardList
 import app.bosunarr.feature.services.CardLoad
 import app.bosunarr.feature.services.HubRefreshBox
-import app.bosunarr.feature.services.InfoLine
+import app.bosunarr.feature.services.InfoGroup
+import app.bosunarr.feature.services.InfoItem
 import app.bosunarr.feature.services.SectionCard
+import app.bosunarr.feature.services.ServiceAction
+import app.bosunarr.feature.services.ServiceStats
+import app.bosunarr.feature.services.SkeletonBox
 import app.bosunarr.feature.services.SkeletonRows
-import app.bosunarr.feature.services.StatRow
 import app.bosunarr.feature.services.StatTile
 import app.bosunarr.feature.services.StatusDot
 import app.bosunarr.feature.services.okColor
@@ -73,8 +82,13 @@ import app.bosunarr.feature.services.rememberRefreshHub
 import app.bosunarr.feature.services.warnColor
 import app.bosunarr.net.userMessage
 import app.bosunarr.ui.common.ConfirmDialog
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.relative
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
 
 /** What the Containers tab shows: either the list or why Docker can't be used. */
@@ -90,12 +104,25 @@ private fun stateColor(c: Container): Color = when {
     else -> MaterialTheme.colorScheme.outline
 }
 
+/** The same states as [stateColor], as a status role for pills. */
+private fun stateKind(c: Container): StatusKind = when {
+    c.health == "unhealthy" -> StatusKind.Error
+    c.running && c.health == "health: starting" -> StatusKind.Warning
+    c.running -> StatusKind.Online
+    c.state == "restarting" || c.state == "paused" -> StatusKind.Warning
+    c.state == "exited" && (c.exitCode ?: 0) != 0 -> StatusKind.Error
+    else -> StatusKind.Neutral
+}
+
 private fun Container.stateLabel(): String = when {
     health == "unhealthy" -> "Unhealthy"
     running -> "Running"
     state == "exited" -> exitCode?.let { "Exited ($it)" } ?: "Exited"
     else -> state.replaceFirstChar { it.uppercase() }
 }
+
+/** "unless-stopped" → "Unless stopped". */
+private fun policyLabel(p: String): String = p.replace('-', ' ').replaceFirstChar { it.uppercase() }
 
 @Composable
 internal fun ContainersTab(s: ServiceConfig, session: ServerSession) {
@@ -116,36 +143,37 @@ internal fun ContainersTab(s: ServiceConfig, session: ServerSession) {
     HubRefreshBox(hub) {
         CardList {
             item("summary") {
-                SectionCard("Docker", icon = Icons.Rounded.ViewInAr) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     HostKeyBanner(session)
-                    CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 68.dp) }) { v ->
+                    CardLoad(loader, placeholder = { ServiceStatsSkeleton(3) }) { v ->
                         when (val a = v.access) {
                             is DockerAccess.Ok -> {
                                 val running = v.containers.count { it.running }
                                 val unhealthy = v.containers.count { it.health == "unhealthy" }
-                                StatRow {
+                                ServiceStats {
                                     StatTile("Running", running.toString(), Modifier.weight(1f), tint = okColor())
                                     StatTile("Stopped", (v.containers.size - running).toString(), Modifier.weight(1f))
-                                    if (unhealthy > 0) StatTile("Unhealthy", unhealthy.toString(), Modifier.weight(1f), tint = MaterialTheme.colorScheme.error)
+                                    StatTile("Unhealthy", unhealthy.toString(), Modifier.weight(1f), tint = if (unhealthy > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                 }
-                                Text(
-                                    listOfNotNull(a.version?.let { "Docker $it" }, if (a.prefix.startsWith("sudo")) "via sudo" else null).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelMedium,
+                                val about = listOfNotNull(a.version?.let { "Docker $it" }, if (a.prefix.startsWith("sudo")) "via sudo" else null).joinToString(" · ")
+                                if (about.isNotEmpty()) Text(
+                                    about,
+                                    style = MaterialTheme.typography.rowMeta,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = Spacing.titleInset),
                                 )
                             }
-                            DockerAccess.Missing -> DockerProblem(
+                            DockerAccess.Missing -> DockerProblemCard(
                                 "Docker isn't installed",
                                 "The docker command wasn't found for ${s.username}. If Docker runs here, check that it's on the PATH (e.g. /usr/bin or /snap/bin).",
                             )
-                            is DockerAccess.Denied -> DockerProblem(
+                            is DockerAccess.Denied -> DockerProblemCard(
                                 "${s.username} can't use Docker",
                                 "This user isn't in the docker group (groups: ${a.groups.ifBlank { "none" }}). On the server run:",
                                 command = "sudo usermod -aG docker ${s.username}",
                                 after = "then reconnect (the group applies to new logins). Or allow passwordless sudo for docker.",
                             )
-                            is DockerAccess.DaemonDown -> DockerProblem("Docker isn't answering", a.detail.take(300))
+                            is DockerAccess.DaemonDown -> DockerProblemCard("Docker isn't answering", a.detail.take(300))
                         }
                     }
                 }
@@ -156,18 +184,21 @@ internal fun ContainersTab(s: ServiceConfig, session: ServerSession) {
                     .toList()
                     .sortedWith(compareBy({ it.first == null }, { it.first?.lowercase() }))
                 if (v.containers.isEmpty()) item("empty") {
-                    SectionCard("Containers", icon = Icons.Rounded.Layers) { Text("No containers", Modifier.padding(16.dp)) }
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Containers")
+                        CardEmpty("No containers on this server yet")
+                    }
                 }
                 groups.forEach { (project, list) ->
                     item("p:${project ?: "-"}") {
                         val up = list.count { it.running }
-                        SectionCard(
-                            project ?: "Standalone",
-                            icon = Icons.Rounded.Layers,
-                            trailing = { Text("$up/${list.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp)) },
-                        ) {
-                            list.sortedWith(compareBy({ !it.running }, { it.name })).forEach { c ->
-                                ContainerRow(c, stats.value?.get(c.id) ?: stats.value?.get("name:${c.name}")) { selected = c.id }
+                        val sorted = list.sortedWith(compareBy({ !it.running }, { it.name }))
+                        Column(Modifier.fillMaxWidth()) {
+                            SectionHeader(project ?: "Standalone", supporting = "$up of ${list.size} up")
+                            SegmentedColumn {
+                                sorted.forEachIndexed { i, c ->
+                                    ContainerRow(c, stats.value?.get(c.id) ?: stats.value?.get("name:${c.name}"), segmentShape(i, sorted.size)) { selected = c.id }
+                                }
                             }
                         }
                     }
@@ -192,42 +223,39 @@ internal fun ContainersTab(s: ServiceConfig, session: ServerSession) {
     }
 }
 
+/** Why Docker can't be used, in the standard card. */
 @Composable
-private fun DockerProblem(title: String, text: String, command: String? = null, after: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-        if (command != null) CodeBox(command)
-        if (after != null) Text(after, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun DockerProblemCard(title: String, text: String, command: String? = null, after: String? = null) {
+    SectionCard("Docker", icon = Icons.Rounded.ViewInAr) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            if (command != null) CodeBox(command)
+            if (after != null) Text(after, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
-private fun ContainerRow(c: Container, stats: ContainerStats?, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StatusDot(stateColor(c), size = 10.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(c.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf(c.status, c.image.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (stats != null && c.running) {
-            Spacer(Modifier.width(8.dp))
+private fun ContainerRow(c: Container, stats: ContainerStats?, shape: Shape, onClick: () -> Unit) {
+    val usage: (@Composable () -> Unit)? = if (stats != null && c.running) {
+        {
             Column(horizontalAlignment = Alignment.End) {
-                Text(stats.cpu, style = MaterialTheme.typography.labelMedium)
-                Text(stats.mem.substringBefore(" /"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stats.cpu, style = MaterialTheme.typography.rowTitle)
+                Text(stats.mem.substringBefore(" /"), style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
+    } else null
+    ServiceListRow(
+        c.name,
+        supporting = listOf(c.status, c.image.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "),
+        supportingColor = if (stateKind(c) == StatusKind.Error) MaterialTheme.colorScheme.error else Color.Unspecified,
+        muted = !c.running,
+        shape = shape,
+        onClick = onClick,
+        leading = { RowIcon(Icons.Rounded.ViewInAr, tint = stateColor(c)) },
+        trailing = usage,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -248,61 +276,70 @@ private fun ContainerSheet(
         details = runCatching { session.inspect(s, c.id) }.getOrNull()
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                StatusDot(stateColor(c), size = 12.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(c.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Tag(c.stateLabel())
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Spacing.l),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            Row(Modifier.padding(horizontal = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    c.name,
+                    style = MaterialTheme.typography.titleLarge.emphasized(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(Spacing.s))
+                StatusPill(c.stateLabel(), stateKind(c))
             }
             Text(
                 c.status,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = Spacing.l),
             )
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!c.running) {
-                    FilledTonalButton(onClick = { onAction(ContainerAction.Start) }, enabled = !busy("start"), modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Start", maxLines = 1)
-                    }
-                } else {
-                    OutlinedButton(onClick = { confirm = ContainerAction.Stop }, enabled = !busy("stop"), modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Stop", maxLines = 1)
-                    }
-                }
-                OutlinedButton(onClick = { confirm = ContainerAction.Restart }, enabled = !busy("restart"), modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Restart", maxLines = 1)
-                }
-                OutlinedButton(onClick = { logs = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.AutoMirrored.Rounded.Article, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Logs", maxLines = 1)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
+            ActionGroup(
+                listOfNotNull(
+                    if (!c.running) ServiceAction("Start", Icons.Rounded.PlayArrow, busy = busy("start")) { onAction(ContainerAction.Start) }
+                    else ServiceAction("Stop", Icons.Rounded.Stop, busy = busy("stop"), destructive = true) { confirm = ContainerAction.Stop },
+                    ServiceAction("Restart", Icons.Rounded.RestartAlt, busy = busy("restart"), destructive = true) { confirm = ContainerAction.Restart },
+                    ServiceAction("Logs", Icons.AutoMirrored.Rounded.Article) { logs = true },
+                ),
+                title = null,
+            )
             if (stats != null && c.running) {
-                StatRow {
+                ServiceStats {
                     StatTile("CPU", stats.cpu.ifBlank { "—" }, Modifier.weight(1f))
                     StatTile("Memory", stats.mem.substringBefore(" /").ifBlank { "—" }, Modifier.weight(1f))
                 }
-                InfoLine("Memory limit", stats.mem.substringAfter("/ ", "—"))
-                InfoLine("Network I/O", stats.net.ifBlank { "—" })
-                InfoLine("Disk I/O", stats.block.ifBlank { "—" })
-                InfoLine("Processes", stats.pids.ifBlank { "—" })
+                SectionHeader("Usage")
+                InfoGroup(
+                    listOf(
+                        InfoItem("Memory limit", stats.mem.substringAfter("/ ", "—")),
+                        InfoItem("Network I/O", stats.net.ifBlank { "—" }),
+                        InfoItem("Disk I/O", stats.block.ifBlank { "—" }),
+                        InfoItem("Processes", stats.pids.ifBlank { "—" }),
+                    ),
+                )
             }
-            InfoLine("Image", c.image)
-            c.project?.let { InfoLine("Compose", listOfNotNull(it, c.service).joinToString(" / ")) }
-            if (c.ports.isNotBlank()) InfoLine("Ports", c.ports.split(", ").distinct().joinToString("\n"))
-            InfoLine("ID", c.shortId)
-            details?.let { d ->
-                d.health?.let { InfoLine("Health", it) }
-                d.startedAt?.let { if (c.running) InfoLine("Started", relative(it).ifEmpty { it }) }
-                d.finishedAt?.let { if (!c.running) InfoLine("Stopped", relative(it).ifEmpty { it }) }
-                d.restartPolicy?.let { p -> InfoLine("Restart policy", p + (d.restartCount?.takeIf { it > 0 }?.let { " · restarted $it×" } ?: "")) }
-                if (d.networks.isNotEmpty()) InfoLine("Networks", d.networks.joinToString(", "))
-                if (d.mounts.isNotEmpty()) InfoLine("Mounts", d.mounts.joinToString("\n"))
-            }
-            if (c.created.isNotBlank()) InfoLine("Created", c.created.substringBefore(" +").substringBefore(" -"))
+            SectionHeader("Details")
+            val d = details
+            InfoGroup(
+                buildList {
+                    add(InfoItem("Image", c.image))
+                    c.project?.let { add(InfoItem("Compose project", listOfNotNull(it, c.service).joinToString(" / "))) }
+                    if (c.ports.isNotBlank()) add(InfoItem("Ports", c.ports.split(", ").distinct().joinToString("\n")))
+                    if (d != null) {
+                        d.health?.let { add(InfoItem("Health", it.replaceFirstChar { ch -> ch.uppercase() })) }
+                        d.startedAt?.let { if (c.running) add(InfoItem("Started", relative(it).ifEmpty { it })) }
+                        d.finishedAt?.let { if (!c.running) add(InfoItem("Stopped", relative(it).ifEmpty { it })) }
+                        d.restartPolicy?.let { p -> add(InfoItem("Restart policy", policyLabel(p) + (d.restartCount?.takeIf { it > 0 }?.let { " · restarted $it×" } ?: ""))) }
+                        if (d.networks.isNotEmpty()) add(InfoItem("Networks", d.networks.joinToString(", ")))
+                        if (d.mounts.isNotEmpty()) add(InfoItem("Mounts", d.mounts.joinToString("\n")))
+                    }
+                    if (c.created.isNotBlank()) add(InfoItem("Created", c.created.substringBefore(" +").substringBefore(" -")))
+                    add(InfoItem("ID", c.shortId))
+                },
+            )
         }
     }
     confirm?.let { a ->
@@ -314,7 +351,7 @@ private fun ContainerSheet(
                 ContainerAction.Start -> null
             },
             confirm = a.label,
-            destructive = a == ContainerAction.Stop,
+            destructive = a == ContainerAction.Stop || a == ContainerAction.Restart,
             onConfirm = { confirm = null; onAction(a) },
             onDismiss = { confirm = null },
         )
@@ -367,21 +404,21 @@ private fun LogsDialog(s: ServiceConfig, session: ServerSession, c: Container, o
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = Spacing.xs, end = Spacing.l, top = Spacing.xs, bottom = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close") }
                     Column(Modifier.weight(1f)) {
                         Text(c.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (follow) "Live" else "Last 200 lines", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (!follow) IconButton(onClick = { reload++ }) { Icon(Icons.Rounded.RestartAlt, "Reload") }
-                    Text("Follow", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 8.dp))
+                    Text("Follow", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = Spacing.s))
                     Switch(checked = follow, onCheckedChange = { follow = it })
                 }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs)) }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (loading && lines.isEmpty()) SkeletonRows(6, rowHeight = 14.dp)
                     SelectionContainer {
-                        LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.m)) {
                             itemsIndexed(lines) { _, l ->
                                 Text(l, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 1.dp))
                             }

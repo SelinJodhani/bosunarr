@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -62,10 +61,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bosunarr.ui.common.ConfirmDialog
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.statusColors
 import app.bosunarr.ui.onboarding.ServiceForm
-import app.bosunarr.ui.settings.ServiceBadge
+import app.bosunarr.ui.design.ServiceIcon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -122,8 +125,8 @@ internal fun SshFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit: ()
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalAlignment = Alignment.Top) {
             OutlinedTextField(
                 form.sshHost,
                 {
@@ -135,7 +138,7 @@ internal fun SshFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit: ()
                 placeholder = { Text("192.168.1.10") },
                 supportingText = { Text("IP or hostname of the machine") },
                 singleLine = true,
-                leadingIcon = { ServiceBadge(type, size = 28.dp) },
+                leadingIcon = { ServiceIcon(type, size = 28.dp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
             )
@@ -190,24 +193,24 @@ internal fun SshFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit: ()
                 modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.Password },
             )
         } else if (form.sshKey.isBlank()) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = AppShapes.inner) {
+                Column(Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                     Text("No key yet", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "Generate a key on this phone (it never leaves it, stored encrypted) and add its public half to the server — or paste a private key you already use.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         Button(onClick = { generate() }, enabled = !generating, modifier = Modifier.weight(1f)) {
                             if (generating) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalContentColor.current)
                             else Icon(Icons.Rounded.Key, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text("Generate key", maxLines = 1)
                         }
                         OutlinedButton(onClick = { pasting = true }, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Rounded.ContentPaste, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text("Paste key", maxLines = 1)
                         }
                     }
@@ -234,10 +237,10 @@ internal fun SshFormFields(form: ServiceForm, onEdited: () -> Unit, onSubmit: ()
 
         val pin = HostKeyPin.parse(form.sshHostKey)
         if (pin != null) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.VerifiedUser, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = AppShapes.inner) {
+                Row(Modifier.fillMaxWidth().padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.m, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.VerifiedUser, null, tint = MaterialTheme.statusColors.online.color, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(Spacing.m))
                     Column(Modifier.weight(1f)) {
                         Text("Trusted host key · ${pin.type}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(pin.fingerprint, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 2)
@@ -294,11 +297,11 @@ private fun KeyCard(form: ServiceForm, onReplace: (String) -> Unit, passphraseFi
         clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, text)))
     }
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = AppShapes.inner) {
+        Column(Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Key, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(Spacing.m))
                 Column(Modifier.weight(1f)) {
                     when (val i = info) {
                         is KeyInfo.Ok -> {
@@ -318,12 +321,12 @@ private fun KeyCard(form: ServiceForm, onReplace: (String) -> Unit, passphraseFi
             if (ok != null) {
                 Text("Public key", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 CodeBox(ok.publicKey, maxLines = 4)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     OutlinedButton(onClick = { copy("SSH public key", ok.publicKey) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy", maxLines = 1)
+                        Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(Spacing.s)); Text("Copy", maxLines = 1)
                     }
                     OutlinedButton(onClick = { shareText(ctx, ok.publicKey, "Share public key") }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share", maxLines = 1)
+                        Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(Spacing.s)); Text("Share", maxLines = 1)
                     }
                 }
                 val user = form.username.trim().ifEmpty { "your user" }
@@ -334,10 +337,10 @@ private fun KeyCard(form: ServiceForm, onReplace: (String) -> Unit, passphraseFi
                 val cmd = authorizedKeysCommand(ok.publicKey)
                 CodeBox(cmd, maxLines = 6)
                 TextButton(onClick = { copy("authorized_keys command", cmd) }) {
-                    Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Copy command")
+                    Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(Spacing.s)); Text("Copy command")
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 TextButton(onClick = { onReplace("generate") }) { Text("Generate new") }
                 TextButton(onClick = { onReplace("paste") }) { Text("Paste another") }
             }
@@ -347,15 +350,15 @@ private fun KeyCard(form: ServiceForm, onReplace: (String) -> Unit, passphraseFi
 
 @Composable
 internal fun CodeBox(text: String, maxLines: Int = Int.MAX_VALUE, modifier: Modifier = Modifier) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(10.dp), modifier = modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = MaterialTheme.shapes.medium, modifier = modifier.fillMaxWidth()) {
         SelectionContainer {
             Text(
                 text,
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 maxLines = maxLines,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.padding(10.dp),
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(Spacing.m),
             )
         }
     }
@@ -372,9 +375,9 @@ private fun PasteKeyDialog(onDismiss: () -> Unit, onKey: (String, String) -> Uni
         onDismissRequest = onDismiss,
         title = { Text("Paste a private key") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(
-                    "The whole file, e.g. ~/.ssh/id_ed25519 — from -----BEGIN to END-----. It's stored encrypted on this phone only.",
+                    "The whole file, e.g. ~/.ssh/id_ed25519, from -----BEGIN to END-----. It's stored encrypted on this phone only.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 OutlinedTextField(

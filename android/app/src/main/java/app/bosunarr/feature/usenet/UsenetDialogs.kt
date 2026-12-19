@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,6 +42,8 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.ServiceType
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.design.ConfirmSheet
+import app.bosunarr.ui.theme.Spacing
 import java.util.Locale
 
 @Composable
@@ -48,7 +52,7 @@ internal fun UsenetCheckRow(checked: Boolean, onChange: (Boolean) -> Unit, label
         modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(end = 12.dp))
+        Checkbox(checked, onCheckedChange = null, modifier = Modifier.padding(end = Spacing.m))
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -65,29 +69,24 @@ fun DeleteJobsDialog(items: List<NzbItem>, onConfirm: (purge: Boolean) -> Unit, 
     var purge by rememberSaveable { mutableStateOf(false) }
     val types = items.map { it.type }.toSet()
     val one = items.singleOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (one != null) "Delete download?" else "Delete ${plural(items.size, "download")}?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(one?.name ?: names(items.map { it.name }), maxLines = 6, overflow = TextOverflow.Ellipsis)
-                when {
-                    types == setOf(ServiceType.Sabnzbd) ->
-                        UsenetCheckRow(purge, { purge = it }, "Also delete downloaded files", if (purge) "Files are removed from disk. This can't be undone." else null)
-                    types == setOf(ServiceType.Nzbget) ->
-                        UsenetCheckRow(purge, { purge = it }, "Don't keep it in history", "Otherwise it's listed in history as deleted.")
-                    else ->
-                        UsenetCheckRow(purge, { purge = it }, "Delete files / skip history", "SABnzbd deletes the files; NZBGet keeps no history entry.")
-                }
+    ConfirmSheet(
+        title = if (one != null) "Delete download?" else "Delete ${plural(items.size, "download")}?",
+        text = one?.name ?: names(items.map { it.name }),
+        confirm = "Delete",
+        icon = Icons.Rounded.Delete,
+        destructive = true,
+        onConfirm = { onConfirm(purge) },
+        onDismiss = onDismiss,
+        extra = {
+            when {
+                types == setOf(ServiceType.Sabnzbd) ->
+                    UsenetCheckRow(purge, { purge = it }, "Also delete downloaded files", if (purge) "Files are removed from disk. This can't be undone." else null)
+                types == setOf(ServiceType.Nzbget) ->
+                    UsenetCheckRow(purge, { purge = it }, "Don't keep it in history", "Otherwise it's listed in history as deleted.")
+                else ->
+                    UsenetCheckRow(purge, { purge = it }, "Delete files / skip history", "SABnzbd deletes the files; NZBGet keeps no history entry.")
             }
         },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(purge); onDismiss() },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-            ) { Text("Delete") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -97,31 +96,28 @@ fun DeleteHistoryDialog(items: List<NzbHistoryItem>, onConfirm: (purge: Boolean)
     var purge by rememberSaveable { mutableStateOf(false) }
     val one = items.singleOrNull()
     val type = items.map { it.type }.distinct().singleOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (one != null) "Remove from history?" else "Remove ${plural(items.size, "entry", "entries")}?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(one?.name ?: names(items.map { it.name }), maxLines = 6, overflow = TextOverflow.Ellipsis)
-                when (type) {
-                    ServiceType.Sabnzbd -> if (items.any { it.outcome == NzbOutcome.Failed }) {
-                        UsenetCheckRow(purge, { purge = it }, "Also delete files of failed downloads", "Completed downloads are never touched.")
-                    }
-                    ServiceType.Nzbget -> UsenetCheckRow(
-                        purge, { purge = it }, "Delete for good",
-                        "Otherwise NZBGet only hides the entry and keeps it for duplicate checks.",
-                    )
-                    else -> {}
+    val option = when (type) {
+        ServiceType.Sabnzbd -> items.any { it.outcome == NzbOutcome.Failed }
+        ServiceType.Nzbget -> true
+        else -> false
+    }
+    ConfirmSheet(
+        title = if (one != null) "Remove from history?" else "Remove ${plural(items.size, "entry", "entries")}?",
+        text = one?.name ?: names(items.map { it.name }),
+        confirm = "Remove",
+        icon = Icons.Rounded.Delete,
+        destructive = true,
+        onConfirm = { onConfirm(purge) },
+        onDismiss = onDismiss,
+        extra = if (option) {
+            {
+                if (type == ServiceType.Nzbget) {
+                    UsenetCheckRow(purge, { purge = it }, "Delete for good", "Otherwise NZBGet only hides the entry and keeps it for duplicate checks.")
+                } else {
+                    UsenetCheckRow(purge, { purge = it }, "Also delete files of failed downloads", "Completed downloads are never touched.")
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(purge); onDismiss() },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-            ) { Text("Remove") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        } else null,
     )
 }
 
@@ -137,7 +133,7 @@ fun PriorityDialog(type: ServiceType, current: NzbPriority?, onPick: (NzbPriorit
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(p == current, role = Role.RadioButton) { onPick(p); onDismiss() },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = p == current, onClick = null, modifier = Modifier.padding(end = 12.dp))
+                        RadioButton(selected = p == current, onClick = null, modifier = Modifier.padding(end = Spacing.m))
                         Text(p.label)
                     }
                 }
@@ -173,7 +169,7 @@ fun UsenetCategoryDialog(service: ServiceConfig, current: String?, onPick: (Stri
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(c == current.orEmpty(), role = Role.RadioButton) { onPick(c); onDismiss() },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                RadioButton(selected = c == current.orEmpty(), onClick = null, modifier = Modifier.padding(end = 12.dp))
+                                RadioButton(selected = c == current.orEmpty(), onClick = null, modifier = Modifier.padding(end = Spacing.m))
                                 Text(if (c.isEmpty()) "None (default)" else c, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }

@@ -132,9 +132,7 @@ private fun ColumnScope.Wide(snap: StatusSnapshot, refreshing: Boolean, size: Dp
         val list = ordered(snap)
         list.take(fit).forEach { s ->
             Box(GlanceModifier.size(26.dp), contentAlignment = Alignment.BottomEnd) {
-                val icon = serviceIcon(s.type)
-                if (icon != null) Image(ImageProvider(icon), s.name, GlanceModifier.size(24.dp))
-                else Box(GlanceModifier.size(24.dp), contentAlignment = Alignment.Center) { Txt(s.name.take(1), size = 12.sp, weight = FontWeight.Bold) }
+                WidgetServiceIcon(s.type, 24.dp, s.name)
                 Dot(s.ok, 9.dp)
             }
             Spacer(GlanceModifier.width(2.dp))

@@ -1,40 +1,35 @@
 package app.bosunarr.feature.activity
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -42,12 +37,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,25 +50,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bosunarr.feature.activity.qbit.Torrent
 import app.bosunarr.feature.activity.qbit.TorrentGroup
 import app.bosunarr.feature.activity.qbit.categoryLabel
-import app.bosunarr.feature.library.horizontalFadingEdges
-import app.bosunarr.ui.common.bytes
-import app.bosunarr.ui.common.eta
-import java.util.Locale
-import app.bosunarr.feature.services.warnColor
-import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import app.bosunarr.feature.cleanuparr.StrikeBadge
 import app.bosunarr.feature.cleanuparr.StrikeBadges
+import app.bosunarr.ui.common.bytes
+import app.bosunarr.ui.common.eta
+import app.bosunarr.ui.common.speed
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.ProgressRow
+import app.bosunarr.ui.design.SearchField
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SelectionToolbar
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.statusColors
+import java.util.Locale
 
 enum class TorrentFilter(val label: String, val test: (Torrent) -> Boolean) {
     All("All", { true }),
@@ -157,37 +158,31 @@ fun TorrentToolbar(
 ) {
     val counts = remember(searched) { TorrentFilter.entries.associateWith { f -> searched.count(f.test) } }
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            SearchPill(state.query, { state.query = it }, "Search torrents", Modifier.weight(1f))
-            SortButton(state)
-        }
-        val chipScroll = rememberScrollState()
         Row(
-            Modifier.fillMaxWidth().horizontalFadingEdges(chipScroll).horizontalScroll(chipScroll).padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            SearchField(state.query, { state.query = it }, "Search torrents", Modifier.weight(1f), horizontalMargin = 0.dp)
+            SortButton(state)
+        }
+        FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
             leadingChips()
             TorrentFilter.entries.forEach { f ->
                 val n = counts[f] ?: 0
-                FilterChip(
-                    selected = state.filter == f,
-                    onClick = { state.filter = f },
-                    label = {
-                        Text(f.label)
-                        Spacer(Modifier.width(6.dp))
-                        Text(n.toString(), style = MaterialTheme.typography.labelLarge.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    },
-                )
+                // Empty filters stay out of the way unless selected ("All" always shows).
+                if (n > 0 || f == TorrentFilter.All || state.filter == f) {
+                    AppFilterChip(selected = state.filter == f, onClick = { state.filter = f }, label = "${f.label} $n")
+                }
             }
         }
     }
 }
 
 /**
- * Floating batch-action bar shown while torrents are selected (Back clears the selection). [all] must be the rows
- * currently visible (after search and filters): selected torrents that disappear or get filtered out drop out of the
- * selection, so a bulk action can never reach something the user can't see.
+ * Selection mode for torrents: the M3 Expressive floating toolbar ([SelectionToolbar]) with the batch actions,
+ * shown while torrents are selected (Back clears the selection). Place it over the list, aligned BottomCenter.
+ * [all] must be the rows currently visible (after search and filters): selected torrents that disappear or get
+ * filtered out drop out of the selection, so a bulk action can never reach something the user can't see.
  */
 @Composable
 fun SelectionBar(
@@ -202,70 +197,34 @@ fun SelectionBar(
         if (state.selection.isNotEmpty() && selected.size != state.selection.size) state.selection = prunedSelection(state.selection, all)
     }
     BackHandler(enabled = state.selecting) { state.clearSelection() }
-    AnimatedVisibility(
-        visible = state.selecting,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
-        modifier = modifier,
-    ) {
-        SelectionBarContent(state, selected, all, controller, categories)
-    }
-}
-
-@Composable
-private fun SortButton(state: TorrentListState) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort") }
-        DropdownMenu(open, onDismissRequest = { open = false }) {
-            Text("Sort by", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            TorrentSort.entries.forEach { s ->
-                DropdownMenuItem(
-                    text = { Text(s.label) },
-                    onClick = { state.sort = s; open = false },
-                    trailingIcon = { if (state.sort == s) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SelectionBarContent(
-    state: TorrentListState,
-    selected: List<Torrent>,
-    all: List<Torrent>,
-    controller: TorrentController,
-    categories: (Torrent) -> List<String>,
-) {
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var pickCategory by remember { mutableStateOf(false) }
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(28.dp),
-        shadowElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth().height(56.dp),
+    SelectionToolbar(
+        visible = state.selecting,
+        count = selected.size,
+        onClose = { state.clearSelection() },
+        modifier = modifier,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-            IconButton(onClick = { state.clearSelection() }) { Icon(Icons.Rounded.Close, "Clear selection") }
-            Text("${selected.size} selected", style = MaterialTheme.typography.titleSmall.tnum(), modifier = Modifier.weight(1f), maxLines = 1)
-            val canStart = selected.any { it.isStopped || it.group == TorrentGroup.Errored }
-            val canStop = selected.any { !it.isStopped }
-            IconButton(onClick = { controller.stop(selected.filter { !it.isStopped }); state.clearSelection() }, enabled = canStop) { Icon(Icons.Rounded.Pause, "Pause selected") }
-            IconButton(onClick = { controller.start(selected.filter { it.isStopped || it.group == TorrentGroup.Errored }); state.clearSelection() }, enabled = canStart) { Icon(Icons.Rounded.PlayArrow, "Resume selected") }
-            IconButton(onClick = { confirmDelete = true }, enabled = selected.isNotEmpty()) { Icon(Icons.Rounded.Delete, "Delete selected") }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
-                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Select all") }, onClick = { state.selectAll(all); menu = false })
-                    HorizontalDivider()
-                    DropdownMenuItem(text = { Text("Force recheck") }, onClick = { controller.recheck(selected); state.clearSelection(); menu = false })
-                    DropdownMenuItem(text = { Text("Reannounce") }, onClick = { controller.reannounce(selected); state.clearSelection(); menu = false })
-                    // Categories belong to one client, so only offer this when the selection is on one.
-                    if (selected.map { it.serviceId }.distinct().size == 1) {
-                        DropdownMenuItem(text = { Text("Set category…") }, onClick = { pickCategory = true; menu = false })
-                    }
+        val canStart = selected.any { it.isStopped || it.group == TorrentGroup.Errored }
+        val canStop = selected.any { !it.isStopped }
+        IconButton(onClick = { controller.stop(selected.filter { !it.isStopped }); state.clearSelection() }, enabled = canStop) {
+            Icon(Icons.Rounded.Pause, "Pause selected")
+        }
+        IconButton(onClick = { controller.start(selected.filter { it.isStopped || it.group == TorrentGroup.Errored }); state.clearSelection() }, enabled = canStart) {
+            Icon(Icons.Rounded.PlayArrow, "Resume selected")
+        }
+        IconButton(onClick = { confirmDelete = true }, enabled = selected.isNotEmpty()) { Icon(Icons.Rounded.Delete, "Delete selected") }
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More actions") }
+            DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text("Select all") }, onClick = { state.selectAll(all); menu = false })
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("Force recheck") }, onClick = { controller.recheck(selected); state.clearSelection(); menu = false })
+                DropdownMenuItem(text = { Text("Reannounce") }, onClick = { controller.reannounce(selected); state.clearSelection(); menu = false })
+                // Categories belong to one client, so only offer this when the selection is on one.
+                if (selected.map { it.serviceId }.distinct().size == 1) {
+                    DropdownMenuItem(text = { Text("Set category…") }, onClick = { pickCategory = true; menu = false })
                 }
             }
         }
@@ -279,33 +238,111 @@ private fun SelectionBarContent(
     }
 }
 
-/** Torrent rows for a LazyColumn. Keys are `serviceId:hash`, so polling never resets scroll or animations. */
+@Composable
+private fun SortButton(state: TorrentListState) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort") }
+        DropdownMenu(open, onDismissRequest = { open = false }) {
+            Text(
+                "Sort by",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+            )
+            TorrentSort.entries.forEach { s ->
+                DropdownMenuItem(
+                    text = { Text(s.label) },
+                    onClick = { state.sort = s; open = false },
+                    trailingIcon = { if (state.sort == s) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Torrent rows for a LazyColumn, as one segmented group (Pixel Settings / Files by Google): each row on its own
+ * rounded segment, 2 dp apart. Keys are `serviceId:hash`, so polling never resets scroll or animations.
+ */
 fun LazyListScope.torrentRows(
     list: List<Torrent>,
     state: TorrentListState,
     showClient: Boolean,
     onOpen: (Torrent) -> Unit,
+    /** Key of the torrent shown in the detail pane (two-pane layout), drawn as selected. */
+    openKey: String? = null,
+    /** Split into "Needs attention" / "Downloading" / "Seeding" / "Queued" / "Paused" groups (the unfiltered list). */
+    grouped: Boolean = state.filter == TorrentFilter.All,
 ) {
-    items(list, key = { it.key }, contentType = { "torrent" }) { t ->
-        val strikes by StrikeBadges.badges.collectAsState()
-        TorrentRow(
-            t = t,
-            strike = strikes[t.hash.lowercase()],
-            selected = t.key in state.selection,
-            selecting = state.selecting,
-            showClient = showClient,
-            onClick = { if (state.selecting) state.toggle(t) else onOpen(t) },
-            onLongClick = { state.toggle(t) },
-            modifier = Modifier.animateItem(),
-        )
+    val sections: List<Pair<TorrentSection?, List<Torrent>>> =
+        if (grouped) TorrentSection.entries.map { s -> s to list.filter { torrentSection(it) == s } }.filter { it.second.isNotEmpty() }
+        else listOf(null to list)
+    sections.forEach { (section, rows) ->
+        if (section != null) item("h:${section.name}", contentType = "header") {
+            val warn = MaterialTheme.statusColors.warning.color
+            SectionHeader(
+                section.label,
+                Modifier.animateItem(),
+                color = if (section == TorrentSection.Attention) warn else Color.Unspecified,
+            )
+        }
+        val n = rows.size
+        itemsIndexed(rows, key = { _, t -> t.key }, contentType = { _, _ -> "torrent" }) { i, t ->
+            val strikes by StrikeBadges.badges.collectAsState()
+            TorrentRow(
+                t = t,
+                strike = strikes[t.hash.lowercase()],
+                selected = t.key in state.selection || (!state.selecting && t.key == openKey),
+                selecting = state.selecting,
+                showClient = showClient,
+                attention = section == TorrentSection.Attention,
+                onClick = { if (state.selecting) state.toggle(t) else onOpen(t) },
+                onLongClick = { state.toggle(t) },
+                shape = segmentShape(i, n),
+                modifier = Modifier
+                    .animateItem()
+                    .padding(horizontal = Spacing.l)
+                    .padding(top = if (i == 0) 0.dp else Spacing.segmentGap),
+            )
+        }
     }
+}
+
+/** The Activity mockup's groups; problems float to the top. */
+enum class TorrentSection(val label: String) {
+    Attention("Needs attention"),
+    Downloading("Downloading"),
+    Seeding("Seeding"),
+    Queued("Queued"),
+    Paused("Paused"),
+}
+
+fun torrentSection(t: Torrent): TorrentSection = when (t.group) {
+    TorrentGroup.Errored, TorrentGroup.Stalled -> TorrentSection.Attention
+    TorrentGroup.Downloading, TorrentGroup.Checking -> TorrentSection.Downloading
+    TorrentGroup.Seeding -> TorrentSection.Seeding
+    TorrentGroup.Queued -> TorrentSection.Queued
+    TorrentGroup.Paused, TorrentGroup.Completed -> TorrentSection.Paused
 }
 
 fun pct(p: Double): String = String.format(Locale.US, "%.1f%%", kotlin.math.floor(p * 1000) / 10)
 
 fun ratio(r: Double): String = if (r >= 100) String.format(Locale.US, "%.0f", r) else String.format(Locale.US, "%.2f", r)
 
-@OptIn(ExperimentalFoundationApi::class)
+/** "1.2 of 4 GB" while downloading, the size once done. */
+internal fun torrentSizeText(t: Torrent): String =
+    if (t.isDone) bytes(t.size) else "${bytes((t.size * t.progress).toLong())} of ${bytes(t.size)}"
+
+/** "5m left" while downloading with a known ETA. */
+internal fun torrentEtaText(t: Torrent): String? =
+    if (!t.isDone && !t.isStopped && t.eta in 1 until 8_640_000) "${eta(t.eta)} left" else null
+
+/**
+ * One torrent, Files-by-Google style ([ProgressRow]): a status icon, the name on one line (the full name is in the
+ * detail), "Downloading · 1.2 of 4 GB · 5m left" and the progress bar (wavy while downloading). The live speed sits
+ * at the end while data moves; Cleanuparr strikes replace the icon and lead the status line.
+ */
 @Composable
 fun TorrentRow(
     t: Torrent,
@@ -317,79 +354,62 @@ fun TorrentRow(
     modifier: Modifier = Modifier,
     /** Cleanuparr's strikes on this download, when it's being watched. */
     strike: StrikeBadge? = null,
+    shape: Shape = AppShapes.inner,
+    /** Drawn on the warning container with a chevron (the "Needs attention" group). */
+    attention: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
-    val cs = MaterialTheme.colorScheme
-    val color = groupColor(t.group)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(if (selected) cs.secondaryContainer.copy(alpha = 0.6f) else cs.surface)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
-                onLongClickLabel = "Select",
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (selecting) {
-            Icon(
-                if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = if (selected) "Selected" else "Not selected",
-                tint = if (selected) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.padding(end = 12.dp).size(22.dp),
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            Text(t.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(8.dp))
-            SmoothProgress(t.progress.toFloat(), color)
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    meta(t.stateLabel, if (t.isDone) null else pct(t.progress)),
-                    style = MaterialTheme.typography.labelMedium.tnum(),
-                    fontWeight = FontWeight.Medium,
-                    color = if (t.group == TorrentGroup.Paused || t.group == TorrentGroup.Completed) cs.onSurfaceVariant else color,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                val moving = t.group in setOf(TorrentGroup.Downloading, TorrentGroup.Stalled, TorrentGroup.Seeding) || t.isActive
-                if (moving) {
-                    if (!t.isDone || t.dlspeed > 0) SpeedLabel(true, t.dlspeed, style = MaterialTheme.typography.labelMedium, color = cs.onSurface)
-                    SpeedLabel(false, t.upspeed, Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium, color = cs.onSurface)
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                meta(
-                    if (t.isDone) bytes(t.size) else "${bytes((t.size * t.progress).toLong())} of ${bytes(t.size)}",
-                    if (!t.isDone && !t.isStopped && t.eta in 1 until 8_640_000) "ETA ${eta(t.eta)}" else null,
-                    if (t.isDone || t.uploaded > 0) "Ratio ${ratio(t.ratio)}" else null,
-                    t.category.takeIf { it.isNotEmpty() }?.let { categoryLabel(it) },
-                    if (showClient) t.serviceName else null,
-                ),
-                style = MaterialTheme.typography.bodySmall.tnum(),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (strike != null) {
-                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val tint = if (strike.critical) cs.error else warnColor()
-                    Icon(Icons.Rounded.Gavel, null, Modifier.size(14.dp), tint = tint)
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "Cleanuparr: " + strike.text + if (strike.marked) " · being removed" else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+    val st = MaterialTheme.statusColors
+    val progress by animateFloatAsState(t.progress.toFloat().coerceIn(0f, 1f), tween(600), label = "torrentProgress")
+    val down = !t.isDone || t.dlspeed > 0
+    // One status line, like the mockup: "1.4 of 2.1 GB · 2 min left" (state only when it isn't plain downloading).
+    val status = meta(
+        strike?.let { "Cleanuparr: " + it.text + if (it.marked) " · being removed" else "" },
+        t.stateLabel.takeIf { t.group != TorrentGroup.Downloading },
+        torrentSizeText(t),
+        torrentEtaText(t) ?: if (t.isDone || t.uploaded > 0) "Ratio ${ratio(t.ratio)}" else null,
+        if (t.isActive) (if (down) "↓ " else "↑ ") + speed(if (down) t.dlspeed else t.upspeed) else null,
+        if (showClient) t.serviceName else null,
+    )
+    val statusColor = when {
+        strike != null -> if (strike.critical) st.error.color else st.warning.color
+        attention -> st.warning.color
+        else -> groupStatusColor(t.group)
     }
+    ProgressRow(
+        title = t.name,
+        status = status,
+        modifier = modifier,
+        shape = shape,
+        progress = progress,
+        active = isDownloadingNow(t),
+        progressColor = groupColor(t.group),
+        statusColor = statusColor,
+        containerColor = if (attention) st.warning.container else MaterialTheme.colorScheme.surfaceContainerLow,
+        selected = selected,
+        selectionMode = selecting,
+        onClick = onClick,
+        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() },
+        leading = {
+            if (strike != null) {
+                TransferIcon(Icons.Rounded.Gavel, if (strike.critical) StatusKind.Error else StatusKind.Warning, contentDescription = "Cleanuparr strikes")
+            } else {
+                TransferIcon(torrentIcon(t), groupKind(t.group))
+            }
+        },
+        trailing = if (attention && !selecting) {
+            { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = st.warning.color) }
+        } else null,
+    )
+}
+
+private fun torrentIcon(t: Torrent) = when (t.group) {
+    TorrentGroup.Downloading -> Icons.Rounded.Download
+    TorrentGroup.Seeding -> Icons.Rounded.Upload
+    TorrentGroup.Paused -> Icons.Rounded.Pause
+    TorrentGroup.Completed -> Icons.Rounded.CheckCircle
+    TorrentGroup.Queued -> Icons.Rounded.HourglassEmpty
+    TorrentGroup.Checking -> Icons.Rounded.Refresh
+    TorrentGroup.Stalled -> Icons.Rounded.WarningAmber
+    TorrentGroup.Errored -> Icons.Rounded.ErrorOutline
 }
