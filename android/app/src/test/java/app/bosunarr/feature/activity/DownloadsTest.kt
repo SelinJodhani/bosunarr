@@ -32,7 +32,7 @@ class DownloadsTest {
 
     private fun n(id: String, state: NzbState = NzbState.Downloading, altIds: List<String> = emptyList(), labels: List<String> = emptyList(), service: String = "sab") = NzbItem(
         serviceId = service, serviceName = service.uppercase(), type = ServiceType.Sabnzbd, id = id, name = "Job $id", category = "",
-        priority = NzbPriority.Normal, state = state, stateLabel = state.name, size = 1_000_000, left = 500_000, progress = 0.5,
+        priority = NzbPriority.Normal, state = state, stateLabel = state.name, size = 1_000_000, left = 500_000, progress = 0.5f,
         eta = 60, index = 0, labels = labels, altIds = altIds,
     )
 

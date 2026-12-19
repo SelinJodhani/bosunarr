@@ -80,7 +80,7 @@ tour() {
   open settings;                shot "$mode-09-settings" 4; expect "$mode settings" 'text="Settings"'
   # Regression: a widget/tile link to a tab must land on the tab root, not on Settings restored above it.
   open activity;                shot "$mode-10-activity-again" 4; expect_activity "$mode activity after settings"
-  open dashboard;               shot "$mode-11-home-again" 4; expect "$mode home after settings" 'text="Services"'
+  open dashboard;               shot "$mode-11-home-again" 4; expect "$mode home after settings" 'text="Good'
 }
 
 adb shell cmd uimode night no;  tour light
@@ -97,7 +97,7 @@ adb shell settings put system font_scale 1.0
 adb shell wm size 1600x2560
 adb shell wm density 320
 sleep 5; clear_dialogs
-open dashboard;              shot tablet-01-home 6;     expect "tablet home" 'text="Services"'
+open dashboard;              shot tablet-01-home 6;     expect "tablet home" 'text="Good'
 open calendar;               shot tablet-04-calendar 5
 open activity;               shot tablet-05-activity 5; expect_activity "tablet activity"
 open "service:demo-sonarr";  shot tablet-svc-sonarr 5
