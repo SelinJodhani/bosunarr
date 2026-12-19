@@ -191,7 +191,7 @@ internal object Poller {
         } else snap = snap.copy(historyId = null)
 
         if (settings.failed) {
-            val queue = calls.attempt { app.client.json(s, "/api/v3/queue?page=1&pageSize=200&$include") }
+            val queue = calls.attempt { app.client.json(s, "/api/v3/queue?page=1&pageSize=200&$include&${if (sonarr) "includeUnknownSeriesItems" else "includeUnknownMovieItems"}=true") }
             if (queue != null) {
                 val problems = queue.obj()?.get("records").arr().filter { it.str("trackedDownloadStatus")?.lowercase() in setOf("warning", "error") }
                 val seen = prev.problemQueue
@@ -330,7 +330,7 @@ internal object Poller {
         } else snap = snap.copy(historyId = null)
 
         if (settings.failed) {
-            val queue = calls.attempt { app.client.json(s, "/api/v1/queue?page=1&pageSize=200&includeArtist=true&includeAlbum=true") }
+            val queue = calls.attempt { app.client.json(s, "/api/v1/queue?page=1&pageSize=200&includeArtist=true&includeAlbum=true&includeUnknownArtistItems=true") }
             if (queue != null) {
                 val problems = queue.obj()?.get("records").arr().filter { it.str("trackedDownloadStatus")?.lowercase() in setOf("warning", "error") }
                 val seen = prev.problemQueue
