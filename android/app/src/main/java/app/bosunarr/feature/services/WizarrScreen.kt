@@ -2,7 +2,6 @@ package app.bosunarr.feature.services
 
 import app.bosunarr.ui.art.SeaScene
 import app.bosunarr.ui.common.toggleRow
-import app.bosunarr.ui.common.MessageBox
 import androidx.compose.material.icons.rounded.Group
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -13,9 +12,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,9 +22,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,12 +33,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,10 +59,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -74,11 +74,21 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.net.ServiceException
 import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.Loader
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.date
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.relative
+import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.ConfirmSheet
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.fabContentPadding
+import app.bosunarr.ui.design.rememberFabExpanded
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
@@ -264,18 +274,23 @@ fun WizarrServiceScreen(s: ServiceConfig, nav: NavController) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var created by remember { mutableStateOf<CreatedInvite?>(null) }
     val o = loader.value
+    val invitesList = rememberLazyListState()
+    val usersList = rememberLazyListState()
+    val invitesExpanded = rememberFabExpanded(invitesList)
+    val usersExpanded = rememberFabExpanded(usersList)
+    val fabExpanded = invitesExpanded && usersExpanded
 
     ServiceFrame(
         s, nav,
         floatingActionButton = {
-            if (o != null) ExtendedFloatingActionButton(onClick = { creating = true }, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("New invite") })
+            if (o != null) CollapsingFab("New invite", Icons.Rounded.Add, expanded = fabExpanded, onClick = { creating = true })
         },
     ) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             TabbedBody(listOf("Invitations", "Users")) { tab ->
                 when (tab) {
-                    0 -> InvitesTab(s, loader)
-                    else -> UsersTab(loader)
+                    0 -> InvitesTab(s, loader, invitesList)
+                    else -> UsersTab(loader, usersList)
                 }
             }
         }
@@ -291,43 +306,40 @@ fun WizarrServiceScreen(s: ServiceConfig, nav: NavController) {
     created?.let { c ->
         val ctx = LocalContext.current
         val runner = rememberActionRunner()
-        AlertDialog(
-            onDismissRequest = { created = null },
-            title = { Text("Invite created") },
-            text = {
-                Column {
-                    Text("Send this link to the person you're inviting:")
-                    Spacer(Modifier.height(12.dp))
-                    Text(c.link, style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Code ${c.code}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ConfirmSheet(
+            title = "Invite created",
+            text = "Send this link to the person you're inviting.",
+            icon = Icons.Rounded.Share,
+            confirm = "Copy link",
+            dismiss = "Done",
+            onConfirm = {
+                if (copy(ctx, "Invite link", c.link) && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) runner.toast("Link copied")
+            },
+            onDismiss = { created = null },
+            extra = {
+                Text(c.link, style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text("Code ${c.code}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs))
+                TextButton(onClick = { share(ctx, c.link); created = null }, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = Spacing.s)) {
+                    Icon(Icons.Rounded.Share, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.s))
+                    Text("Share link")
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    if (copy(ctx, "Invite link", c.link) && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) runner.toast("Link copied")
-                    created = null
-                }) { Text("Copy link") }
-            },
-            dismissButton = {
-                TextButton(onClick = { share(ctx, c.link); created = null }) { Text("Share") }
             },
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>) {
+private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>, listState: LazyListState) {
     val runner = rememberActionRunner()
     val ctx = LocalContext.current
     var deleting by remember { mutableStateOf<Invite?>(null) }
     val st = loader.state
     val o = st.value
-    LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.m)) {
         item("stats") {
-            if (o == null) StatRow { repeat(4) { SkeletonBox(Modifier.weight(1f).height(64.dp), RoundedCornerShape(16.dp)) } }
-            else StatRow {
+            if (o == null) { if (st.error == null) ServiceStatsSkeleton(4) }
+            else ServiceStats {
                 StatTile("Users", o.users.toString(), Modifier.weight(1f))
                 StatTile("Invites", o.invites.toString(), Modifier.weight(1f))
                 StatTile("Pending", o.pending.toString(), Modifier.weight(1f), tint = if (o.pending > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
@@ -338,9 +350,10 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>) {
             o != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
                 if (o.warnings.isNotEmpty()) item("warn") { InlineError("Couldn't load ${o.warnings.joinToString(", ")}", compact = true) }
-                if (o.invitations.isEmpty()) item("empty") { MessageBox(Icons.Rounded.Share, "No invitations yet", hint = "Create one to let someone join your server.", scene = SeaScene.Crew, fullBleed = false) }
+                if (o.invitations.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Share, "No invitations yet", hint = "Create one to let someone join your server.", scene = SeaScene.Crew) }
+                else item("head") { SectionHeader("Invitations") }
                 items(o.invitations, key = { it.id }) { inv ->
-                    InviteCard(
+                    InviteRow(
                         inv,
                         busy = runner.isBusy("wizarr:${s.id}:del:${inv.id}"),
                         onCopy = {
@@ -353,7 +366,7 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>) {
                 }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
-            else -> item("skeleton") { SkeletonRows(3, rowHeight = 96.dp) }
+            else -> item("skeleton") { SkeletonRows(3, rowHeight = 72.dp, modifier = Modifier.padding(top = Spacing.s)) }
         }
     }
     deleting?.let { inv ->
@@ -375,96 +388,86 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InviteCard(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(inv.code, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                val (label, bg, fg) = when {
-                    inv.status == "expired" -> Triple("Expired", MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
-                    inv.status == "used" && inv.active -> Triple("Active", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-                    inv.status == "used" -> Triple("Used", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
-                    else -> Triple("Pending", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-                }
-                Tag(label, container = bg, content = fg, modifier = Modifier.padding(end = 12.dp))
-            }
-            val lines = listOfNotNull(
-                when {
-                    inv.expires == null -> "Never expires"
-                    inv.expires.isAfter(Instant.now()) -> "Expires ${relative(inv.expires)}"
-                    else -> "Expired ${relative(inv.expires)}"
-                },
-                if (inv.unlimited) "Multi-use" else "Single use",
-                inv.durationDays?.let { "Access for ${plural(it, "day")}" } ?: "Permanent access",
-            )
-            Text(lines.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp, end = 12.dp))
+private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+    val (label, kind) = when {
+        inv.status == "expired" -> "Expired" to StatusKind.Neutral
+        inv.status == "used" && inv.active -> "Active" to StatusKind.Online
+        inv.status == "used" -> "Used" to StatusKind.Neutral
+        else -> "Pending" to StatusKind.Info
+    }
+    val expires = inv.expires
+    val lines = listOfNotNull(
+        when {
+            expires == null -> "Never expires"
+            expires.isAfter(Instant.now()) -> "Expires ${relative(expires)}"
+            else -> "Expired ${relative(expires)}"
+        },
+        if (inv.unlimited) "Multi-use" else "Single use",
+        inv.durationDays?.let { "Access for ${plural(it, "day")}" } ?: "Permanent access",
+    )
+    ServiceListRow(
+        inv.code,
+        supporting = lines.joinToString(" · "),
+        trailing = { StatusPill(label, kind) },
+        below = {
             if (inv.usedBy != null) Text(
                 "Used by ${inv.usedBy}" + (inv.usedAt?.let { " · ${relative(it)}" } ?: ""),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 2.dp, end = 12.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = Spacing.xxs),
             )
-            val scope = inv.servers + inv.libraries
-            if (scope.isNotEmpty()) FlowRow(Modifier.padding(top = 6.dp, end = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                inv.servers.forEach { Tag(it) }
-                inv.libraries.forEach { Tag(it, container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (inv.servers.isNotEmpty() || inv.libraries.isNotEmpty()) {
+                FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    inv.servers.forEach { StatusPill(it, StatusKind.Info) }
+                    inv.libraries.forEach { StatusPill(it, StatusKind.Neutral) }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     inv.created?.let { "Created ${date(it.toString())}" }.orEmpty(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 if (inv.active) {
-                    IconButton(onClick = onCopy) { Icon(Icons.Rounded.ContentCopy, "Copy link") }
-                    IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, "Share link") }
+                    IconButton(onClick = onCopy) { Icon(Icons.Rounded.ContentCopy, "Copy link for ${inv.code}") }
+                    IconButton(onClick = onShare) { Icon(Icons.Rounded.Share, "Share link for ${inv.code}") }
                 }
-                IconButton(onClick = onDelete, enabled = !busy) { Icon(Icons.Rounded.Delete, "Delete invite") }
+                IconButton(onClick = onDelete, enabled = !busy) { Icon(Icons.Rounded.Delete, "Delete invite ${inv.code}") }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
-private fun UsersTab(loader: Loader<WizarrOverview>) {
+private fun UsersTab(loader: Loader<WizarrOverview>, listState: LazyListState) {
     val st = loader.state
     val o = st.value
-    LazyColumn(contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.xs)) {
         when {
             o != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
-                if (o.userList.isEmpty()) item("empty") { MessageBox(Icons.Rounded.Group, "No crew yet", Modifier.fillParentMaxSize(), hint = "No users so far. People who join through a Wizarr invitation show up here.", scene = SeaScene.Crew) }
+                if (o.userList.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Group, "No crew yet", Modifier.fillParentMaxSize(), hint = "No users so far. People who join through a Wizarr invitation show up here.", scene = SeaScene.Crew) }
                 items(o.userList, key = { it.id }) { u ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(u.username ?: "User ${u.id}", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            u.server?.takeIf { it.isNotBlank() }?.let { Tag(it) }
-                        }
-                        // Wizarr stores "empty"/"None" when no email was given.
-                        val email = u.email?.takeIf { it.contains('@') }
-                        val exp = wzInstant(u.expires)
-                        val meta = listOfNotNull(
-                            email,
-                            wzInstant(u.createdAt)?.let { "Joined ${date(it.toString())}" },
-                            exp?.let { if (it.isAfter(Instant.now())) "Access ends ${relative(it)}" else "Access ended" },
-                        )
-                        if (meta.isNotEmpty()) Text(
-                            meta.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (exp != null && !exp.isAfter(Instant.now())) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    // Wizarr stores "empty"/"None" when no email was given.
+                    val email = u.email?.takeIf { it.contains('@') }
+                    val exp = wzInstant(u.expires)
+                    val ended = exp != null && !exp.isAfter(Instant.now())
+                    val meta = listOfNotNull(
+                        email,
+                        wzInstant(u.createdAt)?.let { "Joined ${date(it.toString())}" },
+                        exp?.let { if (it.isAfter(Instant.now())) "Access ends ${relative(it)}" else "Access ended" },
+                    )
+                    val server = u.server?.takeIf { it.isNotBlank() }
+                    ServiceListRow(
+                        u.username ?: "User ${u.id}",
+                        supporting = meta.joinToString(" · ").ifEmpty { null },
+                        supportingColor = if (ended) MaterialTheme.colorScheme.error else Color.Unspecified,
+                        trailing = if (server != null) ({ StatusPill(server, StatusKind.Neutral) }) else null,
+                    )
                 }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
-            else -> item("skeleton") { SkeletonRows(6, rowHeight = 40.dp) }
+            else -> item("skeleton") { SkeletonRows(6, rowHeight = 48.dp) }
         }
     }
 }
@@ -493,13 +496,13 @@ private fun CreateInviteSheet(s: ServiceConfig, o: WizarrOverview, onDismiss: ()
     val canCreate = serverIds.isNotEmpty() && !durationError && !busy
 
     ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
-            Text("New invite", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(16.dp))
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).navigationBarsPadding().padding(bottom = Spacing.l)) {
+            Text("New invite", style = MaterialTheme.typography.headlineSmall.emphasized(), modifier = Modifier.semantics { heading() })
+            Spacer(Modifier.height(Spacing.l))
 
             Text("Servers", style = MaterialTheme.typography.titleSmall)
             if (usable.isEmpty()) Text("Wizarr has no verified media server. Add one in Wizarr first.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 usable.forEach { sv ->
                     FilterChip(
                         selected = sv.id in serverIds,
@@ -515,10 +518,10 @@ private fun CreateInviteSheet(s: ServiceConfig, o: WizarrOverview, onDismiss: ()
             }
 
             if (libs.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Spacing.m))
                 Text("Libraries", style = MaterialTheme.typography.titleSmall)
                 Text("None selected gives access to all libraries.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     libs.forEach { l ->
                         FilterChip(
                             selected = l.id in libraryIds,
@@ -529,9 +532,9 @@ private fun CreateInviteSheet(s: ServiceConfig, o: WizarrOverview, onDismiss: ()
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Spacing.m))
             Text("Invite expires", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.s))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 EXPIRY.forEachIndexed { i, (d, label) ->
                     SegmentedButton(
@@ -543,7 +546,7 @@ private fun CreateInviteSheet(s: ServiceConfig, o: WizarrOverview, onDismiss: ()
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Spacing.m))
             OutlinedTextField(
                 value = duration,
                 onValueChange = { v -> if (v.length <= 4 && v.all { it.isDigit() }) duration = v },
@@ -555,7 +558,7 @@ private fun CreateInviteSheet(s: ServiceConfig, o: WizarrOverview, onDismiss: ()
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleRow(unlimited) { unlimited = it }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(AppShapes.inner).toggleRow(unlimited) { unlimited = it }.padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Unlimited uses", style = MaterialTheme.typography.bodyLarge)
                     Text(
@@ -567,13 +570,13 @@ private fun CreateInviteSheet(s: ServiceConfig, o: WizarrOverview, onDismiss: ()
                 Switch(checked = unlimited, onCheckedChange = null)
             }
 
-            error?.let { InlineError(it, Modifier.padding(top = 4.dp)) }
-            Spacer(Modifier.height(12.dp))
+            error?.let { InlineError(it, Modifier.padding(top = Spacing.xs)) }
+            Spacer(Modifier.height(Spacing.m))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(Spacing.s))
                 Button(onClick = { confirming = true }, enabled = canCreate) {
-                    if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                     else Text("Create invite")
                 }
             }
