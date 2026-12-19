@@ -35,6 +35,8 @@ object Spacing {
 
     /** Content never gets wider than this on tablets / landscape (cards keep a readable line length). */
     val maxContentWidth = 840.dp
+    /** Max width of two-column layouts (Home's cards on expanded windows). */
+    val maxContentWidthWide = 1200.dp
 }
 
 /** Named shapes (docs/DESIGN.md "Shape"). */

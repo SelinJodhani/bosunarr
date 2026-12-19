@@ -106,6 +106,10 @@ import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.SegmentedGroup
 import app.bosunarr.ui.design.SegmentedItem
 import app.bosunarr.ui.design.ServiceTile
+import app.bosunarr.ui.design.TileNote
+import app.bosunarr.ui.theme.windowWidth
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.settings.ServiceBadge
@@ -222,6 +226,22 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController, onSumma
     val summary = homeSummary(services.size, checked, offline, dl?.takeIf { it.hasQbit }?.downloading, dl?.takeIf { it.hasArr }?.queue)
     LaunchedEffect(summary) { onSummary(summary) }
 
+    // Health is read here (not only in its section) so a service with errors or warnings can say so on its tile.
+    val showHealth = healthServices.isNotEmpty() && offline < services.size
+    val healthLoader = if (showHealth) rememberHubLoader(hub, "dash:health:${signature(healthServices)}", refreshMs = 60_000) { loadHealth(healthServices) } else null
+    val notes: Map<String, TileNote> = remember(healthLoader?.value) { tileNotes(healthLoader?.value) }
+
+    // Expanded windows (big tablets, desktop): the cards sit in two columns under the services.
+    val twoColumns = windowWidth() >= 840.dp
+    val cards = buildList<@Composable () -> Unit> {
+        if (downloadsLoader != null) add { DownloadsCard(downloadsLoader, media, nav) }
+        if (cleaners.isNotEmpty()) add { CleanupCard(hub, cleaners, nav) }
+        if (media.isNotEmpty()) add { UpNextCard(hub, media, nav) }
+        if (media.isNotEmpty() || jellyfins.isNotEmpty()) add { RecentCard(hub, media, jellyfins, nav) }
+        if (seerrs.isNotEmpty()) add { RequestsCard(hub, seerrs, nav) }
+        if (media.isNotEmpty()) add { DiskCard(hub, media) }
+    }
+
     val scroll = rememberScrollState()
     ScrollToTopOnReselect(scroll)
     HubRefreshBox(hub) {
@@ -229,22 +249,39 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController, onSumma
             Modifier.fillMaxSize().verticalScroll(scroll).padding(top = Spacing.xs, bottom = Spacing.xl),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // On tablets and in landscape the content keeps a readable width instead of stretching edge to edge.
-            Column(Modifier.widthIn(max = Spacing.maxContentWidth).fillMaxWidth()) {
-                ServicesSection(services, statuses, offline, checkError = statusLoader.state.error.takeIf { statusLoader.value == null }, nav)
-                if (healthServices.isNotEmpty() && offline < services.size) HealthSection(hub, healthServices, nav)
+            // On tablets and in landscape the content keeps a readable width instead of stretching edge to edge
+            // (a wider one with two columns of cards on expanded windows).
+            Column(Modifier.widthIn(max = if (twoColumns) Spacing.maxContentWidthWide else Spacing.maxContentWidth).fillMaxWidth()) {
+                ServicesSection(services, statuses, offline, checkError = statusLoader.state.error.takeIf { statusLoader.value == null }, nav, notes)
+                if (healthLoader != null) HealthSection(healthLoader, nav)
                 Spacer(Modifier.height(Spacing.s))
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)) {
-                    if (downloadsLoader != null) DownloadsCard(downloadsLoader, media, nav)
-                    if (cleaners.isNotEmpty()) CleanupCard(hub, cleaners, nav)
-                    if (media.isNotEmpty()) UpNextCard(hub, media, nav)
-                    if (media.isNotEmpty() || jellyfins.isNotEmpty()) RecentCard(hub, media, jellyfins, nav)
-                    if (seerrs.isNotEmpty()) RequestsCard(hub, seerrs, nav)
-                    if (media.isNotEmpty()) DiskCard(hub, media)
+                if (twoColumns) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        cards.chunked(2).let { rows ->
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)) { rows.forEach { it[0]() } }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)) { rows.forEach { r -> r.getOrNull(1)?.invoke() } }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.cardGap)) { cards.forEach { it() } }
                 }
             }
         }
     }
+}
+
+/** Per-service tile notes from the health checks: errors first, then warnings (notices stay off the tiles). */
+private fun tileNotes(health: Health?): Map<String, TileNote> {
+    if (health == null) return emptyMap()
+    return health.issues.groupBy { it.service.id }.mapNotNull { (id, issues) ->
+        val errors = issues.count { it.type == "error" }
+        val warnings = issues.count { it.type == "warning" }
+        when {
+            errors > 0 -> id to TileNote(if (errors == 1) "1 problem" else "$errors problems", StatusKind.Error)
+            warnings > 0 -> id to TileNote(if (warnings == 1) "Needs attention" else "$warnings warnings", StatusKind.Warning)
+            else -> null
+        }
+    }.toMap()
 }
 
 /** Partial failures (some instances answered): one quiet line under the card's data. */
@@ -255,6 +292,9 @@ private fun PartialErrors(errors: List<String>) {
 
 /* ---------------------------------------------------------------- services (Google Home device tiles) */
 
+/** Tiles shown before "Show all": the first six (problems first, then the saved order). */
+private const val FAVOURITE_TILES = 6
+
 @Composable
 private fun ServicesSection(
     services: List<ServiceConfig>,
@@ -262,11 +302,18 @@ private fun ServicesSection(
     offline: Int,
     checkError: String?,
     nav: NavController,
+    notes: Map<String, TileNote>,
 ) {
     val known = services.count { it.id in statuses }
-    // Offline services first, so they're never folded away; otherwise the saved order (no jumps).
-    val ordered = remember(services, statuses) {
-        services.withIndex().sortedWith(compareBy({ if (statuses[it.value.id]?.ok == false) 0 else 1 }, { it.index })).map { it.value }
+    // Services with a problem first (offline, then health errors/warnings), so they're never folded away;
+    // otherwise the saved order, whose first six are the favourites (no jumps).
+    val ordered = remember(services, statuses, notes) {
+        fun rank(s: ServiceConfig) = when {
+            statuses[s.id]?.ok == false -> 0
+            notes[s.id] != null -> 1
+            else -> 2
+        }
+        services.withIndex().sortedWith(compareBy({ rank(it.value) }, { it.index })).map { it.value }
     }
     var showAll by rememberSaveable { mutableStateOf(false) }
 
@@ -282,20 +329,20 @@ private fun ServicesSection(
         },
     )
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.l).animateContentSize()) {
-        // Two tiles across on phones, up to four on wide windows.
-        val columns = (maxWidth / 172.dp).toInt().coerceIn(2, 4)
-        val folded = columns * 3
-        val visible = if (showAll || ordered.size <= folded + 1) ordered else ordered.take(folded)
+        // Two tiles across on phones, three on medium and wider windows (six favourites = two or three tidy rows).
+        val columns = if (maxWidth >= 560.dp) 3 else 2
+        val folded = FAVOURITE_TILES
+        val visible = if (showAll || ordered.size <= folded) ordered else ordered.take(folded)
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             visible.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     row.forEach { s ->
-                        ServiceTile(s, statuses[s.id], onClick = { nav.navigate(ServiceRoute(s.id)) }, modifier = Modifier.weight(1f))
+                        ServiceTile(s, statuses[s.id], onClick = { nav.navigate(ServiceRoute(s.id)) }, modifier = Modifier.weight(1f).fillMaxHeight(), note = notes[s.id])
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            if (ordered.size > folded + 1) {
+            if (ordered.size > folded) {
                 TextButton(onClick = { showAll = !showAll }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Icon(if (showAll) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(Spacing.s))
@@ -324,8 +371,7 @@ private fun ServicesSection(
 /* ---------------------------------------------------------------- health notices */
 
 @Composable
-private fun HealthSection(hub: RefreshHub, services: List<ServiceConfig>, nav: NavController) {
-    val loader = rememberHubLoader(hub, "dash:health:${signature(services)}", refreshMs = 60_000) { loadHealth(services) }
+private fun HealthSection(loader: Loader<Health>, nav: NavController) {
     val h = loader.value
     val errors = h?.issues?.count { it.type == "error" } ?: 0
     val warnings = h?.issues?.count { it.type == "warning" } ?: 0

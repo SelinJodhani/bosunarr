@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -104,49 +106,52 @@ fun ServiceGlyph(type: ServiceType?, modifier: Modifier = Modifier, size: Dp = 4
     }
 }
 
+/** Something wrong with a service that its Home tile should say (healthy services show no status at all). */
+data class TileNote(val text: String, val kind: StatusKind)
+
 /**
- * Google-Home-style device tile for a service: logo in its shape, name, and live state. Tinted (secondary
- * container) when online, error container when unreachable, neutral while the first check runs.
+ * Google-Home-style device tile for a service: the service's own (brand-coloured) logo in its shape and the name.
+ * Healthy is calm: a quiet surfaceContainerHigh tile with the name only. Only when something is wrong does the
+ * tile get a status line and tint with that status role: unreachable (error), or [note] (a warning, an update
+ * in progress…). TalkBack reads "Sonarr, can't reach" / "Sonarr, online".
  */
 @Composable
-fun ServiceTile(service: ServiceConfig, status: ServiceStatus?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ServiceTile(service: ServiceConfig, status: ServiceStatus?, onClick: () -> Unit, modifier: Modifier = Modifier, note: TileNote? = null) {
     val cs = MaterialTheme.colorScheme
-    val st = MaterialTheme.statusColors
-    val online = status?.ok == true
-    val offline = status?.ok == false
-    val container by animateColorAsState(
-        when {
-            offline -> st.error.container
-            online -> cs.secondaryContainer
-            else -> cs.surfaceContainerHigh
-        },
-        label = "serviceTile",
-    )
-    val content = when {
-        offline -> st.error.onContainer
-        online -> cs.onSecondaryContainer
-        else -> cs.onSurface
+    val problem: TileNote? = when {
+        status?.ok == false -> TileNote("Can't reach", StatusKind.Error)
+        else -> note
     }
-    val dot = when {
-        offline -> st.error.color
-        online -> st.online.color
-        else -> cs.outline
+    val role = problem?.let { statusRole(it.kind) }
+    val container by animateColorAsState(role?.container ?: cs.surfaceContainerHigh, label = "serviceTile")
+    val content = role?.onContainer ?: cs.onSurface
+    val spoken = when {
+        problem != null -> "${service.name}, ${problem.text.lowercase()}"
+        status?.ok == true -> "${service.name}, online"
+        else -> service.name
     }
-    val state = when {
-        status == null -> "Checking…"
-        status.ok -> "Online"
-        else -> "Can't reach"
-    }
-    Surface(onClick = onClick, shape = AppShapes.card, color = container, contentColor = content, modifier = modifier.heightIn(min = 72.dp)) {
-        Row(Modifier.padding(start = Spacing.m, end = Spacing.l, top = Spacing.m, bottom = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-            ServiceGlyph(service.serviceType, size = 44.dp)
+    Surface(
+        onClick = onClick,
+        shape = AppShapes.card,
+        color = container,
+        contentColor = content,
+        modifier = modifier.heightIn(min = 72.dp),
+    ) {
+        Row(
+            Modifier.clearAndSetSemantics { contentDescription = spoken }.padding(start = Spacing.m, end = Spacing.l, top = Spacing.m, bottom = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // The logo keeps its brand colours on a neutral shape that lifts off the tile (tinted or not).
+            ServiceGlyph(service.serviceType, size = 44.dp, container = cs.surfaceContainerLowest)
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(service.name, style = MaterialTheme.typography.titleSmall.emphasized(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-                    Spacer(Modifier.width(6.dp))
-                    Text(state, style = MaterialTheme.typography.labelMedium, color = content.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (problem != null && role != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(role.color))
+                        Spacer(Modifier.width(6.dp))
+                        Text(problem.text, style = MaterialTheme.typography.labelMedium, color = content.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
