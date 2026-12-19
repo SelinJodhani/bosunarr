@@ -349,7 +349,13 @@ fun UsenetSelectionBar(controller: UsenetController, all: List<NzbItem>, modifie
 /** Details and actions for one queued job: the full (selectable) name, progress, facts and actions. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NzbItemSheet(item: NzbItem, controller: UsenetController, onDismiss: () -> Unit) {
+fun NzbItemSheet(
+    item: NzbItem,
+    controller: UsenetController,
+    onDismiss: () -> Unit,
+    /** Under the facts (Activity: what the arr knows about this download). */
+    extra: @Composable () -> Unit = {},
+) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var pickPriority by rememberSaveable { mutableStateOf(false) }
@@ -374,6 +380,7 @@ fun NzbItemSheet(item: NzbItem, controller: UsenetController, onDismiss: () -> U
                     item.labels.takeIf { it.isNotEmpty() }?.let { InfoItem("Labels", it.joinToString(", ")) },
                 ),
             )
+            extra()
             Spacer(Modifier.height(Spacing.m))
             ActionGroup(
                 buildList {
