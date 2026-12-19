@@ -108,6 +108,9 @@ fun NotificationLinkEffect(nav: NavController) {
                     launchSingleTop = true
                     restoreState = true
                 }
+                // A widget, tile or notification asks for the tab itself: if the tab's restored stack had a
+                // screen on top (e.g. Settings opened from Activity), drop back to the tab's root.
+                nav.popBackStack(route, inclusive = false)
             } else nav.navigate(route) { launchSingleTop = true }
         }
     }

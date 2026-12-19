@@ -142,6 +142,8 @@ fun AppRoot() {
                 launchSingleTop = true
                 restoreState = true
             }
+            // The Add torrent sheet lives on the Activity tab's root, not on whatever was restored above it.
+            nav.popBackStack(ActivityRoute, inclusive = false)
         }
     }
 
