@@ -184,9 +184,20 @@ private suspend fun loadRecent(s: ServiceConfig): List<Watched> {
     }
 }
 
-private data class JsSession(val key: String, val user: String, val title: String, val subtitle: String?, val device: String, val progress: Float, val paused: Boolean)
+internal data class JsSession(
+    val key: String,
+    val user: String,
+    val title: String,
+    val subtitle: String?,
+    val device: String,
+    val progress: Float,
+    val paused: Boolean,
+    /** Jellyfin's PlayState.PlayMethod ("DirectPlay", "DirectStream", "Transcode"), when sent. */
+    val method: String? = null,
+)
 
-private suspend fun loadJsSessions(s: ServiceConfig): List<JsSession> = coroutineScope {
+/** Jellyfin's playing sessions through Jellystat (also Home's fallback when no Jellyfin/Emby is configured). */
+internal suspend fun loadJsSessions(s: ServiceConfig): List<JsSession> = coroutineScope {
     // /proxy/getSessions works without auth upstream: prove the key first so a wrong key doesn't look fine.
     val check = async { getJson(s, "/api/getLibraries") }
     val raw = async { getJson(s, "/proxy/getSessions") }
@@ -204,6 +215,7 @@ private suspend fun loadJsSessions(s: ServiceConfig): List<JsSession> = coroutin
             device = listOfNotNull(x.sOrNull("Client"), x.sOrNull("DeviceName")).joinToString(" · "),
             progress = if (runtime > 0) (ps["PositionTicks"].n() / runtime).toFloat().coerceIn(0f, 1f) else 0f,
             paused = ps["IsPaused"].s() == "true",
+            method = ps.sOrNull("PlayMethod"),
         )
     }.distinctBy { it.key }
 }
