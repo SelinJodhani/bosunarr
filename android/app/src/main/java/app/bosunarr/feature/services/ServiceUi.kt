@@ -80,6 +80,15 @@ import app.bosunarr.ui.common.rememberLoader
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.theme.statusColors
 import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.common.ServiceStatuses
+import app.bosunarr.ui.design.ServiceGlyph
+import app.bosunarr.ui.design.SegmentedGroup
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import app.bosunarr.ui.theme.emphasized
 import app.bosunarr.ui.theme.tabular
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -204,26 +213,35 @@ fun rememberActionRunner(): ActionRunner {
 
 /* ================================================================ frame + navigation */
 
-/** Standard service screen frame: name, type/version subtitle, back, and an edit action. */
+/**
+ * The one service-screen template (every service: arrs, download clients, media servers, tools, Server): a small
+ * top bar with the service's glyph in its shape, its name and "Type · vX.Y" (from the last connection check unless
+ * the screen passes its own [subtitle]), back, the screen's [actions] and Edit last. The body is centred at a
+ * readable width on tablets. Inside, screens use [ServiceStats] (StatTile row), [SectionCard] / [InfoGroup] for
+ * key–value info, [ActionGroup] for actions, and [CardList] for the scrolling column (FAB padding included).
+ */
 @Composable
 fun ServiceFrame(
     service: ServiceConfig,
     nav: NavController,
-    subtitle: String? = service.serviceType?.label,
+    subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
     floatingActionButton: @Composable () -> Unit = {},
+    contentMaxWidth: Dp = Spacing.maxContentWidth,
     content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
 ) {
+    val version = ServiceStatuses.get(service)?.version
     AppScaffold(
         service.name,
-        subtitle = subtitle,
+        subtitle = subtitle ?: listOfNotNull(service.serviceType?.label, version?.let { "v" + it.removePrefix("v") }).joinToString(" · ").ifBlank { null },
         onBack = { nav.back() },
         actions = {
             actions()
             IconButton(onClick = { nav.navigate(ServiceEditRoute(id = service.id)) }) { Icon(Icons.Rounded.Edit, "Edit service") }
         },
         floatingActionButton = floatingActionButton,
-        titleIcon = { ServiceBadge(service.serviceType, size = 32.dp) },
+        titleIcon = { ServiceGlyph(service.serviceType, size = 36.dp, container = MaterialTheme.colorScheme.surfaceContainerHigh) },
+        contentMaxWidth = contentMaxWidth,
         content = content,
     )
 }
@@ -465,3 +483,74 @@ fun InfoLine(label: String, value: String, modifier: Modifier = Modifier) {
         Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/* ================================================================ service template pieces */
+
+/** One key–value fact for an [InfoGroup]: "Version" → "4.0.11". [onClick] makes it tappable (copy, open). */
+data class InfoItem(val label: String, val value: String, val icon: ImageVector? = null, val onClick: (() -> Unit)? = null)
+
+/**
+ * Key–value facts as a Pixel-Settings segmented group (label as title, value under it), with the standard
+ * 16 dp screen margin. Use instead of hand-rolled label/value rows on service screens.
+ */
+@Composable
+fun InfoGroup(items: List<InfoItem>, modifier: Modifier = Modifier) {
+    if (items.isEmpty()) return
+    SegmentedGroup(modifier.padding(horizontal = Spacing.l)) {
+        items.forEach { i -> row(i.label, supporting = i.value, icon = i.icon, onClick = i.onClick) }
+    }
+}
+
+/** One action of an [ActionGroup] ("Search missing", "Restart"). [busy] disables it while it runs. */
+data class ServiceAction(
+    val label: String,
+    val icon: ImageVector? = null,
+    val busy: Boolean = false,
+    val destructive: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * A service's actions in one consistent place: tonal buttons that wrap onto as many lines as needed, on the
+ * standard card, with an optional [title]. Destructive actions are outlined in the error colour (and should
+ * confirm with a ConfirmSheet).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ActionGroup(actions: List<ServiceAction>, modifier: Modifier = Modifier, title: String? = "Actions", icon: ImageVector? = null) {
+    if (actions.isEmpty()) return
+    val content: @Composable ColumnScope.() -> Unit = {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.l),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            actions.forEach { a ->
+                val inner: @Composable RowScope.() -> Unit = {
+                    if (a.icon != null) {
+                        Icon(a.icon, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(Spacing.s))
+                    }
+                    Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (a.destructive) {
+                    OutlinedButton(
+                        onClick = a.onClick,
+                        enabled = !a.busy,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        content = inner,
+                    )
+                } else {
+                    FilledTonalButton(onClick = a.onClick, enabled = !a.busy, modifier = Modifier.heightIn(min = 48.dp), content = inner)
+                }
+            }
+        }
+    }
+    if (title != null) SectionCard(title, modifier, icon = icon, content = content)
+    else Column(modifier.fillMaxWidth().padding(vertical = Spacing.xs), content = content)
+}
+
+/** The service's headline numbers: a [StatRow] of [StatTile]s with the standard margins. */
+@Composable
+fun ServiceStats(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = StatRow(modifier, content)

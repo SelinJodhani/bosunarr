@@ -52,6 +52,8 @@ import app.bosunarr.ui.common.AppScaffold
 import app.bosunarr.ui.common.LocalTopBarState
 import app.bosunarr.ui.common.MessageBox
 import app.bosunarr.ui.common.back
+import app.bosunarr.ui.design.fabContentPadding
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.serialization.Serializable
 import app.bosunarr.feature.cleanuparr.CleanuparrServiceScreen
 import app.bosunarr.feature.tdarr.TdarrServiceScreen
@@ -126,7 +128,8 @@ fun TabbedBody(tabs: List<String>, modifier: Modifier = Modifier, content: @Comp
 fun CardList(modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     LazyColumn(
         modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp, bottom = 32.dp),
+        // Bottom: clear of an extended FAB (service screens with one) and the gesture bar.
+        contentPadding = fabContentPadding(top = Spacing.m),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
     )

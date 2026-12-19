@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.ui.design.ConfirmSheet
 import app.bosunarr.ui.design.LoadingState
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.fabContentPadding
@@ -453,6 +454,7 @@ fun Tag(text: String, modifier: Modifier = Modifier, container: Color = Material
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable (() -> Unit)? = null) =
     SectionHeader(text, modifier.padding(top = 12.dp), trailing = trailing)
 
+/** Confirmation before an action; the design-system [ConfirmSheet] (one style everywhere). */
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -461,18 +463,7 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = text?.let { { Text(it) } },
-        confirmButton = {
-            if (destructive) Button(onClick = { onConfirm(); onDismiss() }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text(confirm) }
-            else Button(onClick = { onConfirm(); onDismiss() }) { Text(confirm) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
+) = ConfirmSheet(title = title, confirm = confirm, onConfirm = onConfirm, onDismiss = onDismiss, text = text, destructive = destructive)
 
 /** Padding for scrolling content so the last item clears the FAB (see also [fabContentPadding]). */
 val ListPadding = PaddingValues(bottom = Spacing.fabClearance)
