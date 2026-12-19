@@ -23,9 +23,18 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceHeader
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.feature.services.ServiceStatsSkeleton
+import app.bosunarr.ui.common.plural
+import app.bosunarr.ui.design.PosterThumb
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.feature.services.warnColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,13 +102,14 @@ fun PlexServiceScreen(s: ServiceConfig, nav: NavController) {
     // Stopping streams is a Plex Pass feature: hide the button only when the server says it has no Plex Pass.
     val canStop = info?.plexPass != false
 
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, shortPlexVersion(info?.version)?.let { "v$it" }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             CardList {
+                item("header") { ServiceHeader() }
                 item("stats") {
                     val o = overview.value
                     if (o == null) {
-                        if (overview.state.error == null) ServiceStats { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.inner) } }
+                        if (overview.state.error == null) ServiceStatsSkeleton(3)
                     } else {
                         val shows = o.libraries.filter { it.section.type == "show" }
                         val tiles = buildList {
@@ -115,14 +125,33 @@ fun PlexServiceScreen(s: ServiceConfig, nav: NavController) {
                         }
                     }
                 }
+                item("actions") {
+                    val libs = overview.value?.libraries
+                    val scanning = libs?.count { it.section.refreshing } ?: 0
+                    ActionGroup(
+                        listOf(
+                            ServiceAction(
+                                "Scan all libraries",
+                                Icons.Rounded.Refresh,
+                                busy = runner.isBusy("plex:${s.id}:scan:all"),
+                                supporting = when {
+                                    libs == null -> null
+                                    scanning > 0 -> "${plural(scanning, "library", "libraries")} scanning"
+                                    else -> plural(libs.size, "library", "libraries")
+                                },
+                            ) {
+                                confirm = PlexConfirm.Scan(null, null)
+                            },
+                        ),
+                    )
+                }
                 item("sessions") {
                     val n = sessions.value?.size
-                    SectionCard("Now playing", icon = Icons.Rounded.Tv, trailing = {
-                        if (n != null && n > 0) StatusPill(n.toString(), StatusKind.Info, Modifier.padding(end = Spacing.s))
-                    }) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Now playing", supporting = n?.takeIf { it > 0 }?.let { plural(it, "stream") })
                         CardLoad(sessions, placeholder = { SkeletonRows(1, rowHeight = 72.dp) }) { list ->
                             if (list.isEmpty()) CardEmpty("Nobody is watching right now")
-                            else SegmentedGroup(Modifier.padding(horizontal = Spacing.s)) {
+                            else SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
                                 list.forEach { np ->
                                     item { shape ->
                                         val id = np.sessionId
@@ -139,17 +168,9 @@ fun PlexServiceScreen(s: ServiceConfig, nav: NavController) {
                         }
                     }
                 }
-                item("actions") {
-                    ActionGroup(
-                        listOf(
-                            ServiceAction("Scan all libraries", Icons.Rounded.Refresh, busy = runner.isBusy("plex:${s.id}:scan:all")) {
-                                confirm = PlexConfirm.Scan(null, null)
-                            },
-                        ),
-                    )
-                }
                 item("recent") {
-                    SectionCard("Recently added", icon = Icons.Rounded.NewReleases) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Recently added")
                         CardLoad(recent, placeholder = {
                             Row(Modifier.padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                                 repeat(4) { SkeletonBox(Modifier.width(96.dp).height(144.dp), AppShapes.poster) }
@@ -165,40 +186,30 @@ fun PlexServiceScreen(s: ServiceConfig, nav: NavController) {
                     }
                 }
                 item("libraries") {
-                    SectionCard("Libraries", icon = Icons.Rounded.VideoLibrary) {
-                        CardLoad(overview, placeholder = { SkeletonRows(3, rowHeight = 28.dp) }) { o ->
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Libraries", supporting = "Tap a library to scan just that one")
+                        CardLoad(overview, placeholder = { SkeletonRows(3) }) { o ->
                             if (o.libraries.isEmpty()) CardEmpty("No libraries yet")
-                            val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            o.libraries.forEach { l ->
-                                val sec = l.section
-                                val busy = sec.refreshing || runner.isBusy("plex:${s.id}:scan:${sec.key}")
-                                ListItem(
-                                    headlineContent = { Text(sec.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    supportingContent = {
-                                        Text(
-                                            listOfNotNull(
-                                                l.count?.let { "${count(it)} ${libraryNoun(sec.type, it)}" },
-                                                l.episodes?.let { "${count(it)} episodes" },
-                                            ).joinToString(" · ").ifBlank { libraryNoun(sec.type, null) },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingContent = {
-                                        if (sec.refreshing) StatusPill("Scanning", StatusKind.Info)
-                                        else Icon(Icons.Rounded.Refresh, "Scan ${sec.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    },
-                                    colors = colors,
-                                    modifier = Modifier.clickable(enabled = !busy) { confirm = PlexConfirm.Scan(sec.key, sec.title) },
-                                )
-                            }
-                            if (o.libraries.isNotEmpty()) {
-                                Text(
-                                    "Tap a library to scan just that one.",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
-                                )
+                            SegmentedColumn {
+                                o.libraries.forEachIndexed { i, l ->
+                                    val sec = l.section
+                                    val busy = sec.refreshing || runner.isBusy("plex:${s.id}:scan:${sec.key}")
+                                    ServiceListRow(
+                                        sec.title,
+                                        supporting = listOfNotNull(
+                                            l.count?.let { "${count(it)} ${libraryNoun(sec.type, it)}" },
+                                            l.episodes?.let { "${count(it)} episodes" },
+                                            if (sec.refreshing) "Scanning" else null,
+                                        ).joinToString(" · ").ifBlank { libraryNoun(sec.type, null) },
+                                        shape = segmentShape(i, o.libraries.size),
+                                        onClick = if (busy) null else ({ confirm = PlexConfirm.Scan(sec.key, sec.title) }),
+                                        leading = { RowIcon(Icons.Rounded.VideoLibrary) },
+                                        trailing = {
+                                            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                            else Icon(Icons.Rounded.Refresh, "Scan ${sec.title}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -207,10 +218,11 @@ fun PlexServiceScreen(s: ServiceConfig, nav: NavController) {
                     val o = overview.value
                     if (o != null) {
                         Column {
-                            SectionHeader("Server")
+                            SectionHeader("About")
                             InfoGroup(
                                 listOfNotNull(
                                     InfoItem("Name", o.info.name ?: s.name, icon = Icons.Rounded.Dns),
+                                    shortPlexVersion(o.info.version)?.let { InfoItem("Version", it) },
                                     o.info.platform?.let { InfoItem("System", it) },
                                     o.info.owner?.let { InfoItem("Owner", it) },
                                     if (o.info.plexPass == true) InfoItem("Plex Pass", "Active") else null,
@@ -299,26 +311,26 @@ private fun PlexSessionRow(
             active = !np.paused,
             onClick = onToggle,
             leading = {
-                ServiceImage(s, np.poster, Modifier.size(40.dp).clip(MaterialTheme.shapes.small), contentDescription = null, placeholderIcon = Icons.Rounded.Tv)
+                PosterThumb(s, np.poster)
             },
             trailing = stopButton,
         )
         if (open) {
             Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 if (np.device.isNotBlank()) {
-                    Text(np.device, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(np.device, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    Tag(
+                Text(
+                    listOfNotNull(
                         np.decision.label,
-                        container = if (transcode) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                        content = if (transcode) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    np.hw?.let { Tag("Hardware ($it)") }
-                    np.location?.let { Tag(it) }
-                    np.bandwidthKbps?.takeIf { it > 0 }?.let { Tag("%.1f Mbps".format(it / 1000.0)) }
-                }
-                np.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                        np.hw?.let { "Hardware ($it)" },
+                        np.location,
+                        np.bandwidthKbps?.takeIf { it > 0 }?.let { "%.1f Mbps".format(it / 1000.0) },
+                    ).joinToString(" · "),
+                    style = MaterialTheme.typography.rowMeta,
+                    color = if (transcode) warnColor() else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                np.detail?.let { Text(it, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis) }
             }
         }
     }

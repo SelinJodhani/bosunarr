@@ -18,9 +18,17 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import app.bosunarr.feature.services.HealthCheck
+import app.bosunarr.feature.services.HealthGroup
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.feature.services.ServiceStatsSkeleton
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SegmentedItem
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -108,16 +116,11 @@ private fun gb(v: Double) = String.format(Locale.getDefault(), "%.1f", v)
 
 private fun num(n: Int) = String.format(Locale.getDefault(), "%,d", n)
 
-/** Transparent list rows inside a section card (the card is the container). */
-@Composable
-private fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
-
 @Composable
 fun TdarrServiceScreen(s: ServiceConfig, nav: NavController) {
     val hub = rememberRefreshHub()
     val status = rememberHubLoader(hub, "svc:td:${s.id}:status", refreshMs = 10 * 60_000) { tdStatus(s) }
-    val version = status.value?.version
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { "v$it" }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             TabbedBody(listOf("Overview", "Nodes", "Libraries", "Queue")) { tab ->
                 when (tab) {
@@ -139,13 +142,8 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub, status: Loader<TdStat
     val nodes = rememberHubLoader(hub, "svc:td:${s.id}:nodes", refreshMs = LIVE_MS, staleMs = LIVE_MS) { tdNodes(s) }
     CardList {
         item("stats") {
-            CardLoad(stats, placeholder = { ServiceStats { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.inner) } } }) { st ->
+            CardLoad(stats, placeholder = { ServiceStatsSkeleton(3) }) { st ->
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                    ServiceStats {
-                        StatTile("Files", num(st.files), Modifier.weight(1f))
-                        StatTile("Transcodes", num(st.transcodes), Modifier.weight(1f))
-                        StatTile("Health checks", num(st.healthChecks), Modifier.weight(1f))
-                    }
                     ServiceStats {
                         StatTile("In queue", num(st.queue), Modifier.weight(1f))
                         StatTile("Errors", num(st.errors), Modifier.weight(1f), tint = if (st.errors > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
@@ -153,29 +151,40 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub, status: Loader<TdStat
                     }
                     Text(
                         listOfNotNull(
+                            plural(st.files, "file"),
+                            plural(st.transcodes, "transcode"),
+                            plural(st.healthChecks, "health check"),
                             "${plural(st.transcodeQueue, "file")} to transcode",
                             "${plural(st.healthQueue, "file")} to health-check",
                             st.hold.takeIf { it > 0 }?.let { "$it on hold" },
-                            st.transcodeErrors.takeIf { it > 0 }?.let { plural(it, "transcode error") },
-                            st.healthErrors.takeIf { it > 0 }?.let { plural(it, "failed health check") },
                         ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.rowMeta,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.l),
+                        modifier = Modifier.padding(horizontal = Spacing.titleInset),
                     )
                 }
             }
         }
+        val st = stats.value
+        val info = status.value
+        if (st != null || info != null) item("health") {
+            HealthGroup(
+                listOfNotNull(
+                    if (info != null && !info.healthy) HealthCheck("error", "Tdarr reports its status as " + (info.status ?: "unknown")) else null,
+                    st?.transcodeErrors?.takeIf { it > 0 }?.let { HealthCheck("warning", plural(it, "transcode error")) },
+                    st?.healthErrors?.takeIf { it > 0 }?.let { HealthCheck("warning", plural(it, "failed health check")) },
+                ),
+            )
+        }
         item("working") {
             val busy = nodes.value.orEmpty().flatMap { n -> n.busy.map { n to it } }
-            SectionCard("Working now", icon = Icons.Rounded.Speed, trailing = {
-                if (busy.isNotEmpty()) StatusPill(busy.size.toString(), StatusKind.Info, Modifier.padding(end = Spacing.s))
-            }) {
-                CardLoad(nodes, placeholder = { SkeletonRows(2, rowHeight = 56.dp) }) { list ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Working now", supporting = busy.size.takeIf { it > 0 }?.let { plural(it, "worker") })
+                CardLoad(nodes, placeholder = { SkeletonRows(2) }) { list ->
                     when {
                         list.isEmpty() -> CardEmpty("No nodes are connected")
                         busy.isEmpty() -> CardEmpty(if (list.all { it.paused }) "Every node is paused" else "All workers are idle")
-                        else -> SegmentedGroup(Modifier.padding(horizontal = Spacing.s)) {
+                        else -> SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
                             busy.forEach { (node, w) ->
                                 item { shape -> WorkerRow(w, shape, node = node.name.takeIf { list.size > 1 }) }
                             }
@@ -184,19 +193,16 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub, status: Loader<TdStat
                 }
             }
         }
-        item("server") {
+        if (info != null) item("server") {
             Column {
-                SectionHeader("Server")
-                CardLoad(status, placeholder = { SkeletonRows(2, rowHeight = 48.dp) }) { st ->
-                    InfoGroup(
-                        listOfNotNull(
-                            st.version?.let { InfoItem("Version", it, icon = Icons.Rounded.Dns) },
-                            st.os?.let { InfoItem("System", it.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) }) },
-                            st.uptimeSeconds?.let { InfoItem("Running for", eta(it)) },
-                            if (!st.healthy && st.status != null) InfoItem("Status", st.status.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) }) else null,
-                        ),
-                    )
-                }
+                SectionHeader("About")
+                InfoGroup(
+                    listOfNotNull(
+                        info.version?.let { InfoItem("Version", it, icon = Icons.Rounded.Dns) },
+                        info.os?.let { InfoItem("System", it.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) }) },
+                        info.uptimeSeconds?.let { InfoItem("Running for", eta(it)) },
+                    ),
+                )
             }
         }
     }
@@ -236,21 +242,17 @@ private fun NodesTab(s: ServiceConfig, hub: RefreshHub) {
     var ask by remember { mutableStateOf<PauseAsk?>(null) }
     CardList {
         item("all") {
-            SectionCard("All nodes", icon = Icons.Rounded.Dns) {
-                CardLoad(pausedAll, placeholder = { SkeletonRows(1, rowHeight = 20.dp) }) { paused ->
-                    Text(
-                        if (paused) "Paused in Tdarr: no node starts new work until you resume."
-                        else "Running. Pausing stops every node from starting new work; files already in progress finish.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (paused) warnColor() else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
-                    )
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Quick actions")
+                CardLoad(pausedAll, placeholder = { SkeletonRows(1) }) { paused ->
                     ActionGroup(
                         listOf(
                             ServiceAction(
-                                if (paused) "Resume all" else "Pause all",
+                                if (paused) "Resume all nodes" else "Pause all nodes",
                                 if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                 busy = runner.isBusy("td:${s.id}:pauseall"),
+                                supporting = if (paused) "Paused in Tdarr: no node starts new work until you resume"
+                                else "Files already in progress finish",
                             ) { ask = PauseAsk(null, !paused) },
                         ),
                         title = null,
@@ -260,9 +262,15 @@ private fun NodesTab(s: ServiceConfig, hub: RefreshHub) {
         }
         val list = nodes.value
         if (list == null) item("load") {
-            SectionCard("Nodes", icon = Icons.Rounded.Memory) { CardLoad(nodes, placeholder = { SkeletonRows(3, rowHeight = 56.dp) }) {} }
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Nodes")
+                CardLoad(nodes, placeholder = { SkeletonRows(3) }) {}
+            }
         } else if (list.isEmpty()) item("none") {
-            SectionCard("Nodes", icon = Icons.Rounded.Memory) { CardEmpty("No nodes are connected to this server") }
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Nodes")
+                CardEmpty("No nodes are connected to this server")
+            }
         } else list.forEach { node ->
             item("node:${node.id}") { NodeCard(node, busy = runner.isBusy("td:${s.id}:pause:${node.id}"), onToggle = { ask = PauseAsk(node, !node.paused) }) }
         }
@@ -292,25 +300,33 @@ private fun NodesTab(s: ServiceConfig, hub: RefreshHub) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NodeCard(node: TdNode, busy: Boolean, onToggle: () -> Unit) {
-    SectionCard(node.name, icon = Icons.Rounded.Memory, trailing = {
-        if (busy) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
-        else TextButton(onClick = onToggle) { Text(if (node.paused) "Resume" else "Pause") }
-    }) {
-        Column(Modifier.padding(horizontal = Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                if (node.paused) StatusPill("Paused", StatusKind.Warning)
-                node.cpuPercent?.let { Tag("CPU ${it.toInt()}%") }
-                if (node.memUsedGb != null && node.memTotalGb != null) Tag("RAM ${gb(node.memUsedGb)} of ${gb(node.memTotalGb)} GB")
-            }
-            val details = listOfNotNull(limitsLine(node.limits), node.address).joinToString(" · ")
-            if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(node.name, trailing = {
+            if (busy) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
+            else TextButton(onClick = onToggle) { Text(if (node.paused) "Resume" else "Pause") }
+        })
+        val load = listOfNotNull(
+            node.cpuPercent?.let { "CPU ${it.toInt()}%" },
+            if (node.memUsedGb != null && node.memTotalGb != null) "RAM ${gb(node.memUsedGb)} of ${gb(node.memTotalGb)} GB" else null,
+        ).joinToString(" · ")
+        val details = listOfNotNull(limitsLine(node.limits), node.address).joinToString(" · ")
         val busyWorkers = node.busy
-        if (busyWorkers.isEmpty()) CardEmpty(if (node.paused) "Paused, nothing in progress" else "Idle")
-        else SegmentedGroup(Modifier.padding(start = Spacing.s, end = Spacing.s, top = Spacing.s)) {
+        SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
+            item { shape ->
+                SegmentedItem(
+                    load.ifEmpty { if (busyWorkers.isEmpty()) "Idle" else plural(busyWorkers.size, "worker") + " busy" },
+                    shape,
+                    supporting = listOfNotNull(
+                        if (busyWorkers.isEmpty()) (if (node.paused) "Paused, nothing in progress" else "Idle") else null,
+                        details.ifEmpty { null },
+                    ).joinToString(" · ").ifEmpty { null },
+                    icon = Icons.Rounded.Memory,
+                    trailing = if (node.paused) ({ StatusPill("Paused", StatusKind.Warning) }) else null,
+                    supportingLines = 2,
+                )
+            }
             busyWorkers.forEach { w -> item { shape -> WorkerRow(w, shape) } }
         }
     }
@@ -323,43 +339,37 @@ private fun LibrariesTab(s: ServiceConfig, hub: RefreshHub) {
     val libs = rememberHubLoader(hub, "svc:td:${s.id}:libraries", refreshMs = 60_000) { tdLibraries(s) }
     CardList {
         item("libs") {
-            SectionCard("Libraries", icon = Icons.Rounded.VideoLibrary) {
-                CardLoad(libs, placeholder = { SkeletonRows(3, rowHeight = 64.dp) }) { list ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Libraries")
+                CardLoad(libs, placeholder = { SkeletonRows(3) }) { list ->
                     if (list.isEmpty()) CardEmpty("No libraries set up in Tdarr")
-                    val colors = rowColors()
-                    list.forEach { lib ->
-                        ListItem(
-                            headlineContent = { Text(lib.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = {
-                                if (!lib.loaded) Text("Counts unavailable")
-                                else LibraryCounts(lib)
-                            },
-                            colors = colors,
-                        )
+                    SegmentedColumn {
+                        list.forEachIndexed { i, lib ->
+                            ServiceListRow(
+                                lib.name,
+                                supporting = if (!lib.loaded) "Counts unavailable" else listOfNotNull(
+                                    plural(lib.files ?: 0, "file"),
+                                    lib.savedGb?.takeIf { it != 0.0 }?.let(::savedLabel),
+                                    lib.queued.takeIf { it > 0 }?.let { "$it queued" },
+                                    lib.transcoded.takeIf { it > 0 }?.let { "$it transcoded" },
+                                    lib.notRequired.takeIf { it > 0 }?.let { "$it not required" },
+                                ).joinToString(" · "),
+                                shape = segmentShape(i, list.size),
+                                leading = { RowIcon(Icons.Rounded.VideoLibrary) },
+                                trailing = if (lib.loaded && lib.errors > 0) ({ StatusPill(plural(lib.errors, "error"), StatusKind.Error) }) else null,
+                                below = if (lib.loaded && lib.codecs.isNotEmpty()) ({
+                                    Text(
+                                        lib.codecs.take(4).joinToString(" · ") { (c, n) -> "${c.uppercase(Locale.ROOT)} $n" },
+                                        style = MaterialTheme.typography.rowMeta,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = Spacing.xxs),
+                                    )
+                                }) else null,
+                            )
+                        }
                     }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LibraryCounts(lib: TdLibrary) {
-    Column {
-        Text(listOfNotNull(plural(lib.files ?: 0, "file"), lib.savedGb?.takeIf { it != 0.0 }?.let(::savedLabel)).joinToString(" · "))
-        FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            if (lib.queued > 0) StatusPill("${lib.queued} queued", StatusKind.Info)
-            if (lib.transcoded > 0) Tag("${lib.transcoded} transcoded")
-            if (lib.notRequired > 0) Tag("${lib.notRequired} not required")
-            if (lib.errors > 0) StatusPill(plural(lib.errors, "error"), StatusKind.Error)
-        }
-        if (lib.codecs.isNotEmpty()) {
-            Text(
-                lib.codecs.take(4).joinToString(" · ") { (c, n) -> "${c.uppercase(Locale.ROOT)} $n" },
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(top = Spacing.xs),
-            )
         }
     }
 }
@@ -375,37 +385,35 @@ private fun QueueTab(s: ServiceConfig, hub: RefreshHub) {
     CardList {
         item("tables") {
             FilterChipRow {
-                TdTable.entries.forEach { t -> FilterChip(selected = table == t, onClick = { table = t; limit = 30 }, label = { Text(t.label) }) }
+                TdTable.entries.forEach { t -> AppFilterChip(selected = table == t, onClick = { table = t; limit = 30 }, label = t.label) }
             }
         }
         item("files") {
             val errors = table == TdTable.TranscodeErrors || table == TdTable.HealthErrors
-            SectionCard(table.label, icon = Icons.Rounded.Movie, trailing = {
-                files.value?.total?.takeIf { it > 0 }?.let { StatusPill(num(it), StatusKind.Neutral, Modifier.padding(end = Spacing.s)) }
-            }) {
-                CardLoad(files, placeholder = { SkeletonRows(6, rowHeight = 52.dp) }) { page ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader(table.label, supporting = files.value?.total?.takeIf { it > 0 }?.let { plural(it, "file") })
+                CardLoad(files, placeholder = { SkeletonRows(6) }) { page ->
                     if (page.items.isEmpty()) CardEmpty(table.empty)
-                    val colors = rowColors()
-                    page.items.forEach { f ->
-                        ListItem(
-                            headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = {
-                                Column {
-                                    f.folder?.let { Text(it, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                        if (errors) {
-                                            val what = if (table == TdTable.TranscodeErrors) f.transcode else f.health
-                                            what?.let { StatusPill(it, StatusKind.Error) }
-                                        }
-                                        f.codec?.let { Tag(it.uppercase(Locale.ROOT)) }
-                                        f.resolution?.let { Tag(it) }
-                                        f.container?.let { Tag(it) }
-                                        f.sizeBytes?.let { Tag(bytes(it)) }
-                                    }
-                                }
-                            },
-                            colors = colors,
-                        )
+                    SegmentedColumn {
+                        page.items.forEachIndexed { i, f ->
+                            val what = if (!errors) null else if (table == TdTable.TranscodeErrors) f.transcode else f.health
+                            val folder = f.folder
+                            ServiceListRow(
+                                f.name,
+                                supporting = listOfNotNull(
+                                    f.codec?.uppercase(Locale.ROOT),
+                                    f.resolution,
+                                    f.container,
+                                    f.sizeBytes?.let { bytes(it) },
+                                ).joinToString(" · ").ifEmpty { null },
+                                shape = segmentShape(i, page.items.size),
+                                leading = { RowIcon(Icons.Rounded.Movie) },
+                                trailing = if (what != null) ({ StatusPill(what, StatusKind.Error) }) else null,
+                                below = if (folder != null) ({
+                                    Text(folder, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }) else null,
+                            )
+                        }
                     }
                     if (page.items.size < page.total) {
                         OutlinedButton(onClick = { limit += 30 }, modifier = Modifier.fillMaxWidth().padding(Spacing.l)) {

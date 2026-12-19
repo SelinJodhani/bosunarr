@@ -44,6 +44,11 @@ import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.plural
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Color
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
@@ -168,7 +173,7 @@ fun BazarrServiceScreen(s: ServiceConfig, nav: NavController) {
     val hub = rememberRefreshHub()
     val overview = rememberHubLoader(hub, "svc:bazarr:${s.id}") { loadBazarr(s) }
     val version = overview.value?.version
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { "v" + it.removePrefix("v") }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             TabbedBody(listOf("Wanted", "History", "Status")) { tab ->
                 when (tab) {
@@ -260,42 +265,44 @@ private fun WantedTab(s: ServiceConfig, hub: RefreshHub, overview: Loader<Bazarr
 
     ServiceRowList {
         item("stats") {
-            Column(Modifier.padding(top = Spacing.s)) {
-                if (o == null) { if (overview.state.error == null) ServiceStatsSkeleton(2) }
-                else ServiceStats {
-                    // Bazarr's badges count missing languages, not items.
-                    StatTile("Episode subtitles missing", o.wantedEpisodes.toString(), Modifier.weight(1f))
-                    StatTile("Movie subtitles missing", o.wantedMovies.toString(), Modifier.weight(1f))
-                }
+            if (o == null) { if (overview.state.error == null) ServiceStatsSkeleton(3) }
+            else ServiceStats {
+                // Bazarr's badges count missing languages, not items.
+                val throttled = o.providers.count { it.status != null && it.status != "Good" }
+                StatTile("Episode subtitles missing", o.wantedEpisodes.toString(), Modifier.weight(1f))
+                StatTile("Movie subtitles missing", o.wantedMovies.toString(), Modifier.weight(1f))
+                StatTile("Providers throttled", throttled.toString(), Modifier.weight(1f), tint = if (throttled > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
             }
         }
-        item("switch") { KindSwitch(kind, { kind = it }) }
         item("searchall") {
             val busy = runner.isBusy("bazarr:${s.id}:all:${kind.name}")
+            val total = page?.total ?: 0
             ActionGroup(
                 listOf(
-                    ServiceAction("Search all wanted ${kind.label.lowercase()}", Icons.Rounded.Search, busy = busy || (page?.total ?: 0) <= 0) { confirmAll = true },
+                    ServiceAction(
+                        "Search all wanted ${kind.label.lowercase()}", Icons.Rounded.Search,
+                        busy = busy || total <= 0,
+                        supporting = page?.let { if (total == 0) "Nothing missing" else plural(total, kind.label.lowercase().removeSuffix("s")) },
+                    ) { confirmAll = true },
                 ),
-                title = null,
             )
         }
+        item("switch") { KindSwitch(kind, { kind = it }) }
         when {
             page != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
                 if (page.rows.isEmpty()) item("empty") { EmptyState(Icons.Rounded.CheckCircle, "Smooth sailing", Modifier.fillParentMaxSize(), hint = "No ${kind.label.lowercase()} are missing subtitles.", scene = SeaScene.SmoothSailing) }
                 else item("count") {
-                    Text(
-                        if (page.total > page.rows.size) "Showing ${page.rows.size} of ${page.total}" else plural(page.total, kind.label.lowercase().removeSuffix("s")),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
-                    )
+                    SectionHeader(if (page.total > page.rows.size) "Wanted · showing ${page.rows.size} of ${page.total}" else "Wanted")
                 }
-                items(page.rows, key = { it.key }) { r ->
+                itemsIndexed(page.rows, key = { _, it -> it.key }) { i, r ->
                     val busyKey = "bazarr:${s.id}:one:${r.key}"
                     ServiceListRow(
                         r.title,
-                        supporting = r.subtitle,
+                        modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.segmentGap),
+                        supporting = listOfNotNull(r.subtitle, r.missing.joinToString(", ") { langLabel(it) }.ifBlank { null }).joinToString(" · "),
+                        leading = { RowIcon(Icons.Rounded.Subtitles) },
+                        shape = segmentShape(i, page.rows.size),
                         trailing = {
                             if (runner.isBusy(busyKey)) CircularProgressIndicator(Modifier.padding(Spacing.m).size(24.dp), strokeWidth = 2.dp)
                             else IconButton(onClick = {
@@ -303,16 +310,11 @@ private fun WantedTab(s: ServiceConfig, hub: RefreshHub, overview: Loader<Bazarr
                                 runner.run(busyKey, after = { loader.refresh(); overview.refresh() }) { searchOne(s, kind, r) }
                             }) { Icon(Icons.Rounded.Search, "Search subtitles for ${r.title}") }
                         },
-                        below = {
-                            FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                r.missing.forEach { l -> Tag(langLabel(l)) }
-                            }
-                        },
                     )
                 }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
-            else -> item("skeleton") { SkeletonRows(6, rowHeight = 56.dp, modifier = Modifier.padding(top = Spacing.s)) }
+            else -> item("skeleton") { SkeletonRows(6, modifier = Modifier.padding(top = Spacing.s)) }
         }
     }
 
@@ -368,27 +370,19 @@ private fun BzHistoryTab(s: ServiceConfig, hub: RefreshHub) {
             rows != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
                 if (rows.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Subtitles, "No subtitle history yet", Modifier.fillParentMaxSize(), hint = "Downloaded and upgraded subtitles show up here.", scene = SeaScene.Logbook) }
-                items(rows, key = { it.key }) { r ->
+                itemsIndexed(rows, key = { _, it -> it.key }) { i, r ->
                     ServiceListRow(
-                        r.title,
-                        supporting = r.subtitle,
-                        trailing = if (r.time != null) ({ Text(r.time.orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 1) }) else null,
-                        below = {
-                            Row(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                                StatusPill(r.action, if (r.action == "Deleted") StatusKind.Error else StatusKind.Info)
-                                r.language?.let { Tag(langLabel(it)) }
-                                Text(
-                                    listOfNotNull(r.provider, r.score?.let { "score $it" }).joinToString(" · "),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
+                        listOfNotNull(r.title, r.subtitle).joinToString(" · "),
+                        modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.segmentGap),
+                        supporting = listOfNotNull(r.action, r.language?.let { langLabel(it) }, r.provider, r.score?.let { "score $it" }, r.time).joinToString(" · "),
+                        supportingColor = if (r.action == "Deleted") MaterialTheme.colorScheme.error else Color.Unspecified,
+                        leading = { RowIcon(Icons.Rounded.Subtitles) },
+                        shape = segmentShape(i, rows.size),
                     )
                 }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
-            else -> item("skeleton") { SkeletonRows(6, rowHeight = 56.dp) }
+            else -> item("skeleton") { SkeletonRows(6) }
         }
     }
 }
@@ -410,9 +404,60 @@ private fun BzStatusTab(s: ServiceConfig, loader: Loader<BazarrOverview>) {
                 StatTile("Health issues", o.health.size.toString(), Modifier.weight(1f), tint = if (o.health.isNotEmpty()) warnColor() else MaterialTheme.colorScheme.onSurface)
             }
         }
+        if (throttled > 0) item("actions") {
+            ActionGroup(
+                listOf(
+                    ServiceAction(
+                        "Reset throttled providers", Icons.Rounded.RestartAlt,
+                        busy = runner.isBusy("bazarr:${s.id}:reset"),
+                        supporting = plural(throttled, "provider") + " throttled",
+                    ) { confirmReset = true },
+                ),
+            )
+        }
+        item("health") {
+            if (o == null) Column { SectionHeader("Health"); CardLoad(loader, placeholder = { SkeletonRows(1) }) {} }
+            else HealthGroup(o.health.map { h -> HealthCheck("warning", h.issue.orEmpty(), source = h.`object`) })
+        }
+        if (o != null) item("connections") {
+            val rows = listOfNotNull(o.sonarrSignalr?.let { "Sonarr" to it }, o.radarrSignalr?.let { "Radarr" to it })
+            RowGroup("Live connections") {
+                if (rows.isEmpty()) row("No connections", supporting = "Bazarr reports no Sonarr or Radarr connection", icon = Icons.Rounded.Cable)
+                rows.forEach { (name, v) ->
+                    // badges.py: "LIVE" (or "" when the live badge is hidden) when connected, "DOWN" when not.
+                    val up = !v.equals("DOWN", ignoreCase = true)
+                    item { shape ->
+                        ServiceListRow(
+                            name,
+                            supporting = if (up) "Connected" else null,
+                            leading = { RowIcon(Icons.Rounded.Cable) },
+                            trailing = if (up) null else ({ StatusPill("Disconnected", StatusKind.Error) }),
+                            shape = shape,
+                        )
+                    }
+                }
+            }
+        }
+        if (o != null) item("providers") {
+            RowGroup("Providers") {
+                if (o.providers.isEmpty()) row("No providers enabled", icon = Icons.Rounded.Hub)
+                o.providers.forEach { pr ->
+                    val issue = pr.status?.takeIf { it.isNotBlank() && it != "Good" }
+                    item { shape ->
+                        ServiceListRow(
+                            pr.name,
+                            supporting = issue?.let { it + (pr.retry?.takeIf { r -> r.isNotBlank() && r != "-" }?.let { r -> " · retry $r" } ?: "") } ?: "Working",
+                            supportingColor = if (issue != null) MaterialTheme.colorScheme.error else Color.Unspecified,
+                            leading = { RowIcon(Icons.Rounded.Hub) },
+                            shape = shape,
+                        )
+                    }
+                }
+            }
+        }
         item("versions") {
             ServiceSection("About") {
-                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 56.dp) }) { ov ->
+                CardLoad(loader, placeholder = { SkeletonRows(3) }) { ov ->
                     InfoGroup(
                         listOfNotNull(
                             InfoItem("Bazarr version", ov.version ?: "Unknown"),
@@ -421,53 +466,6 @@ private fun BzStatusTab(s: ServiceConfig, loader: Loader<BazarrOverview>) {
                         ),
                     )
                     if (ov.partial.isNotEmpty()) InlineError("Couldn't load ${ov.partial.joinToString(", ")}", compact = true)
-                }
-            }
-        }
-        if (throttled > 0) item("actions") {
-            ActionGroup(
-                listOf(
-                    ServiceAction("Reset throttled providers", Icons.Rounded.RestartAlt, busy = runner.isBusy("bazarr:${s.id}:reset")) { confirmReset = true },
-                ),
-            )
-        }
-        item("connections") {
-            SectionCard("Live connections", icon = Icons.Rounded.Cable) {
-                CardLoad(loader, placeholder = { SkeletonRows(2, rowHeight = 40.dp) }) { ov ->
-                    val rows = listOfNotNull(ov.sonarrSignalr?.let { "Sonarr" to it }, ov.radarrSignalr?.let { "Radarr" to it })
-                    if (rows.isEmpty()) CardEmpty("Bazarr reports no Sonarr or Radarr connection")
-                    rows.forEach { (name, v) ->
-                        // badges.py: "LIVE" (or "" when the live badge is hidden) when connected, "DOWN" when not.
-                        val up = !v.equals("DOWN", ignoreCase = true)
-                        ServiceListRow(
-                            name,
-                            trailing = { StatusPill(if (up) "Connected" else "Disconnected", if (up) StatusKind.Online else StatusKind.Error) },
-                        )
-                    }
-                }
-            }
-        }
-        item("health") {
-            SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
-                CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 24.dp) }) { ov ->
-                    if (ov.health.isEmpty()) CardEmpty("No issues reported")
-                    ov.health.forEach { h -> HealthRow("warning", h.issue.orEmpty(), source = h.`object`) }
-                }
-            }
-        }
-        item("providers") {
-            SectionCard("Providers", icon = Icons.Rounded.Hub) {
-                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 40.dp) }) { ov ->
-                    if (ov.providers.isEmpty()) CardEmpty("No providers enabled")
-                    ov.providers.forEach { pr ->
-                        val issue = pr.status?.takeIf { it.isNotBlank() && it != "Good" }
-                        ServiceListRow(
-                            pr.name,
-                            supporting = issue?.let { it + (pr.retry?.takeIf { r -> r.isNotBlank() && r != "-" }?.let { r -> " · retry $r" } ?: "") },
-                            supportingColor = MaterialTheme.colorScheme.error,
-                            leading = { StatusDot(if (issue == null) okColor() else MaterialTheme.colorScheme.error, size = 10.dp) },
-                        )
-                    }
                 }
             }
         }

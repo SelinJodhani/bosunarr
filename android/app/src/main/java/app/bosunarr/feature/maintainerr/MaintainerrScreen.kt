@@ -20,9 +20,16 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Shape
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.feature.services.ServiceStatsSkeleton
+import app.bosunarr.ui.design.PosterThumb
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,7 +81,9 @@ fun MaintainerrServiceScreen(s: ServiceConfig, nav: NavController) {
     val hub = rememberRefreshHub()
     val version = rememberHubLoader(hub, "svc:mt:${s.id}:version", refreshMs = 10 * 60_000) { mtVersion(s) }
     val v = version.value?.version?.takeIf { version.value?.status == 1 }
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, v?.let { "v$it" }, "update available".takeIf { version.value?.updateAvailable == true }).joinToString(" · ")) { p ->
+    // The header's own "● Running · vX" line, unless there's an update to mention.
+    val update = version.value?.updateAvailable == true
+    ServiceFrame(s, nav, subtitle = if (update) listOfNotNull(v?.let { "v$it" }, "Update available").joinToString(" · ") else null) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             TabbedBody(listOf("Leaving soon", "Rules", "Kept")) { tab ->
                 when (tab) {
@@ -87,10 +96,6 @@ fun MaintainerrServiceScreen(s: ServiceConfig, nav: NavController) {
     }
 }
 
-/** Transparent list rows inside a section card (the card is the container). */
-@Composable
-private fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
-
 @Composable
 private fun daysColor(days: Int?, deletes: Boolean): Color = when {
     days == null -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -102,7 +107,7 @@ private fun daysColor(days: Int?, deletes: Boolean): Color = when {
 /** Quiet explanatory line above a tab's cards. */
 @Composable
 private fun HelpText(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(horizontal = Spacing.l))
+    Text(text, style = MaterialTheme.typography.rowMeta, color = color, modifier = Modifier.padding(horizontal = Spacing.l))
 }
 
 /* ================================================================ leaving soon */
@@ -116,7 +121,7 @@ private fun LeavingTab(s: ServiceConfig, hub: RefreshHub) {
     var picked by remember { mutableStateOf<Pair<MtLeavingGroup, MtLeavingItem>?>(null) }
     CardList {
         item("summary") {
-            CardLoad(leaving, placeholder = { ServiceStats { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.inner) } } }) { groups ->
+            CardLoad(leaving, placeholder = { ServiceStatsSkeleton(3) }) { groups ->
                 val total = groups.sumOf { it.total }
                 val week = groups.sumOf { g -> g.items.count { (it.daysLeft ?: Int.MAX_VALUE) <= 7 } }
                 val size = groups.mapNotNull { it.collection.totalSizeBytes }.takeIf { it.isNotEmpty() }?.sum()
@@ -129,29 +134,30 @@ private fun LeavingTab(s: ServiceConfig, hub: RefreshHub) {
         }
         val groups = leaving.value.orEmpty()
         if (leaving.value != null && groups.isEmpty()) item("empty") {
-            SectionCard("Nothing is leaving", icon = Icons.Rounded.AutoDelete) {
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Nothing is leaving")
                 CardEmpty("No active collection with a timer has anything in it. Items appear here once a rule collects them.")
             }
         }
         groups.forEach { g ->
             item("c:${g.collection.id}") {
-                SectionCard(g.collection.title, icon = Icons.Rounded.AutoDelete) {
-                    Text(
-                        listOfNotNull(timerText(g.collection), g.rule?.name?.takeIf { it != g.collection.title }?.let { "rule “$it”" }).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.xs),
+                Column(Modifier.fillMaxWidth()) {
+                    SectionHeader(
+                        g.collection.title,
+                        supporting = listOfNotNull(timerText(g.collection), g.rule?.name?.takeIf { it != g.collection.title }?.let { "rule “$it”" }).joinToString(" · "),
                     )
                     if (g.items.isEmpty()) CardEmpty("Maintainerr couldn't read these items from your media server")
-                    g.items.forEach { item ->
-                        LeavingRow(s, g, item, busy = runner.isBusy("mt:${s.id}:item:${g.collection.id}:${item.media.mediaServerId}")) { picked = g to item }
+                    SegmentedColumn {
+                        g.items.forEachIndexed { i, item ->
+                            LeavingRow(s, g, item, busy = runner.isBusy("mt:${s.id}:item:${g.collection.id}:${item.media.mediaServerId}"), shape = segmentShape(i, g.items.size)) { picked = g to item }
+                        }
                     }
                     if (g.total > g.items.size) {
                         Text(
                             "Showing the ${g.items.size} soonest of ${g.total}",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.rowMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                            modifier = Modifier.padding(horizontal = Spacing.titleInset, vertical = Spacing.s),
                         )
                     }
                 }
@@ -181,26 +187,19 @@ private fun LeavingTab(s: ServiceConfig, hub: RefreshHub) {
 }
 
 @Composable
-private fun LeavingRow(s: ServiceConfig, g: MtLeavingGroup, item: MtLeavingItem, busy: Boolean, onClick: () -> Unit) {
-    ListItem(
-        leadingContent = { Poster(s, item.poster, width = 44.dp, title = item.title) },
-        headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Column {
-                Text(
-                    listOfNotNull(item.daysLeft?.let { daysLeftText(it) }, item.media.sizeBytes?.takeIf { it > 0 }?.let { bytes(it) }).joinToString(" · "),
-                    color = daysColor(item.daysLeft, deletesFiles(g.collection.arrAction)),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.media.isManual == true) Tag("Added by hand", modifier = Modifier.padding(top = Spacing.xs))
-            }
-        },
-        trailingContent = {
-            if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        },
-        colors = rowColors(),
-        modifier = Modifier.clickable(enabled = !busy, onClick = onClick),
+private fun LeavingRow(s: ServiceConfig, g: MtLeavingGroup, item: MtLeavingItem, busy: Boolean, shape: Shape, onClick: () -> Unit) {
+    ServiceListRow(
+        item.title,
+        supporting = listOfNotNull(
+            item.daysLeft?.let { daysLeftText(it) },
+            item.media.sizeBytes?.takeIf { it > 0 }?.let { bytes(it) },
+            if (item.media.isManual == true) "Added by hand" else null,
+        ).joinToString(" · "),
+        supportingColor = daysColor(item.daysLeft, deletesFiles(g.collection.arrAction)),
+        shape = shape,
+        onClick = if (busy) null else onClick,
+        leading = { PosterThumb(s, item.poster) },
+        trailing = if (busy) ({ CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }) else null,
     )
 }
 
@@ -282,58 +281,63 @@ private fun RulesTab(s: ServiceConfig, hub: RefreshHub) {
                         "Run all rules",
                         Icons.Rounded.PlayArrow,
                         busy = runner.isBusy("mt:${s.id}:runall") || running || rules.value == null,
+                        supporting = rules.value?.rows?.count { it.active && it.canRun }?.let { n -> if (running) "Running now" else plural(n, "active rule") },
                     ) { confirmAll = true },
                 ),
             )
         }
         item("list") {
-            SectionCard("Rules and collections", icon = Icons.Rounded.Checklist) {
-                CardLoad(rules, placeholder = { SkeletonRows(4, rowHeight = 56.dp) }) { o ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Rules and collections")
+                CardLoad(rules, placeholder = { SkeletonRows(4) }) { o ->
                     if (o.rows.isEmpty()) CardEmpty("No rules yet. Create them in Maintainerr's web UI.")
-                    val colors = rowColors()
-                    o.rows.forEach { row ->
-                        val id = row.rule?.id
-                        val executing = id != null && (o.status?.executingRuleGroupId == id || id in o.status?.pendingRuleGroupIds.orEmpty())
-                        ListItem(
-                            headlineContent = { Text(row.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = {
-                                Column {
-                                    row.collection?.let { c ->
+                    SegmentedColumn {
+                        o.rows.forEachIndexed { i, row ->
+                            val id = row.rule?.id
+                            val executing = id != null && (o.status?.executingRuleGroupId == id || id in o.status?.pendingRuleGroupIds.orEmpty())
+                            val c = row.collection
+                            val meta = MaterialTheme.typography.rowMeta
+                            val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ServiceListRow(
+                                row.title,
+                                supporting = listOfNotNull(
+                                    when {
+                                        executing -> "Running"
+                                        row.active -> "Active"
+                                        else -> "Off"
+                                    },
+                                    if (row.rule == null) "Manual collection" else null,
+                                    if (row.rule != null && !row.rule.useRules) "No rules" else null,
+                                    row.rule?.rules?.size?.takeIf { it > 0 }?.let { plural(it, "rule") },
+                                ).joinToString(" · "),
+                                supportingColor = if (executing) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                                muted = !row.active,
+                                shape = segmentShape(i, o.rows.size),
+                                leading = { RowIcon(Icons.Rounded.Checklist) },
+                                trailing = if (row.canRun) ({
+                                    if (runner.isBusy("mt:${s.id}:run:$id") || executing) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
+                                    else IconButton(onClick = { confirmOne = row }) { Icon(Icons.Rounded.PlayArrow, "Run ${row.title} now") }
+                                }) else null,
+                                below = if (c != null) ({
                                         Text(
                                             listOfNotNull(
                                                 plural(c.mediaCount, "item"),
                                                 c.totalSizeBytes?.takeIf { it > 0 }?.let { bytes(it) },
                                                 timerText(c),
                                             ).joinToString(" · "),
+                                            style = meta,
+                                            color = metaColor,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         if (c.handledMediaAmount > 0) Text(
                                             "Handled so far: " + plural(c.handledMediaAmount, "item") + (c.handledMediaSizeBytes.takeIf { it > 0 }?.let { ", ${bytes(it)} freed" } ?: ""),
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = meta,
+                                            color = metaColor,
                                         )
-                                    }
-                                    FlowRow(
-                                        Modifier.padding(top = Spacing.xs),
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                                    ) {
-                                        if (row.active) StatusPill("Active", StatusKind.Online) else StatusPill("Off", StatusKind.Neutral)
-                                        if (row.rule == null) Tag("Manual collection")
-                                        if (row.rule != null && !row.rule.useRules) Tag("No rules")
-                                        row.rule?.rules?.size?.takeIf { it > 0 }?.let { Tag(plural(it, "rule")) }
-                                        if (executing) StatusPill("Running", StatusKind.Info)
-                                    }
-                                }
-                            },
-                            trailingContent = {
-                                if (row.canRun) {
-                                    if (runner.isBusy("mt:${s.id}:run:$id") || executing) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
-                                    else IconButton(onClick = { confirmOne = row }) { Icon(Icons.Rounded.PlayArrow, "Run ${row.title} now") }
-                                }
-                            },
-                            colors = colors,
-                        )
+                                }) else null,
+                            )
+                        }
                     }
                 }
             }
@@ -375,20 +379,23 @@ private fun KeptTab(s: ServiceConfig, hub: RefreshHub) {
             HelpText("Items you've kept are excluded from rules, so Maintainerr won't collect or delete them.")
         }
         item("list") {
-            SectionCard("Kept", icon = Icons.Rounded.Shield) {
-                CardLoad(kept, placeholder = { SkeletonRows(4, rowHeight = 48.dp) }) { list ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Kept")
+                CardLoad(kept, placeholder = { SkeletonRows(4) }) { list ->
                     if (list.isEmpty()) CardEmpty("Nothing kept yet")
-                    val colors = rowColors()
-                    list.forEach { k ->
-                        ListItem(
-                            headlineContent = { Text(k.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text(k.from, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                            trailingContent = {
-                                if (runner.isBusy("mt:${s.id}:unkeep:${k.exclusion.id}")) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
-                                else TextButton(onClick = { undoing = k }) { Text("Undo") }
-                            },
-                            colors = colors,
-                        )
+                    SegmentedColumn {
+                        list.forEachIndexed { i, k ->
+                            ServiceListRow(
+                                k.title,
+                                supporting = k.from,
+                                shape = segmentShape(i, list.size),
+                                leading = { RowIcon(Icons.Rounded.Shield) },
+                                trailing = {
+                                    if (runner.isBusy("mt:${s.id}:unkeep:${k.exclusion.id}")) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
+                                    else TextButton(onClick = { undoing = k }) { Text("Undo") }
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -18,9 +18,21 @@ import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceHeader
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.feature.services.ServiceStatsSkeleton
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppSizes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,37 +102,44 @@ fun TautulliServiceScreen(s: ServiceConfig, nav: NavController) {
     val now = rememberHubLoader(hub, "svc:tt:${s.id}:now", refreshMs = 10_000, staleMs = 10_000) { loadTtActivity(s) }
     val recent = rememberHubLoader(hub, "svc:tt:${s.id}:recent", refreshMs = 60_000) { loadTtHistory(s) }
     val runner = rememberActionRunner()
-    val version = info.value?.version
 
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { "v$it" }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             CardList {
+                item("header") { ServiceHeader() }
                 item("periods") {
                     FilterChipRow {
-                        TT_PERIODS.forEach { d -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text("$d days") }) }
+                        TT_PERIODS.forEach { d -> AppFilterChip(selected = days == d, onClick = { days = d }, label = "$d days") }
                     }
                 }
                 item("stats") { OverviewStats(overview, days) }
+                item("actions") {
+                    ActionGroup(
+                        listOf(
+                            ServiceAction("Ask Arnold", Icons.Rounded.RecordVoiceOver, busy = runner.isBusy("tt:${s.id}:arnold"), supporting = "A quote from Tautulli") {
+                                runner.run("tt:${s.id}:arnold") { arnold(s) }
+                            },
+                        ),
+                    )
+                }
                 item("chart") { PlaysCard(overview, days) }
                 item("now") {
                     val a = now.value
-                    SectionCard("Now playing", icon = Icons.Rounded.Tv, trailing = {
-                        if (a != null && a.streams > 0) StatusPill(a.streams.toString(), StatusKind.Info, Modifier.padding(end = Spacing.s))
-                    }) {
-                        CardLoad(now, placeholder = { SkeletonRows(1, rowHeight = 48.dp) }) { act ->
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader(
+                            "Now playing",
+                            supporting = a?.takeIf { it.sessions.isNotEmpty() }?.let { act ->
+                                listOfNotNull(
+                                    plural(act.streams, "stream"),
+                                    act.transcodes.takeIf { it > 0 }?.let { plural(it, "transcode") },
+                                    act.bandwidthKbps.takeIf { it > 0 }?.let { mbps(it) + if (act.wanKbps > 0) " (${mbps(act.wanKbps)} remote)" else "" },
+                                ).joinToString(" · ")
+                            },
+                        )
+                        CardLoad(now, placeholder = { SkeletonRows(1) }) { act ->
                             if (act.sessions.isEmpty()) CardEmpty("Nobody is watching right now")
                             else {
-                                Text(
-                                    listOfNotNull(
-                                        plural(act.streams, "stream"),
-                                        act.transcodes.takeIf { it > 0 }?.let { plural(it, "transcode") },
-                                        act.bandwidthKbps.takeIf { it > 0 }?.let { mbps(it) + if (act.wanKbps > 0) " (${mbps(act.wanKbps)} remote)" else "" },
-                                    ).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = Spacing.l, end = Spacing.l, bottom = Spacing.s),
-                                )
-                                SegmentedGroup(Modifier.padding(horizontal = Spacing.s)) {
+                                SegmentedGroup(Modifier.padding(horizontal = Spacing.l)) {
                                     act.sessions.forEach { x ->
                                         item { shape ->
                                             val paused = x.state == "paused"
@@ -148,45 +167,32 @@ fun TautulliServiceScreen(s: ServiceConfig, nav: NavController) {
                 item("shows") { TopCard("Most watched shows", Icons.Rounded.Tv, top) { it.shows } }
                 item("users") { TopCard("Most active users", Icons.Rounded.Person, top) { it.users } }
                 item("recent") {
-                    SectionCard("Recently watched", icon = Icons.Rounded.History) {
-                        CardLoad(recent, placeholder = { SkeletonRows(4, rowHeight = 40.dp) }) { list ->
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Recently watched")
+                        CardLoad(recent, placeholder = { SkeletonRows(4) }) { list ->
                             if (list.isEmpty()) CardEmpty("No plays recorded yet")
-                            val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            list.forEach { w ->
-                                val at = w.at
-                                val time: (@Composable () -> Unit)? = if (at != null) {
-                                    { Text(relative(at), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                                } else null
-                                ListItem(
-                                    headlineContent = { Text(w.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    supportingContent = {
-                                        Text(
-                                            listOf(w.subtitle.orEmpty(), w.user, w.device, if (w.seconds > 0) watchTime(w.seconds) else "", w.percent?.let { "$it%" }.orEmpty())
-                                                .filter { it.isNotBlank() }.joinToString(" · "),
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    trailingContent = time,
-                                    colors = colors,
-                                )
+                            SegmentedColumn {
+                                list.forEachIndexed { i, w ->
+                                    ServiceListRow(
+                                        w.title,
+                                        supporting = listOf(
+                                            w.subtitle.orEmpty(), w.user, w.device,
+                                            if (w.seconds > 0) watchTime(w.seconds) else "",
+                                            w.percent?.let { "$it%" }.orEmpty(),
+                                            w.at?.let { relative(it) }.orEmpty(),
+                                        ).filter { it.isNotBlank() }.joinToString(" · "),
+                                        shape = segmentShape(i, list.size),
+                                        leading = { RowIcon(Icons.Rounded.History) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                item("actions") {
-                    ActionGroup(
-                        listOf(
-                            ServiceAction("Ask Arnold", Icons.Rounded.RecordVoiceOver, busy = runner.isBusy("tt:${s.id}:arnold")) {
-                                runner.run("tt:${s.id}:arnold") { arnold(s) }
-                            },
-                        ),
-                    )
-                }
                 item("server") {
                     Column {
                         SectionHeader("Plex server")
-                        CardLoad(info, placeholder = { SkeletonRows(2, rowHeight = 48.dp) }) { i ->
+                        CardLoad(info, placeholder = { SkeletonRows(2) }) { i ->
                             if (i.pmsName == null && i.pmsVersion == null) CardEmpty("Server details unavailable")
                             InfoGroup(
                                 listOfNotNull(
@@ -209,7 +215,7 @@ fun TautulliServiceScreen(s: ServiceConfig, nav: NavController) {
 private fun OverviewStats(loader: Loader<TtOverview>, days: Int) {
     val o = loader.value
     if (o == null) {
-        if (loader.state.error == null) ServiceStats { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.inner) } }
+        if (loader.state.error == null) ServiceStatsSkeleton(3)
         return
     }
     val p = o.periods[days]
@@ -263,23 +269,28 @@ private fun PlaysChart(days: List<TtDay>) {
 
 @Composable
 private fun TopCard(title: String, icon: ImageVector, loader: Loader<TtTop>, pick: (TtTop) -> List<TtTopItem>) {
-    SectionCard(title, icon = icon) {
-        CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 24.dp) }) { t ->
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(title)
+        CardLoad(loader, placeholder = { SkeletonRows(3) }) { t ->
             val list = pick(t)
             if (list.isEmpty()) CardEmpty("No plays in this period")
-            val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-            list.forEachIndexed { i, item ->
-                ListItem(
-                    leadingContent = {
-                        if (i == 0) Icon(Icons.Rounded.EmojiEvents, "Top", tint = warnColor(), modifier = Modifier.width(24.dp))
-                        else Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
-                    },
-                    headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = {
-                        Text(listOfNotNull(plural(item.plays, "play"), item.seconds?.takeIf { sec -> sec > 0 }?.let(::watchTime)).joinToString(" · "), maxLines = 1)
-                    },
-                    colors = colors,
-                )
+            SegmentedColumn {
+                list.forEachIndexed { i, item ->
+                    ServiceListRow(
+                        item.name,
+                        supporting = listOfNotNull(plural(item.plays, "play"), item.seconds?.takeIf { sec -> sec > 0 }?.let(::watchTime)).joinToString(" · "),
+                        shape = segmentShape(i, list.size),
+                        leading = {
+                            Box(
+                                Modifier.size(AppSizes.rowLeading).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (i == 0) Icon(Icons.Rounded.EmojiEvents, "Top", tint = warnColor())
+                                else Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                    )
+                }
             }
         }
     }

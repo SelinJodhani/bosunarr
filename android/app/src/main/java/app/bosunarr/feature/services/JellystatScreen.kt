@@ -1,6 +1,16 @@
 package app.bosunarr.feature.services
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.AppSizes
+import app.bosunarr.ui.theme.rowMeta
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -222,9 +232,10 @@ fun JellystatServiceScreen(s: ServiceConfig, nav: NavController) {
     ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             CardList {
+                item("header") { ServiceHeader() }
                 item("periods") {
                     FilterChipRow {
-                        PERIODS.forEach { d -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text("$d days") }) }
+                        PERIODS.forEach { d -> AppFilterChip(selected = days == d, onClick = { days = d }, label = "$d days") }
                     }
                 }
                 item("stats") {
@@ -249,16 +260,21 @@ fun JellystatServiceScreen(s: ServiceConfig, nav: NavController) {
                     }
                 }
                 item("now") {
-                    SectionCard("Now playing", icon = Icons.Rounded.Tv) {
-                        CardLoad(now, placeholder = { SkeletonRows(1, rowHeight = 48.dp) }) { list ->
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Now playing")
+                        CardLoad(now, placeholder = { SkeletonRows(1) }) { list ->
                             if (list.isEmpty()) CardEmpty("Nobody is watching right now")
-                            list.forEach { x ->
-                                ServiceListRow(
-                                    x.title,
-                                    supporting = listOfNotNull(x.subtitle, listOf(x.user, x.device).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }).joinToString("\n").ifBlank { null },
-                                    trailing = if (x.paused) ({ StatusPill("Paused", StatusKind.Neutral) }) else null,
-                                    below = { TransferProgress(x.progress, active = !x.paused, modifier = Modifier.padding(top = Spacing.s)) },
-                                )
+                            SegmentedColumn {
+                                list.forEachIndexed { i, x ->
+                                    ServiceListRow(
+                                        x.title,
+                                        supporting = listOfNotNull(x.subtitle, listOf(x.user, x.device).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }).joinToString("\n").ifBlank { null },
+                                        shape = segmentShape(i, list.size),
+                                        leading = { RowIcon(Icons.Rounded.Tv) },
+                                        trailing = if (x.paused) ({ StatusPill("Paused", StatusKind.Neutral) }) else null,
+                                        below = { TransferProgress(x.progress, active = !x.paused, modifier = Modifier.padding(top = Spacing.s)) },
+                                    )
+                                }
                             }
                         }
                     }
@@ -267,18 +283,23 @@ fun JellystatServiceScreen(s: ServiceConfig, nav: NavController) {
                 item("shows") { TopCard("Most watched shows", Icons.Rounded.Tv, top) { it.shows } }
                 item("users") { TopCard("Most active users", Icons.Rounded.Person, top) { it.users } }
                 item("recent") {
-                    SectionCard("Recently watched", icon = Icons.Rounded.History) {
-                        CardLoad(recent, placeholder = { SkeletonRows(4, rowHeight = 40.dp) }) { list ->
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Recently watched")
+                        CardLoad(recent, placeholder = { SkeletonRows(4) }) { list ->
                             if (list.isEmpty()) CardEmpty("No plays recorded yet")
-                            list.forEach { w ->
-                                ServiceListRow(
-                                    w.title,
-                                    supporting = listOfNotNull(
-                                        w.subtitle,
-                                        listOf(w.user, w.device, if (w.seconds > 0) watchTime(w.seconds) else "").filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null },
-                                    ).joinToString("\n").ifBlank { null },
-                                    trailing = if (w.at != null) ({ Text(relative(w.at), style = MaterialTheme.typography.labelSmall, maxLines = 1) }) else null,
-                                )
+                            SegmentedColumn {
+                                list.forEachIndexed { i, w ->
+                                    ServiceListRow(
+                                        w.title,
+                                        supporting = listOfNotNull(
+                                            w.subtitle,
+                                            listOf(w.user, w.device, if (w.seconds > 0) watchTime(w.seconds) else "").filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null },
+                                        ).joinToString("\n").ifBlank { null },
+                                        shape = segmentShape(i, list.size),
+                                        leading = { RowIcon(Icons.Rounded.History) },
+                                        trailing = if (w.at != null) ({ Text(relative(w.at), style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }) else null,
+                                    )
+                                }
                             }
                         }
                     }
@@ -320,21 +341,28 @@ private fun PlaysChart(days: List<Day>) {
 
 @Composable
 private fun TopCard(title: String, icon: ImageVector, loader: Loader<JsTop>, pick: (JsTop) -> List<TopItem>) {
-    SectionCard(title, icon = icon) {
-        CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 24.dp) }) { t ->
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(title)
+        CardLoad(loader, placeholder = { SkeletonRows(3) }) { t ->
             val list = pick(t)
             if (list.isEmpty()) CardEmpty("No plays in this period")
-            list.forEachIndexed { i, item ->
-                ServiceListRow(
-                    item.name,
-                    supporting = listOfNotNull(plural(item.plays, "play"), item.seconds?.takeIf { sec -> sec > 0 }?.let(::watchTime)).joinToString(" · "),
-                    leading = {
-                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                            if (i == 0) Icon(Icons.Rounded.EmojiEvents, "Number 1", tint = warnColor())
-                            else Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    },
-                )
+            SegmentedColumn {
+                list.forEachIndexed { i, item ->
+                    ServiceListRow(
+                        item.name,
+                        supporting = listOfNotNull(plural(item.plays, "play"), item.seconds?.takeIf { sec -> sec > 0 }?.let(::watchTime)).joinToString(" · "),
+                        shape = segmentShape(i, list.size),
+                        leading = {
+                            Box(
+                                Modifier.size(AppSizes.rowLeading).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (i == 0) Icon(Icons.Rounded.EmojiEvents, "Number 1", tint = warnColor())
+                                else Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                    )
+                }
             }
         }
     }

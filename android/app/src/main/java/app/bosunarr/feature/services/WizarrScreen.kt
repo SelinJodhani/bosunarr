@@ -82,6 +82,12 @@ import app.bosunarr.ui.design.CollapsingFab
 import app.bosunarr.ui.design.ConfirmSheet
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.ui.graphics.Shape
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.design.fabContentPadding
@@ -338,12 +344,11 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>, listSta
     val o = st.value
     LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.m)) {
         item("stats") {
-            if (o == null) { if (st.error == null) ServiceStatsSkeleton(4) }
+            if (o == null) { if (st.error == null) ServiceStatsSkeleton(3) }
             else ServiceStats {
                 StatTile("Users", o.users.toString(), Modifier.weight(1f))
                 StatTile("Invites", o.invites.toString(), Modifier.weight(1f))
                 StatTile("Pending", o.pending.toString(), Modifier.weight(1f), tint = if (o.pending > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                StatTile("Expired", o.expired.toString(), Modifier.weight(1f))
             }
         }
         when {
@@ -352,9 +357,11 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>, listSta
                 if (o.warnings.isNotEmpty()) item("warn") { InlineError("Couldn't load ${o.warnings.joinToString(", ")}", compact = true) }
                 if (o.invitations.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Share, "No invitations yet", hint = "Create one to let someone join your server.", scene = SeaScene.Crew) }
                 else item("head") { SectionHeader("Invitations") }
-                items(o.invitations, key = { it.id }) { inv ->
+                itemsIndexed(o.invitations, key = { _, it -> it.id }) { i, inv ->
                     InviteRow(
                         inv,
+                        shape = segmentShape(i, o.invitations.size),
+                        modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.segmentGap),
                         busy = runner.isBusy("wizarr:${s.id}:del:${inv.id}"),
                         onCopy = {
                             val link = inviteBase(s).trimEnd('/') + inv.path
@@ -388,7 +395,7 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>, listSta
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier, shape: Shape? = null) {
     val (label, kind) = when {
         inv.status == "expired" -> "Expired" to StatusKind.Neutral
         inv.status == "used" && inv.active -> "Active" to StatusKind.Online
@@ -405,27 +412,39 @@ private fun InviteRow(inv: Invite, busy: Boolean, onCopy: () -> Unit, onShare: (
         if (inv.unlimited) "Multi-use" else "Single use",
         inv.durationDays?.let { "Access for ${plural(it, "day")}" } ?: "Permanent access",
     )
+    val meta = MaterialTheme.typography.rowMeta
+    val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
     ServiceListRow(
         inv.code,
+        modifier = modifier,
         supporting = lines.joinToString(" · "),
+        shape = shape,
+        leading = { RowIcon(Icons.Rounded.Share) },
         trailing = { StatusPill(label, kind) },
         below = {
             if (inv.usedBy != null) Text(
                 "Used by ${inv.usedBy}" + (inv.usedAt?.let { " · ${relative(it)}" } ?: ""),
+                style = meta,
+                color = metaColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = Spacing.xxs),
             )
             if (inv.servers.isNotEmpty() || inv.libraries.isNotEmpty()) {
-                FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                    inv.servers.forEach { StatusPill(it, StatusKind.Info) }
-                    inv.libraries.forEach { StatusPill(it, StatusKind.Neutral) }
-                }
+                Text(
+                    (inv.servers + inv.libraries).joinToString(" · "),
+                    style = meta,
+                    color = metaColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = Spacing.xxs),
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     inv.created?.let { "Created ${date(it.toString())}" }.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = meta,
+                    color = metaColor,
                     modifier = Modifier.weight(1f),
                 )
                 if (inv.active) {
@@ -447,7 +466,7 @@ private fun UsersTab(loader: Loader<WizarrOverview>, listState: LazyListState) {
             o != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
                 if (o.userList.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Group, "No crew yet", Modifier.fillParentMaxSize(), hint = "No users so far. People who join through a Wizarr invitation show up here.", scene = SeaScene.Crew) }
-                items(o.userList, key = { it.id }) { u ->
+                itemsIndexed(o.userList, key = { _, it -> it.id }) { i, u ->
                     // Wizarr stores "empty"/"None" when no email was given.
                     val email = u.email?.takeIf { it.contains('@') }
                     val exp = wzInstant(u.expires)
@@ -460,9 +479,11 @@ private fun UsersTab(loader: Loader<WizarrOverview>, listState: LazyListState) {
                     val server = u.server?.takeIf { it.isNotBlank() }
                     ServiceListRow(
                         u.username ?: "User ${u.id}",
-                        supporting = meta.joinToString(" · ").ifEmpty { null },
+                        modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.segmentGap),
+                        supporting = (listOfNotNull(server) + meta).joinToString(" · ").ifEmpty { null },
                         supportingColor = if (ended) MaterialTheme.colorScheme.error else Color.Unspecified,
-                        trailing = if (server != null) ({ StatusPill(server, StatusKind.Neutral) }) else null,
+                        shape = segmentShape(i, o.userList.size),
+                        leading = { RowIcon(Icons.Rounded.Person) },
                     )
                 }
             }

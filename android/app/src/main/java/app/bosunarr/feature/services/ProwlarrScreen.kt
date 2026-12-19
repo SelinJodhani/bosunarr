@@ -50,7 +50,12 @@ import app.bosunarr.ui.common.relative
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.design.LoadingState
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.theme.rowMeta
 import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.design.segmentShape
+import androidx.compose.ui.graphics.Shape
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.async
@@ -167,8 +172,7 @@ fun ProwlarrServiceScreen(s: ServiceConfig, nav: NavController) {
     val clients = rememberHubLoader(hub, "svc:prowlarr:clients:${s.id}") { prowlarrClients(s) }
     var addingClient by rememberSaveable { mutableStateOf(false) }
     val snackbarRunner = rememberActionRunner()
-    val version = overview.value?.version
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { "v$it" }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             TabbedBody(listOf("Indexers", "Search", "Stats")) { tab ->
                 when (tab) {
@@ -208,30 +212,36 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
         }
         item("test") {
             val busy = runner.isBusy("prowlarr:${s.id}:testall")
+            val enabled = o?.indexers?.count { it.i.enable } ?: 0
             ActionGroup(
                 listOf(
                     ServiceAction(
                         if (busy) "Testing indexers…" else "Test all indexers",
                         Icons.AutoMirrored.Rounded.FactCheck,
-                        busy = busy || o == null || o.indexers.none { it.i.enable },
+                        busy = busy || o == null || enabled == 0,
+                        supporting = if (o == null) null else if (enabled == 0) "No enabled indexers" else "${plural(enabled, "enabled indexer")}",
                     ) {
                         runner.run("prowlarr:${s.id}:testall", after = { loader.refresh() }) { testAll(s) }
                     },
                 ),
             )
         }
-        if (o != null && (o.health.isNotEmpty() || !o.healthKnown || !o.statusKnown)) item("health") {
-            SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
-                if (!o.healthKnown) HealthRow("warning", "Couldn't read Prowlarr's health checks, so its status is unknown. Pull to refresh.")
-                if (!o.statusKnown) HealthRow("warning", "Couldn't read which indexers are failing, so they're shown without a status. Pull to refresh.")
-                o.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = healthTitle(h.source)) }
+        if (o != null) item("health") {
+            val checks = buildList {
+                if (!o.healthKnown) add(HealthCheck("warning", "Couldn't read Prowlarr's health checks, so its status is unknown. Pull to refresh."))
+                if (!o.statusKnown) add(HealthCheck("warning", "Couldn't read which indexers are failing, so they're shown without a status. Pull to refresh."))
+                o.health.forEach { h -> add(HealthCheck(h.type, h.message.orEmpty(), source = healthTitle(h.source))) }
             }
+            HealthGroup(checks)
         }
         item("indexers") {
-            SectionCard("Indexers", icon = Icons.Rounded.TravelExplore) {
-                CardLoad(loader, placeholder = { SkeletonRows(4, rowHeight = 40.dp) }) { ov ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Indexers")
+                CardLoad(loader, placeholder = { SkeletonRows(4) }) { ov ->
                     if (ov.indexers.isEmpty()) CardEmpty("No indexers yet. Add them in Prowlarr.")
-                    ov.indexers.forEach { r -> IndexerItem(r, ov.statusKnown) }
+                    SegmentedColumn {
+                        ov.indexers.forEachIndexed { i, r -> IndexerItem(r, ov.statusKnown, segmentShape(i, ov.indexers.size)) }
+                    }
                 }
             }
         }
@@ -240,7 +250,7 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
 }
 
 @Composable
-private fun IndexerItem(r: IndexerRow, statusKnown: Boolean = true) {
+private fun IndexerItem(r: IndexerRow, statusKnown: Boolean = true, shape: Shape? = null) {
     val i = r.i
     val meta = listOfNotNull(
         i.implementationName?.takeIf { it.isNotBlank() && it != i.name },
@@ -254,6 +264,7 @@ private fun IndexerItem(r: IndexerRow, statusKnown: Boolean = true) {
         i.name,
         supporting = meta,
         muted = !i.enable,
+        shape = shape,
         leading = {
             StatusDot(
                 when {
@@ -361,7 +372,7 @@ private fun SearchTab(s: ServiceConfig, hub: RefreshHub, clients: Loader<List<PD
         }
         item("cats") {
             FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
-                Cat.entries.forEach { c -> FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(c.label) }) }
+                Cat.entries.forEach { c -> AppFilterChip(selected = cat == c, onClick = { cat = c }, label = c.label) }
             }
         }
         when {
@@ -374,13 +385,13 @@ private fun SearchTab(s: ServiceConfig, hub: RefreshHub, clients: Loader<List<PD
                         if (st.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = Spacing.l))
                         if (st.error != null) InlineError(st.error, compact = true)
                         FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l)) {
-                            Sort.entries.forEach { o -> FilterChip(selected = sort == o, onClick = { sort = o }, label = { Text(o.label) }) }
+                            Sort.entries.forEach { o -> AppFilterChip(selected = sort == o, onClick = { sort = o }, label = o.label) }
                         }
                         Text(
                             plural(sorted.size, "result"),
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.rowMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs),
+                            modifier = Modifier.padding(horizontal = Spacing.titleInset, vertical = Spacing.xs),
                         )
                         if (sorted.isEmpty()) CardEmpty("Nothing found. Try fewer words or another category.")
                     }
@@ -475,7 +486,7 @@ private fun StatsTab(s: ServiceConfig, hub: RefreshHub) {
     CardList {
         item("periods") {
             FilterChipRow {
-                PERIODS.forEach { d -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text("$d days") }) }
+                PERIODS.forEach { d -> AppFilterChip(selected = days == d, onClick = { days = d }, label = "$d days") }
             }
         }
         item("totals") {
@@ -489,19 +500,23 @@ private fun StatsTab(s: ServiceConfig, hub: RefreshHub) {
             }
         }
         item("per") {
-            SectionCard("Per indexer", icon = Icons.Rounded.BarChart) {
-                CardLoad(loader, placeholder = { SkeletonRows(4, rowHeight = 36.dp) }) { rows ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Per indexer")
+                CardLoad(loader, placeholder = { SkeletonRows(4) }) { rows ->
                     if (rows.isEmpty()) CardEmpty("No activity in this period")
                     val max = (rows.maxOfOrNull { it.numberOfQueries } ?: 0).coerceAtLeast(1)
-                    rows.forEach { st ->
-                        val fails = st.numberOfFailedQueries + st.numberOfFailedGrabs
-                        ServiceListRow(
-                            st.indexerName ?: "Indexer ${st.indexerId}",
-                            supporting = "${plural(st.numberOfQueries, "query", "queries")} · ${plural(st.numberOfGrabs, "grab")} · ${st.numberOfRssQueries} RSS" + if (fails > 0) " · $fails failed" else "",
-                            supportingColor = if (fails > 0) MaterialTheme.colorScheme.error else Color.Unspecified,
-                            trailing = { Text("${st.averageResponseTime.toInt()} ms", style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-                            below = { TransferProgress(st.numberOfQueries.toFloat() / max, active = false, modifier = Modifier.padding(top = Spacing.s)) },
-                        )
+                    SegmentedColumn {
+                        rows.forEachIndexed { i, st ->
+                            val fails = st.numberOfFailedQueries + st.numberOfFailedGrabs
+                            ServiceListRow(
+                                st.indexerName ?: "Indexer ${st.indexerId}",
+                                supporting = "${plural(st.numberOfQueries, "query", "queries")} · ${plural(st.numberOfGrabs, "grab")} · ${st.numberOfRssQueries} RSS" + if (fails > 0) " · $fails failed" else "",
+                                supportingColor = if (fails > 0) MaterialTheme.colorScheme.error else Color.Unspecified,
+                                shape = segmentShape(i, rows.size),
+                                trailing = { Text("${st.averageResponseTime.toInt()} ms", style = MaterialTheme.typography.rowMeta, maxLines = 1) },
+                                below = { TransferProgress(st.numberOfQueries.toFloat() / max, active = false, modifier = Modifier.padding(top = Spacing.s)) },
+                            )
+                        }
                     }
                 }
             }

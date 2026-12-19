@@ -12,9 +12,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.bosunarr.ui.common.plural
+import app.bosunarr.ui.design.PosterThumb
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.LinearProgressIndicator
@@ -319,13 +329,12 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
     }
     val runner = rememberActionRunner()
     var confirmScan by rememberSaveable { mutableStateOf(false) }
-    val version = overview.value?.info?.version
-
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { "v$it" }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             CardList {
+                item("header") { ServiceHeader() }
                 item("stats") {
-                    // Errors show once, in the Server section below.
+                    // Errors show once, in the Libraries section below.
                     val c = overview.value?.counts
                     if (overview.value == null && overview.state.error == null) ServiceStatsSkeleton(3)
                     else if (c != null) ServiceStats {
@@ -334,45 +343,50 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
                         StatTile("Episodes", c.episodes.toString(), Modifier.weight(1f))
                     }
                 }
-                item("server") {
-                    ServiceSection("Server") {
-                        CardLoad(overview, placeholder = { SkeletonRows(2, rowHeight = 56.dp) }) { o ->
-                            InfoGroup(
-                                listOfNotNull(
-                                    InfoItem("Name", o.info.serverName ?: s.name),
-                                    o.info.osLabel?.let { InfoItem("Operating system", it) },
-                                ),
-                            )
-                            val updateAvailable = o.info.updateAvailable && s.serviceType == ServiceType.Emby
-                            if (o.info.restartPending || updateAvailable) {
-                                Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                                    if (o.info.restartPending) StatusPill("Restart pending", StatusKind.Warning)
-                                    if (updateAvailable) StatusPill("Update available", StatusKind.Info)
-                                }
+                item("actions") {
+                    val libs = overview.value?.libraries
+                    val scanning = libs?.count { it.scanning } ?: 0
+                    ActionGroup(
+                        listOf(
+                            ServiceAction(
+                                "Scan all libraries",
+                                Icons.Rounded.Refresh,
+                                busy = runner.isBusy("jf:${s.id}:scan"),
+                                supporting = when {
+                                    libs == null -> null
+                                    scanning > 0 -> "${plural(scanning, "library", "libraries")} scanning"
+                                    else -> plural(libs.size, "library", "libraries")
+                                },
+                            ) { confirmScan = true },
+                        ),
+                    )
+                }
+                overview.value?.let { o ->
+                    item("health") {
+                        val updateAvailable = o.info.updateAvailable && s.serviceType == ServiceType.Emby
+                        HealthGroup(
+                            listOfNotNull(
+                                if (o.info.restartPending) HealthCheck("warning", "A restart is pending to finish applying changes") else null,
+                                if (updateAvailable) HealthCheck("notice", "An update is available") else null,
+                            ),
+                        )
+                    }
+                }
+                item("sessions") {
+                    val count = sessions.value?.size
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Now playing", supporting = count?.takeIf { it > 0 }?.let { plural(it, "stream") })
+                        CardLoad(sessions, placeholder = { SkeletonRows(1, rowHeight = 72.dp) }) { list ->
+                            if (list.isEmpty()) CardEmpty("Nobody is watching right now")
+                            SegmentedColumn {
+                                list.forEachIndexed { i, np -> key(np.id) { SessionRow(s, np, segmentShape(i, list.size)) } }
                             }
                         }
                     }
                 }
-                item("actions") {
-                    ActionGroup(
-                        listOf(
-                            ServiceAction("Scan all libraries", Icons.Rounded.Refresh, busy = runner.isBusy("jf:${s.id}:scan")) { confirmScan = true },
-                        ),
-                    )
-                }
-                item("sessions") {
-                    val count = sessions.value?.size
-                    SectionCard("Now playing", icon = Icons.Rounded.Tv, trailing = {
-                        if (count != null && count > 0) StatusPill(count.toString(), StatusKind.Info, Modifier.padding(end = Spacing.s))
-                    }) {
-                        CardLoad(sessions, placeholder = { SkeletonRows(1, rowHeight = 72.dp) }) { list ->
-                            if (list.isEmpty()) CardEmpty("Nobody is watching right now")
-                            list.forEach { np -> key(np.id) { SessionRow(s, np) } }
-                        }
-                    }
-                }
                 item("latest") {
-                    SectionCard("Latest media", icon = Icons.Rounded.NewReleases) {
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Latest media")
                         CardLoad(latest, placeholder = {
                             Row(Modifier.padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                                 repeat(4) { SkeletonBox(Modifier.width(96.dp).height(144.dp), AppShapes.poster) }
@@ -388,40 +402,61 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
                     }
                 }
                 item("libraries") {
-                    SectionCard("Libraries", icon = Icons.Rounded.VideoLibrary) {
-                        CardLoad(overview, placeholder = { SkeletonRows(3, rowHeight = 40.dp) }) { o ->
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Libraries")
+                        CardLoad(overview, placeholder = { SkeletonRows(3) }) { o ->
                             if (o.libraries.isEmpty()) CardEmpty("No libraries")
-                            o.libraries.forEach { l ->
-                                val pr = l.progress
-                                ServiceListRow(
-                                    l.name,
-                                    supporting = listOfNotNull(l.count?.toString(), libKind(l.kind)).joinToString(" ") + if (l.scanning) " · Scanning" else "",
-                                    below = if (l.scanning) ({
-                                        if (pr != null) TransferProgress((pr / 100).toFloat(), active = true, modifier = Modifier.padding(top = Spacing.xs))
-                                        else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = Spacing.xs))
-                                    }) else null,
-                                )
+                            SegmentedColumn {
+                                o.libraries.forEachIndexed { i, l ->
+                                    val pr = l.progress
+                                    ServiceListRow(
+                                        l.name,
+                                        supporting = listOfNotNull(l.count?.toString(), libKind(l.kind)).joinToString(" ") + if (l.scanning) " · Scanning" else "",
+                                        shape = segmentShape(i, o.libraries.size),
+                                        leading = { RowIcon(libIcon(l.kind)) },
+                                        below = if (l.scanning) ({
+                                            if (pr != null) TransferProgress((pr / 100).toFloat(), active = true, modifier = Modifier.padding(top = Spacing.xs))
+                                            else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = Spacing.xs))
+                                        }) else null,
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 item("users") {
-                    SectionCard("Users", icon = Icons.Rounded.Group) {
-                        CardLoad(users, placeholder = { SkeletonRows(3, rowHeight = 40.dp) }) { list ->
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Users")
+                        CardLoad(users, placeholder = { SkeletonRows(3) }) { list ->
                             if (list.isEmpty()) CardEmpty("No users")
-                            list.forEach { u ->
-                                ServiceListRow(
-                                    u.name ?: "User",
-                                    supporting = parseInstant(u.lastActivity)?.let { "Active ${relative(it)}" } ?: "Never active",
-                                    muted = u.policy.disabled,
-                                    trailing = if (u.policy.admin || u.policy.disabled) ({
-                                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                            if (u.policy.admin) StatusPill("Admin", StatusKind.Neutral)
-                                            if (u.policy.disabled) StatusPill("Disabled", StatusKind.Error)
-                                        }
-                                    }) else null,
-                                )
+                            SegmentedColumn {
+                                list.forEachIndexed { i, u ->
+                                    ServiceListRow(
+                                        u.name ?: "User",
+                                        supporting = listOfNotNull(
+                                            if (u.policy.admin) "Admin" else null,
+                                            parseInstant(u.lastActivity)?.let { "Active ${relative(it)}" } ?: "Never active",
+                                        ).joinToString(" · "),
+                                        muted = u.policy.disabled,
+                                        shape = segmentShape(i, list.size),
+                                        leading = { RowIcon(Icons.Rounded.Person) },
+                                        trailing = if (u.policy.disabled) ({ StatusPill("Disabled", StatusKind.Error) }) else null,
+                                    )
+                                }
                             }
+                        }
+                    }
+                }
+                overview.value?.let { o ->
+                    item("server") {
+                        ServiceSection("About") {
+                            InfoGroup(
+                                listOfNotNull(
+                                    InfoItem("Name", o.info.serverName ?: s.name),
+                                    o.info.version?.let { InfoItem("Version", it) },
+                                    o.info.osLabel?.let { InfoItem("Operating system", it) },
+                                ),
+                            )
                         }
                     }
                 }
@@ -443,6 +478,13 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
             onDismiss = { confirmScan = false },
         )
     }
+}
+
+private fun libIcon(k: String): ImageVector = when (k) {
+    "movies" -> Icons.Rounded.Movie
+    "tvshows" -> Icons.Rounded.Tv
+    "music" -> Icons.Rounded.MusicNote
+    else -> Icons.Rounded.VideoLibrary
 }
 
 private fun libKind(k: String) = when (k) {
@@ -468,23 +510,33 @@ private fun clock(sec: Double): String {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SessionRow(s: ServiceConfig, np: NowPlaying) {
+private fun SessionRow(s: ServiceConfig, np: NowPlaying, shape: Shape? = null) {
+    val transcoding = np.method == PlayMethod.Transcode
     ServiceListRow(
         np.title,
         supporting = listOfNotNull(np.subtitle, listOf(np.user, np.device).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }).joinToString("\n").ifBlank { null },
-        leading = { PosterCard(s, np.poster, np.title, Modifier.width(48.dp), showText = false) },
+        shape = shape,
+        leading = { PosterThumb(s, np.poster) },
+        trailing = if (transcoding) ({ StatusPill(np.method.label, StatusKind.Warning) }) else null,
         below = {
             if (np.runtime > 0) {
                 TransferProgress((np.position / np.runtime).toFloat(), active = !np.paused, modifier = Modifier.padding(top = Spacing.s))
-                Text("${clock(np.position)} / ${clock(np.runtime)}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = Spacing.xxs))
             }
-            FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                StatusPill(if (np.paused) "Paused" else "Playing", if (np.paused) StatusKind.Neutral else StatusKind.Online)
-                StatusPill(np.method.label, if (np.method == PlayMethod.Transcode) StatusKind.Warning else StatusKind.Neutral)
-                np.hwAccel?.let { StatusPill(hwLabel(it), StatusKind.Neutral) }
-            }
-            np.detail?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs)) }
-            if (np.reasons.isNotEmpty()) Text(np.reasons.joinToString(", "), color = warnColor(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(
+                    if (np.paused) "Paused" else "Playing",
+                    if (np.runtime > 0) "${clock(np.position)} / ${clock(np.runtime)}" else null,
+                    if (transcoding) null else np.method.label,
+                    np.hwAccel?.let(::hwLabel),
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.rowMeta,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = Spacing.xs),
+            )
+            np.detail?.let { Text(it, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs)) }
+            if (np.reasons.isNotEmpty()) Text(np.reasons.joinToString(", "), style = MaterialTheme.typography.rowMeta, color = warnColor(), maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
     )
 }

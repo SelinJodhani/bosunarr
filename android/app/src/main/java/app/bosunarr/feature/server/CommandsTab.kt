@@ -22,9 +22,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,27 +97,37 @@ internal fun CommandsTab(s: ServiceConfig, session: ServerSession) {
                 ActionGroup(listOf(ServiceAction("Add command", Icons.Rounded.Add) { editing = SshCommand("", "", "") }))
             }
             item("list") {
-                SectionCard("Saved commands", icon = Icons.Rounded.Terminal) {
-                    val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    s.sshCommands.forEach { c ->
-                        ListItem(
-                            headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = {
-                                Text(c.command, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            },
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { editing = c }) { Icon(Icons.Rounded.Edit, "Edit ${c.name}") }
-                                    IconButton(onClick = { confirmDelete = c }) { Icon(Icons.Rounded.Delete, "Delete ${c.name}") }
-                                    FilledTonalButton(onClick = { confirmRun = c }, enabled = run !is RunState.Running) {
-                                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
-                                        Spacer(Modifier.width(Spacing.xs))
-                                        Text("Run")
+                Column(Modifier.fillMaxWidth()) {
+                    SectionHeader("Saved commands")
+                    SegmentedColumn {
+                        s.sshCommands.forEachIndexed { i, c ->
+                            ServiceListRow(
+                                c.name,
+                                shape = segmentShape(i, s.sshCommands.size),
+                                leading = { RowIcon(Icons.Rounded.Terminal) },
+                                trailing = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { editing = c }) { Icon(Icons.Rounded.Edit, "Edit ${c.name}") }
+                                        IconButton(onClick = { confirmDelete = c }) { Icon(Icons.Rounded.Delete, "Delete ${c.name}") }
+                                        FilledTonalButton(onClick = { confirmRun = c }, enabled = run !is RunState.Running) {
+                                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                                            Spacer(Modifier.width(Spacing.xs))
+                                            Text("Run")
+                                        }
                                     }
-                                }
-                            },
-                            colors = colors,
-                        )
+                                },
+                                below = {
+                                    Text(
+                                        c.command,
+                                        style = MaterialTheme.typography.rowMeta,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }

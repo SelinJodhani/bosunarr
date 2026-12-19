@@ -22,8 +22,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -45,14 +43,25 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.feature.services.CardEmpty
 import app.bosunarr.feature.services.CardList
 import app.bosunarr.feature.services.CardLoad
-import app.bosunarr.feature.services.HealthRow
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import app.bosunarr.feature.services.HealthCheck
+import app.bosunarr.feature.services.HealthGroup
 import app.bosunarr.feature.services.HubRefreshBox
 import app.bosunarr.feature.services.RefreshHub
-import app.bosunarr.feature.services.SectionCard
+import app.bosunarr.feature.services.SegmentedColumn
 import app.bosunarr.feature.services.ServiceFrame
+import app.bosunarr.feature.services.ServiceListRow
 import app.bosunarr.feature.services.ServiceStats
-import app.bosunarr.feature.services.SkeletonBox
+import app.bosunarr.feature.services.ServiceStatsSkeleton
 import app.bosunarr.feature.services.SkeletonRows
+import app.bosunarr.ui.common.Loader
+import app.bosunarr.ui.design.AppFilterChip
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
 import app.bosunarr.feature.services.StatTile
 import app.bosunarr.feature.services.StatusDot
 import app.bosunarr.feature.services.TabbedBody
@@ -81,9 +90,7 @@ private val PERIODS = listOf(1 to "Today", 7 to "7 days", 30 to "30 days", 0 to 
 @Composable
 fun AutobrrServiceScreen(s: ServiceConfig, nav: NavController) {
     val hub = rememberRefreshHub()
-    val config = rememberHubLoader(hub, "svc:ab:${s.id}:config", refreshMs = 10 * 60_000) { abConfig(s) }
-    val version = config.value?.version?.removePrefix("v")?.takeIf { it.isNotBlank() }
-    ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { if (it == "dev") it else "v$it" }).joinToString(" · ")) { p ->
+    ServiceFrame(s, nav) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             TabbedBody(listOf("Overview", "Releases", "Filters", "IRC")) { tab ->
                 when (tab) {
@@ -99,9 +106,23 @@ fun AutobrrServiceScreen(s: ServiceConfig, nav: NavController) {
 
 private fun count(n: Long): String = NumberFormat.getIntegerInstance().format(n)
 
-/** Transparent list rows inside a section card (the card is the container). */
+/** Section label + loader-driven segmented rows (each row gets `segmentShape(i, n)`). */
 @Composable
-private fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
+private fun <T> RowSection(
+    title: String,
+    loader: Loader<T>,
+    skeleton: Int = 3,
+    empty: (T) -> String? = { null },
+    content: @Composable ColumnScope.(T) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader(title)
+        CardLoad(loader, placeholder = { SkeletonRows(skeleton) }) { v ->
+            empty(v)?.let { CardEmpty(it) }
+            SegmentedColumn { content(v) }
+        }
+    }
+}
 
 /* ================================================================ overview */
 
@@ -123,56 +144,45 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub) {
     CardList {
         item("periods") {
             FilterChipRow {
-                PERIODS.forEach { (d, label) -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text(label) }) }
+                PERIODS.forEach { (d, label) -> AppFilterChip(selected = days == d, onClick = { days = d }, label = label) }
             }
         }
         item("stats") {
-            CardLoad(totals, placeholder = { ServiceStats { repeat(4) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.inner) } } }) { t ->
+            CardLoad(totals, placeholder = { ServiceStatsSkeleton(3) }) { t ->
                 ServiceStats {
                     StatTile("Matched", count(t.matched), Modifier.weight(1f))
                     StatTile("Grabbed", count(t.approved), Modifier.weight(1f), tint = if (t.approved > 0) okColor() else MaterialTheme.colorScheme.onSurface)
-                    StatTile("Rejected", count(t.rejected), Modifier.weight(1f), tint = if (t.rejected > 0) warnColor() else MaterialTheme.colorScheme.onSurface)
                     StatTile("Errors", count(t.errors), Modifier.weight(1f), tint = if (t.errors > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
         item("irc") {
-            SectionCard("Announce channels", icon = Icons.Rounded.Forum) {
-                CardLoad(networks, placeholder = { SkeletonRows(2, rowHeight = 36.dp) }) { list ->
+            // Announce channels are Autobrr's health: a grab can only happen while they're connected.
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Health")
+                CardLoad(networks, placeholder = { SkeletonRows(1) }) { list ->
                     val sum = ircSummary(list)
                     when {
-                        list.isEmpty() -> CardEmpty("No IRC networks: Autobrr only grabs from RSS feeds")
-                        sum.enabled == 0 -> CardEmpty("Every IRC network is off")
-                        sum.problems.isEmpty() -> Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                            StatusDot(okColor())
-                            Spacer(Modifier.width(Spacing.m))
-                            Text(if (sum.enabled == 1) "Connected and watching announces" else "All ${sum.enabled} networks connected and watching announces", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        else -> {
-                            Text(
-                                "${sum.healthy} of ${plural(sum.enabled, "network")} healthy",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Spacing.l),
-                            )
-                            sum.problems.forEach { (name, why) -> HealthRow("error", why, source = name) }
-                        }
+                        list.isEmpty() -> HealthGroup(emptyList(), title = null, checkedNote = "No IRC networks: Autobrr only grabs from RSS feeds")
+                        sum.enabled == 0 -> HealthGroup(listOf(HealthCheck("warning", "Every IRC network is off")), title = null)
+                        else -> HealthGroup(
+                            sum.problems.map { (name, why) -> HealthCheck("error", why, source = name) },
+                            title = null,
+                            checkedNote = if (sum.enabled == 1) "Connected and watching announces" else "All ${sum.enabled} networks connected and watching announces",
+                        )
                     }
                 }
             }
         }
         item("top") {
-            SectionCard("Top indexers", icon = Icons.Rounded.Leaderboard) {
-                CardLoad(top, placeholder = { SkeletonRows(3, rowHeight = 36.dp) }) { t ->
-                    if (t.top.isEmpty()) CardEmpty("Nothing matched in this period")
-                    val colors = rowColors()
-                    t.top.forEach { row ->
-                        ListItem(
-                            headlineContent = { Text(row.indexer, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = { Text("${count(row.matched)} matched · ${count(row.approved)} grabbed", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            colors = colors,
-                        )
-                    }
+            RowSection("Top indexers", top, empty = { t -> if (t.top.isEmpty()) "Nothing matched in this period" else null }) { t ->
+                t.top.forEachIndexed { i, row ->
+                    ServiceListRow(
+                        row.indexer,
+                        supporting = "${count(row.matched)} matched · ${count(row.approved)} grabbed",
+                        shape = segmentShape(i, t.top.size),
+                        leading = { RowIcon(Icons.Rounded.Leaderboard) },
+                    )
                 }
             }
         }
@@ -189,14 +199,17 @@ private fun ReleasesTab(s: ServiceConfig, hub: RefreshHub) {
     CardList {
         item("filters") {
             FilterChipRow {
-                AbReleaseFilter.entries.forEach { f -> FilterChip(selected = filter == f, onClick = { filter = f; limit = 30 }, label = { Text(f.label) }) }
+                AbReleaseFilter.entries.forEach { f -> AppFilterChip(selected = filter == f, onClick = { filter = f; limit = 30 }, label = f.label) }
             }
         }
         item("releases") {
-            SectionCard("Matched releases", icon = Icons.Rounded.History) {
-                CardLoad(releases, placeholder = { SkeletonRows(6, rowHeight = 56.dp) }) { page ->
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Matched releases")
+                CardLoad(releases, placeholder = { SkeletonRows(6) }) { page ->
                     if (page.data.isEmpty()) CardEmpty(if (filter == AbReleaseFilter.All) "Nothing matched a filter yet" else "None")
-                    page.data.forEach { r -> ReleaseRow(r) }
+                    SegmentedColumn {
+                        page.data.forEachIndexed { i, r -> ReleaseRow(r, segmentShape(i, page.data.size)) }
+                    }
                     if (page.data.size < page.count) {
                         OutlinedButton(onClick = { limit += 30 }, modifier = Modifier.fillMaxWidth().padding(Spacing.l)) {
                             Text("Show more (${count(page.count - page.data.size)} older)")
@@ -217,40 +230,35 @@ private fun outcomeKind(o: AbOutcome): StatusKind = when (o) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReleaseRow(r: AbRelease) {
+private fun ReleaseRow(r: AbRelease, shape: Shape) {
     val outcome = releaseOutcome(r)
-    val source = listOfNotNull(r.indexer.name.ifBlank { r.indexer.identifier }.ifBlank { null }, r.filter.ifBlank { null }).joinToString(" · ")
-    ListItem(
-        overlineContent = { Text(source, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        headlineContent = { Text(r.name.ifBlank { r.title }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Column {
-                FlowRow(
-                    Modifier.padding(top = Spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
-                ) {
-                    StatusPill(outcome.label, outcomeKind(outcome))
-                    if (r.size > 0) Tag(bytes(r.size))
-                    if (outcome == AbOutcome.Approved) {
-                        r.actions.filter { it.status == "PUSH_APPROVED" }.map { it.action.ifBlank { actionTypeLabel(it.type) } }.distinct().take(3).forEach { Tag(it) }
-                    }
-                }
-                if (outcome == AbOutcome.Rejected || outcome == AbOutcome.Error) {
-                    rejectionReasons(r).takeIf { it.isNotEmpty() }?.let { reasons ->
-                        Text(
-                            reasons.joinToString("\n"),
-                            color = if (outcome == AbOutcome.Error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = Spacing.xs),
-                        )
-                    }
-                }
+    val source = listOfNotNull(r.indexer.name.ifBlank { r.indexer.identifier }.ifBlank { null }, r.filter.ifBlank { null })
+    val pushedTo = if (outcome == AbOutcome.Approved) {
+        r.actions.filter { it.status == "PUSH_APPROVED" }.map { it.action.ifBlank { actionTypeLabel(it.type) } }.distinct().take(3)
+    } else emptyList()
+    val problem = outcome == AbOutcome.Rejected || outcome == AbOutcome.Error
+    ServiceListRow(
+        r.name.ifBlank { r.title },
+        supporting = (source + listOfNotNull(
+            if (outcome == AbOutcome.Error) null else outcome.label,
+            bytes(r.size).takeIf { r.size > 0 },
+            abInstant(r.timestamp)?.let { relative(it) },
+        ) + pushedTo).joinToString(" · "),
+        shape = shape,
+        leading = { RowIcon(Icons.Rounded.History) },
+        trailing = if (outcome == AbOutcome.Error) ({ StatusPill(outcome.label, outcomeKind(outcome)) }) else null,
+        below = if (problem) ({
+            rejectionReasons(r).takeIf { it.isNotEmpty() }?.let { reasons ->
+                Text(
+                    reasons.joinToString("\n"),
+                    style = MaterialTheme.typography.rowMeta,
+                    color = if (outcome == AbOutcome.Error) MaterialTheme.colorScheme.error else warnColor(),
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = Spacing.xxs),
+                )
             }
-        },
-        trailingContent = { Text(abInstant(r.timestamp)?.let { relative(it) } ?: "", style = MaterialTheme.typography.labelMedium, maxLines = 1) },
-        colors = rowColors(),
+        }) else null,
     )
 }
 
@@ -267,18 +275,15 @@ private fun FiltersTab(s: ServiceConfig, hub: RefreshHub) {
         item("help") {
             Text(
                 "A filter decides which announced releases Autobrr grabs. Counts are for the last 7 days.",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.rowMeta,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = Spacing.l),
             )
         }
         item("list") {
-            SectionCard("Filters", icon = Icons.Rounded.FilterAlt) {
-                CardLoad(filters, placeholder = { SkeletonRows(5, rowHeight = 56.dp) }) { list ->
-                    if (list.isEmpty()) CardEmpty("No filters yet: Autobrr won't grab anything")
-                    list.forEach { f ->
-                        FilterRow(f, filterCount(counts.value, f.name), busy = runner.isBusy("ab:${s.id}:filter:${f.id}")) { toggling = f }
-                    }
+            RowSection("Filters", filters, skeleton = 5, empty = { list -> if (list.isEmpty()) "No filters yet: Autobrr won't grab anything" else null }) { list ->
+                list.forEachIndexed { i, f ->
+                    FilterRow(f, filterCount(counts.value, f.name), busy = runner.isBusy("ab:${s.id}:filter:${f.id}"), shape = segmentShape(i, list.size)) { toggling = f }
                 }
             }
         }
@@ -308,36 +313,30 @@ private fun FiltersTab(s: ServiceConfig, hub: RefreshHub) {
 }
 
 @Composable
-private fun FilterRow(f: AbFilter, stat: AbTopRow?, busy: Boolean, onToggle: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Column {
-                Text(
-                    listOfNotNull(
-                        stat?.let { "${count(it.matched)} matched · ${count(it.approved)} grabbed" },
-                        when {
-                            f.actionsCount == 0 -> "no actions"
-                            f.actionsEnabled == f.actionsCount -> plural(f.actionsCount, "action")
-                            else -> "${f.actionsEnabled} of ${plural(f.actionsCount, "action")} on"
-                        },
-                        f.indexers.size.takeIf { it > 0 }?.let { plural(it, "indexer") },
-                    ).joinToString(" · "),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // An enabled filter with no enabled action matches releases and then sends them nowhere.
-                if (f.enabled && f.actionsEnabled == 0) {
-                    Text("Matches go nowhere: no action is on", color = warnColor())
-                }
-            }
-        },
-        trailingContent = {
+private fun FilterRow(f: AbFilter, stat: AbTopRow?, busy: Boolean, shape: Shape, onToggle: () -> Unit) {
+    ServiceListRow(
+        f.name,
+        modifier = Modifier.clip(shape).toggleRow(f.enabled, enabled = !busy) { onToggle() },
+        supporting = listOfNotNull(
+            stat?.let { "${count(it.matched)} matched · ${count(it.approved)} grabbed" },
+            when {
+                f.actionsCount == 0 -> "no actions"
+                f.actionsEnabled == f.actionsCount -> plural(f.actionsCount, "action")
+                else -> "${f.actionsEnabled} of ${plural(f.actionsCount, "action")} on"
+            },
+            f.indexers.size.takeIf { it > 0 }?.let { plural(it, "indexer") },
+        ).joinToString(" · "),
+        muted = !f.enabled,
+        shape = shape,
+        leading = { RowIcon(Icons.Rounded.FilterAlt) },
+        trailing = {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else Switch(checked = f.enabled, onCheckedChange = null)
         },
-        colors = rowColors(),
-        modifier = Modifier.toggleRow(f.enabled, enabled = !busy) { onToggle() },
+        // An enabled filter with no enabled action matches releases and then sends them nowhere.
+        below = if (f.enabled && f.actionsEnabled == 0) ({
+            Text("Matches go nowhere: no action is on", style = MaterialTheme.typography.rowMeta, color = warnColor())
+        }) else null,
     )
 }
 
@@ -351,21 +350,18 @@ private fun IrcTab(s: ServiceConfig, hub: RefreshHub) {
     var restarting by remember { mutableStateOf<AbNetwork?>(null) }
     CardList {
         item("networks") {
-            SectionCard("IRC networks", icon = Icons.Rounded.Forum) {
-                CardLoad(networks, placeholder = { SkeletonRows(3, rowHeight = 64.dp) }) { list ->
-                    if (list.isEmpty()) CardEmpty("No IRC networks")
-                    list.sortedWith(compareBy({ !it.enabled }, { it.name.lowercase() })).forEach { n ->
-                        NetworkRow(n, busy = runner.isBusy("ab:${s.id}:restart:${n.id}")) { restarting = n }
-                    }
+            RowSection("IRC networks", networks, empty = { list -> if (list.isEmpty()) "No IRC networks" else null }) { list ->
+                val sorted = list.sortedWith(compareBy({ !it.enabled }, { it.name.lowercase() }))
+                sorted.forEachIndexed { i, n ->
+                    NetworkRow(n, busy = runner.isBusy("ab:${s.id}:restart:${n.id}"), shape = segmentShape(i, sorted.size)) { restarting = n }
                 }
             }
         }
         val feedList = feeds.value.orEmpty()
         if (feedList.isNotEmpty() || feeds.state.error != null) item("feeds") {
-            SectionCard("RSS and Torznab feeds", icon = Icons.Rounded.RssFeed) {
-                CardLoad(feeds, placeholder = { SkeletonRows(2, rowHeight = 44.dp) }) { list ->
-                    list.sortedWith(compareBy({ !it.enabled }, { it.name.lowercase() })).forEach { f -> FeedRow(f) }
-                }
+            RowSection("RSS and Torznab feeds", feeds, skeleton = 2) { list ->
+                val sorted = list.sortedWith(compareBy({ !it.enabled }, { it.name.lowercase() }))
+                sorted.forEachIndexed { i, f -> FeedRow(f, segmentShape(i, sorted.size)) }
             }
         }
     }
@@ -399,39 +395,32 @@ private fun stateColor(state: AbNetState): Color = when (state) {
 }
 
 @Composable
-private fun NetworkRow(n: AbNetwork, busy: Boolean, onRestart: () -> Unit) {
+private fun NetworkRow(n: AbNetwork, busy: Boolean, shape: Shape, onRestart: () -> Unit) {
     val state = networkState(n)
-    Column(Modifier.fillMaxWidth()) {
-        ListItem(
-            leadingContent = { StatusDot(stateColor(state)) },
-            headlineContent = { Text(n.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-                Text(
-                    listOfNotNull(
-                        networkStateLabel(state) + (abInstant(n.connectedSince)?.takeIf { state != AbNetState.Off && n.connected }?.let { since ->
-                            relative(since).let { r -> if (r.endsWith(" ago")) " for " + r.removeSuffix(" ago") else " $r" }
-                        } ?: ""),
-                        n.currentNick.ifBlank { n.nick }.ifBlank { null },
-                    ).joinToString(" · "),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            trailingContent = {
-                if (n.enabled) {
-                    if (busy) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
-                    else IconButton(onClick = onRestart) { Icon(Icons.Rounded.RestartAlt, "Reconnect ${n.name}") }
-                }
-            },
-            colors = rowColors(),
-        )
-        Column(Modifier.fillMaxWidth().padding(start = Spacing.xxl + Spacing.s, end = Spacing.l, bottom = Spacing.xs)) {
-            n.errors.filter { it.isNotBlank() }.take(2).forEach {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs))
+    val errors = n.errors.filter { it.isNotBlank() }.take(2)
+    ServiceListRow(
+        n.name,
+        supporting = listOfNotNull(
+            networkStateLabel(state) + (abInstant(n.connectedSince)?.takeIf { state != AbNetState.Off && n.connected }?.let { since ->
+                relative(since).let { r -> if (r.endsWith(" ago")) " for " + r.removeSuffix(" ago") else " $r" }
+            } ?: ""),
+            n.currentNick.ifBlank { n.nick }.ifBlank { null },
+        ).joinToString(" · "),
+        supportingColor = if (state == AbNetState.Healthy || state == AbNetState.Off) Color.Unspecified else stateColor(state),
+        muted = !n.enabled,
+        shape = shape,
+        leading = { RowIcon(Icons.Rounded.Forum, tint = stateColor(state)) },
+        trailing = if (n.enabled) ({
+            if (busy) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
+            else IconButton(onClick = onRestart) { Icon(Icons.Rounded.RestartAlt, "Reconnect ${n.name}") }
+        }) else null,
+        below = if (errors.isNotEmpty() || (n.enabled && n.channels.isNotEmpty())) ({
+            errors.forEach {
+                Text(it, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.error, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs))
             }
             if (n.enabled) n.channels.forEach { ch -> ChannelLine(ch) }
-        }
-    }
+        }) else null,
+    )
 }
 
 @Composable
@@ -457,21 +446,16 @@ private fun ChannelLine(ch: AbChannel) {
 }
 
 @Composable
-private fun FeedRow(f: AbFeed) {
-    ListItem(
-        leadingContent = { StatusDot(if (f.enabled) okColor() else MaterialTheme.colorScheme.outline) },
-        headlineContent = { Text(f.name.ifBlank { f.indexer.name }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(
-                if (!f.enabled) "Off" else listOfNotNull(
-                    abInstant(f.lastRun)?.let { "Checked ${relative(it)}" } ?: "Not checked yet",
-                    abInstant(f.nextRun)?.let { "next ${relative(it)}" },
-                    f.type.takeIf { it.isNotBlank() }?.let { it.lowercase().replaceFirstChar { c -> c.uppercase() } },
-                ).joinToString(" · "),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        colors = rowColors(),
+private fun FeedRow(f: AbFeed, shape: Shape) {
+    ServiceListRow(
+        f.name.ifBlank { f.indexer.name },
+        supporting = if (!f.enabled) "Off" else listOfNotNull(
+            abInstant(f.lastRun)?.let { "Checked ${relative(it)}" } ?: "Not checked yet",
+            abInstant(f.nextRun)?.let { "next ${relative(it)}" },
+            f.type.takeIf { it.isNotBlank() }?.let { it.lowercase().replaceFirstChar { c -> c.uppercase() } },
+        ).joinToString(" · "),
+        muted = !f.enabled,
+        shape = shape,
+        leading = { RowIcon(Icons.Rounded.RssFeed, tint = if (f.enabled) okColor() else MaterialTheme.colorScheme.outline) },
     )
 }

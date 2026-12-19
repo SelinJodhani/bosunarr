@@ -30,9 +30,15 @@ import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Shape
+import app.bosunarr.feature.services.SegmentedColumn
+import app.bosunarr.feature.services.ServiceListRow
+import app.bosunarr.feature.services.ServiceStatsSkeleton
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.segmentShape
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -139,7 +145,7 @@ internal fun ContainersTab(s: ServiceConfig, session: ServerSession) {
             item("summary") {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                     HostKeyBanner(session)
-                    CardLoad(loader, placeholder = { ServiceStats { repeat(2) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.inner) } } }) { v ->
+                    CardLoad(loader, placeholder = { ServiceStatsSkeleton(3) }) { v ->
                         when (val a = v.access) {
                             is DockerAccess.Ok -> {
                                 val running = v.containers.count { it.running }
@@ -147,14 +153,14 @@ internal fun ContainersTab(s: ServiceConfig, session: ServerSession) {
                                 ServiceStats {
                                     StatTile("Running", running.toString(), Modifier.weight(1f), tint = okColor())
                                     StatTile("Stopped", (v.containers.size - running).toString(), Modifier.weight(1f))
-                                    if (unhealthy > 0) StatTile("Unhealthy", unhealthy.toString(), Modifier.weight(1f), tint = MaterialTheme.colorScheme.error)
+                                    StatTile("Unhealthy", unhealthy.toString(), Modifier.weight(1f), tint = if (unhealthy > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                 }
                                 val about = listOfNotNull(a.version?.let { "Docker $it" }, if (a.prefix.startsWith("sudo")) "via sudo" else null).joinToString(" · ")
                                 if (about.isNotEmpty()) Text(
                                     about,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.rowMeta,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = Spacing.l),
+                                    modifier = Modifier.padding(horizontal = Spacing.titleInset),
                                 )
                             }
                             DockerAccess.Missing -> DockerProblemCard(
@@ -178,18 +184,21 @@ internal fun ContainersTab(s: ServiceConfig, session: ServerSession) {
                     .toList()
                     .sortedWith(compareBy({ it.first == null }, { it.first?.lowercase() }))
                 if (v.containers.isEmpty()) item("empty") {
-                    SectionCard("Containers", icon = Icons.Rounded.Layers) { CardEmpty("No containers on this server yet") }
+                    Column(Modifier.fillMaxWidth()) {
+                        SectionHeader("Containers")
+                        CardEmpty("No containers on this server yet")
+                    }
                 }
                 groups.forEach { (project, list) ->
                     item("p:${project ?: "-"}") {
                         val up = list.count { it.running }
-                        SectionCard(
-                            project ?: "Standalone",
-                            icon = Icons.Rounded.Layers,
-                            trailing = { StatusPill("$up of ${list.size} up", StatusKind.Neutral, Modifier.padding(end = Spacing.s)) },
-                        ) {
-                            list.sortedWith(compareBy({ !it.running }, { it.name })).forEach { c ->
-                                ContainerRow(c, stats.value?.get(c.id) ?: stats.value?.get("name:${c.name}")) { selected = c.id }
+                        val sorted = list.sortedWith(compareBy({ !it.running }, { it.name }))
+                        Column(Modifier.fillMaxWidth()) {
+                            SectionHeader(project ?: "Standalone", supporting = "$up of ${list.size} up")
+                            SegmentedColumn {
+                                sorted.forEachIndexed { i, c ->
+                                    ContainerRow(c, stats.value?.get(c.id) ?: stats.value?.get("name:${c.name}"), segmentShape(i, sorted.size)) { selected = c.id }
+                                }
                             }
                         }
                     }
@@ -228,28 +237,24 @@ private fun DockerProblemCard(title: String, text: String, command: String? = nu
 }
 
 @Composable
-private fun ContainerRow(c: Container, stats: ContainerStats?, onClick: () -> Unit) {
+private fun ContainerRow(c: Container, stats: ContainerStats?, shape: Shape, onClick: () -> Unit) {
     val usage: (@Composable () -> Unit)? = if (stats != null && c.running) {
         {
             Column(horizontalAlignment = Alignment.End) {
-                Text(stats.cpu, style = MaterialTheme.typography.labelLarge)
-                Text(stats.mem.substringBefore(" /"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stats.cpu, style = MaterialTheme.typography.rowTitle)
+                Text(stats.mem.substringBefore(" /"), style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     } else null
-    ListItem(
-        leadingContent = { StatusDot(stateColor(c), size = 10.dp) },
-        headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(
-                listOf(c.status, c.image.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        trailingContent = usage,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick),
+    ServiceListRow(
+        c.name,
+        supporting = listOf(c.status, c.image.substringAfterLast('/')).filter { it.isNotBlank() }.joinToString(" · "),
+        supportingColor = if (stateKind(c) == StatusKind.Error) MaterialTheme.colorScheme.error else Color.Unspecified,
+        muted = !c.running,
+        shape = shape,
+        onClick = onClick,
+        leading = { RowIcon(Icons.Rounded.ViewInAr, tint = stateColor(c)) },
+        trailing = usage,
     )
 }
 

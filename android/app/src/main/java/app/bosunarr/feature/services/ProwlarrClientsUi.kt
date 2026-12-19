@@ -56,6 +56,9 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.segmentShape
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
@@ -69,12 +72,15 @@ import kotlinx.serialization.json.JsonPrimitive
 internal fun DownloadClientsCard(s: ServiceConfig, loader: Loader<List<PDownloadClient>>, onAdd: () -> Unit) {
     val runner = rememberActionRunner()
     var removing by remember { mutableStateOf<PDownloadClient?>(null) }
-    SectionCard("Download clients", icon = Icons.Rounded.Download) {
-        CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 40.dp) }) { list ->
+    Column(Modifier.fillMaxWidth()) {
+        SectionHeader("Download clients")
+        CardLoad(loader, placeholder = { SkeletonRows(1) }) { list ->
             if (list.isEmpty()) {
                 CardEmpty("None yet, so releases you grab from Search have nowhere to go. Add one and point movies and TV at the categories Radarr and Sonarr import from.")
             }
-            list.forEach { c ->
+            val count = list.size + 1
+            SegmentedColumn {
+            list.forEachIndexed { i, c ->
                 val meta = listOfNotNull(
                     c.implementationName?.takeIf { it.isNotBlank() && it != c.name },
                     if (!c.enable) "Disabled" else null,
@@ -84,7 +90,8 @@ internal fun DownloadClientsCard(s: ServiceConfig, loader: Loader<List<PDownload
                     c.name,
                     supporting = meta.ifEmpty { null },
                     muted = !c.enable,
-                    leading = { StatusDot(if (c.enable) okColor() else MaterialTheme.colorScheme.outline, size = 10.dp) },
+                    shape = segmentShape(i, count),
+                    leading = { RowIcon(Icons.Rounded.Download, tint = if (c.enable) okColor() else MaterialTheme.colorScheme.outline) },
                     trailing = {
                         IconButton(onClick = { removing = c }, enabled = !runner.isBusy("prowlarr:${s.id}:dc:${c.id}")) {
                             Icon(Icons.Rounded.DeleteOutline, "Remove ${c.name}")
@@ -100,7 +107,13 @@ internal fun DownloadClientsCard(s: ServiceConfig, loader: Loader<List<PDownload
                     },
                 )
             }
-            ActionGroup(listOf(ServiceAction("Add download client", Icons.Rounded.Add, onClick = onAdd)), title = null)
+            ServiceListRow(
+                "Add download client",
+                onClick = onAdd,
+                shape = segmentShape(count - 1, count),
+                leading = { RowIcon(Icons.Rounded.Add, tint = MaterialTheme.colorScheme.primary) },
+            )
+            }
         }
     }
     removing?.let { c ->
