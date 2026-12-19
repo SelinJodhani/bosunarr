@@ -97,7 +97,10 @@ import app.bosunarr.ui.common.ServiceImage
 import app.bosunarr.ui.common.back
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.design.LoadingState
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
@@ -223,7 +226,7 @@ fun LibraryAddScreen(nav: NavController, route: LibraryAddRoute) {
                 shape = AppShapes.pill,
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search(kind, services, query) }),
@@ -300,14 +303,14 @@ private fun ResultRow(f: LibraryApi.Found, services: List<ServiceConfig>, onClic
     ) {
         ResultArt(posterService, f.poster, f.kind, 72.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(f.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(f.title, style = MaterialTheme.typography.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 f.year?.toString(),
                 f.network,
                 if (f.kind == LibKind.Series && f.seasonCount > 0) plural(f.seasonCount, "season") else null,
             ).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (f.inLibrary.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.xs))
                 StatusPill(
@@ -393,11 +396,10 @@ private fun AddSheet(
                 Text("Add to", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
                 FilterChipRow(contentPadding = PaddingValues(0.dp)) {
                     available.forEach { svc ->
-                        FilterChip(
+                        AppFilterChip(
                             selected = svc.id == target?.id,
                             onClick = { targetId = svc.id; error = null },
-                            label = { Text(svc.name) },
-                            leadingIcon = if (svc.id == target?.id) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                            label = svc.name,
                         )
                     }
                 }

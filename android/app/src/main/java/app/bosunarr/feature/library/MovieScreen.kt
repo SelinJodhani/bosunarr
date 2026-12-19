@@ -17,8 +17,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Hd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -143,6 +147,7 @@ fun MovieScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceCo
         ) {
             LazyColumn(state = list, contentPadding = PaddingValues(bottom = p.calculateBottomPadding() + Spacing.xxl), modifier = Modifier.fillMaxSize()) {
                 item("header") {
+                    val hero = m?.let { heroStatus(movieStatus(it), it.movieFile?.quality?.quality?.name) }
                     HeroHeader(
                         service,
                         backdropPath = m?.let { arrImage(service, it.images, "fanart", ownerId = it.id) },
@@ -150,17 +155,22 @@ fun MovieScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceCo
                         title = title,
                         kind = MediaKind.Movie,
                         backdropHeight = HeaderHeight,
+                        // Mockup: "1963 · 1 h 53 min · Comedy, Mystery".
                         metadata = listOfNotNull(
                             (m?.year ?: cached?.year)?.takeIf { it > 0 }?.toString(),
-                            m?.certification?.takeIf { it.isNotBlank() },
                             m?.let { runtime(it.runtime) }?.takeIf { it.isNotEmpty() },
-                            m?.studio?.takeIf { it.isNotBlank() } ?: cached?.network,
+                            m?.genres?.take(2)?.joinToString(", ")?.takeIf { it.isNotBlank() },
                         ).joinToString(" · ").ifEmpty { null },
+                        status = hero?.first,
+                        statusKind = hero?.second ?: StatusKind.Neutral,
                         actions = {
                             if (m != null) {
+                                // On disk: look for a better copy; otherwise search for one.
                                 HeroPrimaryAction(
-                                    Icons.Rounded.Search, "Search",
+                                    if (m.hasFile) Icons.AutoMirrored.Rounded.ManageSearch else Icons.Rounded.Search,
+                                    if (m.hasFile) "Find a better copy" else "Search",
                                     { busyAction("search", "Searching for ${m.title}") { LibraryApi.searchMovie(service, id) } },
+                                    modifier = Modifier.weight(1f),
                                     busy = busy["search"] == true,
                                 )
                                 HeroToggleAction(
@@ -183,32 +193,45 @@ fun MovieScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceCo
                     d == null && state.error != null -> item("error") { ErrorState(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
                     d == null || m == null -> item("loading") { LoadingState() }
                     else -> {
-                        readableItem("facts") {
-                            val status = movieStatus(m)
-                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                                StatusPill(
-                                    status.label,
-                                    when (status) {
-                                        LibStatus.Downloaded -> StatusKind.Online
-                                        LibStatus.Missing -> StatusKind.Error
-                                        else -> StatusKind.Neutral
-                                    },
-                                )
-                                m.movieFile?.quality?.quality?.name?.let { StatusPill(it, StatusKind.Neutral) }
-                                if (m.diskSize > 0) StatusPill(bytes(m.diskSize), StatusKind.Neutral)
-                                d.profile?.let { StatusPill(it, StatusKind.Neutral) }
-                                m.ratings?.best?.let { r -> StatusPill("★ ${String.format(Locale.getDefault(), "%.1f", r)}${m.ratings.source?.let { " $it" } ?: ""}", StatusKind.Neutral) }
-                            }
+                        if (!m.overview.isNullOrBlank()) readableItem("overview") {
+                            ExpandableText(m.overview, Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.l).fillMaxWidth())
                         }
-                        if (!m.overview.isNullOrBlank()) readableItem("overview") { ExpandableText(m.overview, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.l).fillMaxWidth()) }
-                        if (m.genres.isNotEmpty()) readableItem("genres") {
-                            Text(
-                                m.genres.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Spacing.l).padding(bottom = Spacing.s),
+                        // Mockup "File": the copy on disk, its quality profile and where it lives, as icon rows.
+                        readableItem("file-title") { SectionHeader("File") }
+                        readableItem("file") {
+                            val f = m.movieFile
+                            val mi = f?.mediaInfo
+                            val channels = mi?.audioChannels?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f", it) }
+                            val audio = listOfNotNull(mi?.audioCodec, channels).filter { it.isNotBlank() }.joinToString(" ")
+                            DetailGroup(
+                                listOfNotNull(
+                                    f?.let {
+                                        DetailRow(
+                                            it.quality?.quality?.name ?: "On disk",
+                                            supporting = listOfNotNull(
+                                                mi?.videoCodec?.takeIf { c -> c.isNotBlank() },
+                                                audio.takeIf { a -> a.isNotBlank() },
+                                                it.size.takeIf { s -> s > 0 }?.let { s -> bytes(s) },
+                                            ).joinToString(" · ").ifEmpty { null },
+                                            icon = Icons.Rounded.Hd,
+                                        )
+                                    },
+                                    d.profile?.let { DetailRow("Quality profile", it, Icons.Rounded.Tune) },
+                                    m.path?.takeIf { it.isNotBlank() }?.let { DetailRow("Path", it, Icons.Rounded.Folder) },
+                                    m.ratings?.best?.let { r ->
+                                        DetailRow(
+                                            "Rating",
+                                            "${String.format(Locale.getDefault(), "%.1f", r)}${m.ratings.source?.let { " · $it" } ?: ""}",
+                                            Icons.Rounded.Star,
+                                        )
+                                    },
+                                ),
                             )
                         }
                         readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.s)) }
                         readableItem("info") {
+                            val f = m.movieFile
+                            val mi = f?.mediaInfo
                             InfoCard(
                                 listOf(
                                     "Status" to releaseStatusLabel(m.status),
@@ -216,31 +239,18 @@ fun MovieScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceCo
                                     "Digital" to m.digitalRelease?.let { releaseDate(it) },
                                     "Physical" to m.physicalRelease?.let { releaseDate(it) },
                                     "Available from" to releaseStatusLabel(m.minimumAvailability),
+                                    "Certification" to m.certification,
+                                    "Studio" to m.studio,
                                     "Added" to m.added?.let { date(it) },
-                                    "Folder" to m.path,
+                                    "Video" to listOfNotNull(mi?.resolution, mi?.videoDynamicRangeType?.takeIf { it.isNotBlank() }).filter { it.isNotBlank() }.joinToString(" · "),
+                                    "Languages" to f?.languages?.mapNotNull { it.name }?.joinToString(", ")?.ifBlank { mi?.audioLanguages },
+                                    "Subtitles" to mi?.subtitles,
+                                    "Release group" to f?.releaseGroup,
+                                    "Imported" to f?.dateAdded?.let { date(it) },
+                                    "File" to f?.let { it.relativePath ?: it.path },
                                     "Server" to service.name,
                                 ),
                             )
-                        }
-                        m.movieFile?.let { f ->
-                            readableItem("file-title") { SectionHeader("File", Modifier.padding(top = Spacing.section)) }
-                            readableItem("file") {
-                                val mi = f.mediaInfo
-                                val channels = mi?.audioChannels?.takeIf { it > 0 }?.let { String.format(Locale.US, "%.1f", it) }
-                                InfoCard(
-                                    listOf(
-                                        "Quality" to f.quality?.quality?.name,
-                                        "Size" to f.size.takeIf { it > 0 }?.let { bytes(it) },
-                                        "Video" to listOfNotNull(mi?.resolution, mi?.videoCodec, mi?.videoDynamicRangeType?.takeIf { it.isNotBlank() }).filter { it.isNotBlank() }.joinToString(" · "),
-                                        "Audio" to listOfNotNull(mi?.audioCodec, channels).filter { it.isNotBlank() }.joinToString(" "),
-                                        "Languages" to f.languages.mapNotNull { it.name }.joinToString(", ").ifBlank { mi?.audioLanguages },
-                                        "Subtitles" to mi?.subtitles,
-                                        "Release group" to f.releaseGroup,
-                                        "Imported" to f.dateAdded?.let { date(it) },
-                                        "File" to (f.relativePath ?: f.path),
-                                    ),
-                                )
-                            }
                         }
                     }
                 }

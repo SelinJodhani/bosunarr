@@ -43,7 +43,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -77,6 +76,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.feature.discover.LightStatusBarIcons
@@ -92,8 +92,13 @@ import app.bosunarr.ui.design.ConfirmSheet
 import app.bosunarr.ui.design.MediaKind
 import app.bosunarr.ui.design.PosterBadge
 import app.bosunarr.ui.design.PosterCard
+import app.bosunarr.ui.design.SegmentedGroup
+import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.AppSizes
 import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -136,43 +141,44 @@ fun LibKind.mediaKind(): MediaKind = when (this) {
 }
 
 /**
- * Small round status marker on a poster's corner (the poster card draws a soft scrim behind it). Good news
- * (downloaded) and bad news (missing) get the theme's colours; neutral states (upcoming, unmonitored) stay quiet.
+ * Small round marker on a poster's top-end corner. Calm by default (Library mockup): only a missing title gets the
+ * red "!" dot. With [showStatus] (a status filter is on) the other states show too: on disk, not released yet,
+ * unmonitored.
  */
 @Composable
-fun StatusBadge(item: LibItem, modifier: Modifier = Modifier) {
+fun StatusBadge(item: LibItem, modifier: Modifier = Modifier, showStatus: Boolean = false) {
     val cs = MaterialTheme.colorScheme
-    val progress = item.progress
-    if (item.status == LibStatus.Partial && progress != null) {
-        Surface(modifier = modifier.heightIn(min = 24.dp), shape = AppShapes.pill, color = cs.tertiaryContainer, contentColor = cs.onTertiaryContainer) {
-            Box(Modifier.padding(horizontal = Spacing.s), contentAlignment = Alignment.Center) {
-                Text("${(progress * 100).toInt().coerceIn(1, 99)}%", style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            }
-        }
-        return
-    }
     when (item.status) {
-        LibStatus.Downloaded -> PosterBadge(Icons.Rounded.Check, item.status.label, modifier)
-        LibStatus.Missing, LibStatus.Partial -> PosterBadge(Icons.Rounded.PriorityHigh, item.status.label, modifier, container = cs.error, content = cs.onError)
-        LibStatus.Upcoming -> PosterBadge(Icons.Rounded.Schedule, item.status.label, modifier, container = cs.surfaceContainerHighest, content = cs.onSurfaceVariant)
-        LibStatus.Unmonitored -> PosterBadge(Icons.Rounded.BookmarkBorder, item.status.label, modifier, container = cs.surfaceContainerHighest, content = cs.onSurfaceVariant)
+        LibStatus.Missing -> PosterBadge(Icons.Rounded.PriorityHigh, item.status.label, modifier, container = cs.error, content = cs.onError)
+        LibStatus.Partial -> if (showStatus) PosterBadge(Icons.Rounded.PriorityHigh, item.status.label, modifier, container = cs.error, content = cs.onError)
+        LibStatus.Downloaded -> if (showStatus) PosterBadge(Icons.Rounded.Check, item.status.label, modifier)
+        LibStatus.Upcoming -> if (showStatus) PosterBadge(Icons.Rounded.Schedule, item.status.label, modifier, container = cs.surfaceContainerHighest, content = cs.onSurfaceVariant)
+        LibStatus.Unmonitored -> if (showStatus) PosterBadge(Icons.Rounded.BookmarkBorder, item.status.label, modifier, container = cs.surfaceContainerHighest, content = cs.onSurfaceVariant)
     }
 }
 
-/** Second line under a library poster: "2019 · 4K", "2019 · 12/24", "5 albums". */
+/** Whether [StatusBadge] draws anything for [item]. */
+private fun hasBadge(item: LibItem, showStatus: Boolean) = item.status == LibStatus.Missing || showStatus
+
+/** Second line under a library poster (mockup): "1963", "Missing", "Show · 3/3", "5 albums". */
 private fun posterSubtitle(item: LibItem): String? = when (item.kind) {
     LibKind.Music -> if (item.albums > 0) plural(item.albums, "album") else null
-    else -> listOfNotNull(
-        item.year?.takeIf { it > 0 }?.toString(),
-        if (item.kind == LibKind.Series && item.total > 0) "${item.have}/${item.total}" else null,
-        if (item.is4k) "4K" else null,
-    ).joinToString(" · ").ifEmpty { null }
+    LibKind.Series -> listOfNotNull("Show", if (item.total > 0) "${item.have}/${item.total}" else item.year?.takeIf { it > 0 }?.toString()).joinToString(" · ")
+    LibKind.Movie -> when (item.status) {
+        LibStatus.Missing -> "Missing"
+        LibStatus.Upcoming -> "Not released yet"
+        else -> item.year?.takeIf { it > 0 }?.toString()
+    }
 }
 
-/** A library title as a Google-TV poster (design-system [PosterCard]): status badge, progress bar, dimmed when unmonitored. */
+/**
+ * A library title as a poster (design-system [PosterCard], Library mockup): a "4K" label when the file is UHD, the
+ * red missing dot, and nothing else unless a status filter is on ([showStatus]: then the state badge shows and
+ * unmonitored titles are dimmed). Episode completion lives in the subtitle ("Show · 3/3"), not in a bar: the bar
+ * on a poster means "downloading".
+ */
 @Composable
-fun LibraryPoster(item: LibItem, service: ServiceConfig?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val p = item.progress
+fun LibraryPoster(item: LibItem, service: ServiceConfig?, onClick: () -> Unit, modifier: Modifier = Modifier, showStatus: Boolean = false) {
     PosterCard(
         service = service,
         imagePath = item.poster,
@@ -182,9 +188,9 @@ fun LibraryPoster(item: LibItem, service: ServiceConfig?, onClick: () -> Unit, m
         // Keep two lines for every card so grid rows line up.
         subtitle = posterSubtitle(item) ?: " ",
         onClick = onClick,
-        badge = { StatusBadge(item) },
-        progress = if (p != null && p < 1f) p else null,
-        dimmed = !item.monitored,
+        label = if (item.is4k) "4K" else null,
+        badge = if (hasBadge(item, showStatus)) ({ StatusBadge(item, showStatus = showStatus) }) else null,
+        dimmed = showStatus && !item.monitored,
     )
 }
 
@@ -203,7 +209,7 @@ fun SkeletonCard(modifier: Modifier = Modifier, kind: MediaKind = MediaKind.Movi
 /* ---------------------------------------------------------------- detail screen frame */
 
 /** Backdrop height of the detail hero ([app.bosunarr.ui.design.HeroHeader]); the bar turns solid once it's scrolled away. */
-val HeaderHeight = 280.dp
+val HeaderHeight = AppSizes.detailBackdrop
 
 /**
  * Detail frame: the top bar floats transparent over the hero backdrop and turns solid (showing the title) once the
@@ -226,7 +232,8 @@ fun DetailScaffold(
     val solid by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold } }
     val container by animateColorAsState(if (solid) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent, label = "bar")
     val tint by animateColorAsState(if (solid) MaterialTheme.colorScheme.onSurface else Color.White, label = "tint")
-    val disc by animateColorAsState(if (solid) Color.Transparent else Color.Black.copy(alpha = 0.35f), label = "disc")
+    // Mockup `.dbar .ib`: translucent dark discs over the backdrop.
+    val disc by animateColorAsState(if (solid) Color.Transparent else Color.Black.copy(alpha = 0.25f), label = "disc")
     val titleAlpha by animateFloatAsState(if (solid) 1f else 0f, label = "title")
     LightStatusBarIcons(!solid)
     val buttonColors = IconButtonDefaults.iconButtonColors(containerColor = disc, contentColor = tint)
@@ -261,7 +268,13 @@ fun LazyListScope.readableItem(key: Any, contentType: Any? = null, content: @Com
     item(key = key, contentType = contentType) { CenteredContent { content() } }
 }
 
-/** Primary hero action ("Search", "Request"): a filled button with icon and label; a spinner while [busy]. */
+/** Size of the detail hero's buttons (mockup `.btn`: 44 dp). */
+private val HeroButtonSize = AppSizes.iconButton
+
+/**
+ * Primary hero action ("Find a better copy", "Request"): a filled 44 dp button with icon and label that takes the
+ * rest of the row (pass `Modifier.weight(1f)`); a spinner while [busy].
+ */
 @Composable
 fun HeroPrimaryAction(
     icon: ImageVector,
@@ -271,7 +284,7 @@ fun HeroPrimaryAction(
     busy: Boolean = false,
     enabled: Boolean = true,
 ) {
-    Button(onClick = onClick, enabled = enabled && !busy, modifier = modifier.heightIn(min = 48.dp)) {
+    Button(onClick = onClick, enabled = enabled && !busy, modifier = modifier.heightIn(min = HeroButtonSize)) {
         if (busy) CircularProgressIndicator(Modifier.size(ButtonDefaults.IconSize), strokeWidth = 2.dp, color = LocalContentColor.current)
         else Icon(icon, null, Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -295,6 +308,7 @@ fun HeroIconAction(
     FilledTonalIconButton(
         onClick = onClick,
         enabled = !busy,
+        modifier = Modifier.size(HeroButtonSize),
         colors = if (destructive) IconButtonDefaults.filledTonalIconButtonColors(containerColor = cs.errorContainer, contentColor = cs.onErrorContainer)
         else IconButtonDefaults.filledTonalIconButtonColors(),
     ) {
@@ -306,7 +320,7 @@ fun HeroIconAction(
 @Composable
 fun HeroToggleAction(icon: ImageVector, label: String, checked: Boolean, onToggle: () -> Unit) {
     val haptic = rememberToggleHaptic()
-    FilledTonalIconToggleButton(checked = checked, onCheckedChange = { haptic(it); onToggle() }) {
+    FilledTonalIconToggleButton(checked = checked, onCheckedChange = { haptic(it); onToggle() }, modifier = Modifier.size(HeroButtonSize)) {
         Icon(icon, label)
     }
 }
@@ -317,14 +331,43 @@ fun ExpandableText(text: String, modifier: Modifier = Modifier, collapsedLines: 
     var expanded by rememberSaveable { mutableStateOf(false) }
     var overflows by remember { mutableStateOf(false) }
     Column(modifier.clip(AppShapes.inner).clickable(enabled = overflows || expanded) { expanded = !expanded }) {
+        // Mockup `.ov`: 14 sp, 1.45 line height, onSurfaceVariant.
         Text(
             text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = if (expanded) Int.MAX_VALUE else collapsedLines,
             overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
         )
         if (overflows || expanded) Text(if (expanded) "Show less" else "More", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = Spacing.xs))
+    }
+}
+
+/**
+ * The detail hero's status line for a library state (mockup "✓ On disk · 1080p"): on disk in the online colour
+ * (with [quality] appended), missing in the error colour, the rest neutral.
+ */
+fun heroStatus(status: LibStatus, quality: String? = null): Pair<String, StatusKind> = when (status) {
+    LibStatus.Downloaded -> listOfNotNull("On disk", quality?.takeIf { it.isNotBlank() }).joinToString(" · ") to StatusKind.Online
+    LibStatus.Missing -> "Missing" to StatusKind.Error
+    LibStatus.Partial -> "Partly on disk" to StatusKind.Warning
+    LibStatus.Upcoming -> "Not released yet" to StatusKind.Neutral
+    LibStatus.Unmonitored -> "Not monitored" to StatusKind.Neutral
+}
+
+/** One row of a [DetailGroup]: an icon in a 40 dp circle, a title and an optional meta line. */
+data class DetailRow(val title: String, val supporting: String? = null, val icon: ImageVector? = null, val onClick: (() -> Unit)? = null)
+
+/**
+ * The detail screens' grouped facts (mockup "File": "Bluray-1080p / x264 · AAC 2.0 · 8.2 GB", "Quality profile",
+ * "Path"): a segmented group with 16 dp margins, one row per [DetailRow]. Nothing when empty.
+ */
+@Composable
+fun DetailGroup(rows: List<DetailRow>, modifier: Modifier = Modifier) {
+    if (rows.isEmpty()) return
+    SegmentedGroup(modifier.padding(horizontal = Spacing.l)) {
+        rows.forEach { r -> row(r.title, supporting = r.supporting, icon = r.icon, onClick = r.onClick) }
     }
 }
 
@@ -377,18 +420,20 @@ fun <T> PickerField(
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier.fillMaxWidth()) {
-        OutlinedCard(
+        // A calm tonal field (surfaceContainer) instead of an outlined card: label as meta, value as the row title.
+        Surface(
             onClick = { open = true },
             enabled = enabled && options.isNotEmpty(),
             shape = AppShapes.inner,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(value, style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Icon(Icons.Rounded.ArrowDropDown, null)
+                Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

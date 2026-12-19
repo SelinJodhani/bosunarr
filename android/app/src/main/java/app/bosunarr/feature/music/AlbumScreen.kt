@@ -1,7 +1,19 @@
 package app.bosunarr.feature.music
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.ui.draw.clip
+import app.bosunarr.feature.library.DetailGroup
+import app.bosunarr.feature.library.DetailRow
+import app.bosunarr.feature.library.heroStatus
+import app.bosunarr.ui.theme.AppSizes
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -96,6 +108,15 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
     val al = d?.album
     val artist = d?.artist
     val title = al?.title.orEmpty()
+    val hero = al?.let { a ->
+        val st = a.statistics
+        val want = st?.trackCount?.takeIf { it > 0 } ?: st?.totalTrackCount ?: 0
+        when (val status = albumStatus(a)) {
+            LibStatus.Downloaded -> heroStatus(status, d?.files?.values?.firstNotNullOfOrNull { it.quality?.quality?.name })
+            LibStatus.Partial -> if (want > 0) "${st?.trackFileCount ?: 0} of $want tracks" to StatusKind.Warning else heroStatus(status)
+            else -> heroStatus(status)
+        }
+    }
 
     fun busyAction(tag: String, success: String?, block: suspend () -> Unit) {
         if (busy[tag] == true) return
@@ -161,12 +182,15 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
                             al?.albumType?.takeIf { it.isNotBlank() },
                             al?.let { albumLength(it.duration) }?.takeIf { it.isNotEmpty() },
                         ).joinToString(" · ").ifEmpty { null },
+                        status = hero?.first,
+                        statusKind = hero?.second ?: StatusKind.Neutral,
                         actions = {
                             if (al != null) {
                                 HeroPrimaryAction(
                                     Icons.Rounded.Search, "Search",
                                     { busyAction("search", "Searching for ${al.title}") { MusicApi.searchAlbums(service, listOf(id)) } },
                                     busy = busy["search"] == true,
+                                    modifier = Modifier.weight(1f),
                                 )
                                 HeroToggleAction(
                                     if (al.monitored) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
@@ -188,38 +212,30 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
                     d == null && state.error != null -> item("error") { ErrorState(state.error, Modifier.fillParentMaxSize(), onRetry = { loader.refresh() }) }
                     d == null || al == null -> item("loading") { LoadingState() }
                     else -> {
-                        readableItem("facts") {
-                            val st = al.statistics
-                            val status = albumStatus(al)
-                            FlowRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
-                                StatusPill(
-                                    status.label,
-                                    when (status) {
-                                        LibStatus.Downloaded -> StatusKind.Online
-                                        LibStatus.Missing -> StatusKind.Error
-                                        else -> StatusKind.Neutral
-                                    },
-                                )
-                                val want = st?.trackCount?.takeIf { it > 0 } ?: st?.totalTrackCount ?: d.tracks.size
-                                if (want > 0) StatusPill("${st?.trackFileCount ?: d.tracks.count { it.hasFile }} of $want tracks", StatusKind.Neutral)
-                                if ((st?.sizeOnDisk ?: 0) > 0) StatusPill(bytes(st?.sizeOnDisk), StatusKind.Neutral)
-                                al.ratings?.value?.takeIf { it > 0 }?.let { StatusPill("★ ${String.format(Locale.getDefault(), "%.1f", it)}", StatusKind.Neutral) }
-                            }
+                        val st = al.statistics
+                        val want = st?.trackCount?.takeIf { it > 0 } ?: st?.totalTrackCount ?: d.tracks.size
+                        val have = st?.trackFileCount ?: d.tracks.count { it.hasFile }
+                        if (!al.overview.isNullOrBlank()) readableItem("overview") {
+                            ExpandableText(al.overview, Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.l).fillMaxWidth())
                         }
-                        if (!al.overview.isNullOrBlank()) readableItem("overview") { ExpandableText(al.overview, Modifier.padding(horizontal = Spacing.l, vertical = Spacing.l).fillMaxWidth()) }
-                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.s)) }
-                        readableItem("info") {
-                            InfoCard(
-                                listOf(
-                                    "Released" to al.releaseDate?.let { releaseDate(it) },
-                                    "Genres" to al.genres.take(4).joinToString(", "),
-                                    "Discs" to al.mediumCount.takeIf { it > 1 }?.toString(),
-                                    "Server" to service.name,
-                                ),
-                            )
+                        val size = st?.sizeOnDisk ?: 0L
+                        val fileRows = listOfNotNull(
+                            if (want > 0 || size > 0) DetailRow(
+                                "Size on disk",
+                                listOfNotNull(
+                                    size.takeIf { it > 0 }?.let { bytes(it) },
+                                    want.takeIf { it > 0 }?.let { "$have of $it tracks" },
+                                ).joinToString(" · "),
+                                Icons.Rounded.Storage,
+                            ) else null,
+                            al.ratings?.value?.takeIf { it > 0 }?.let { DetailRow("Rating", String.format(Locale.getDefault(), "%.1f", it), Icons.Rounded.Star) },
+                        )
+                        if (fileRows.isNotEmpty()) {
+                            readableItem("files-title") { SectionHeader("Files", Modifier.padding(top = Spacing.s)) }
+                            readableItem("files") { DetailGroup(fileRows) }
                         }
                         val discs = d.tracks.groupBy { it.mediumNumber }
-                        readableItem("tracks-title") { SectionHeader("Tracks", Modifier.padding(top = Spacing.section)) }
+                        readableItem("tracks-title") { SectionHeader("Tracks", Modifier.padding(top = Spacing.s)) }
                         if (d.tracks.isEmpty()) readableItem("tracks-empty") {
                             Text("No tracks listed yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
                         }
@@ -237,6 +253,17 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
                                 }
                             }
                         }
+                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.l)) }
+                        readableItem("info") {
+                            InfoCard(
+                                listOf(
+                                    "Released" to al.releaseDate?.let { releaseDate(it) },
+                                    "Genres" to al.genres.take(4).joinToString(", "),
+                                    "Discs" to al.mediumCount.takeIf { it > 1 }?.toString(),
+                                    "Server" to service.name,
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -248,14 +275,15 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
 private fun TrackRow(t: LidarrTrack, file: LidarrTrackFile?, shape: Shape, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     Surface(shape = shape, color = cs.surfaceContainer, modifier = modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Spacing.l, vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
-        Text(
-            t.trackNumber?.takeIf { it.isNotBlank() } ?: t.absoluteTrackNumber.takeIf { it > 0 }?.toString().orEmpty(),
-            style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant, textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(min = 24.dp),
-        )
+    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.rowIconGap)) {
+        Box(Modifier.size(AppSizes.rowLeading).clip(CircleShape).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+            Text(
+                t.trackNumber?.takeIf { it.isNotBlank() } ?: t.absoluteTrackNumber.takeIf { it > 0 }?.toString().orEmpty(),
+                style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1,
+            )
+        }
         Column(Modifier.weight(1f)) {
-            Text(t.title?.takeIf { it.isNotBlank() } ?: "Track ${t.absoluteTrackNumber}", style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(t.title?.takeIf { it.isNotBlank() } ?: "Track ${t.absoluteTrackNumber}", style = MaterialTheme.typography.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 trackLength(t.duration).takeIf { it.isNotEmpty() },
                 file?.quality?.quality?.name,
@@ -263,7 +291,7 @@ private fun TrackRow(t: LidarrTrack, file: LidarrTrackFile?, shape: Shape, modif
                 file?.dateAdded?.let { "imported ${date(it)}" },
                 if (t.explicit) "Explicit" else null,
             ).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (t.hasFile) Icon(Icons.Rounded.CheckCircle, "Downloaded", tint = cs.primary, modifier = Modifier.size(20.dp))
     }

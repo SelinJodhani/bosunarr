@@ -92,7 +92,10 @@ import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.toggleRow
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
+import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.theme.rowMeta
+import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.design.LoadingState
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
@@ -193,7 +196,7 @@ fun MusicAddScreen(nav: NavController, initialTerm: String) {
                 shape = AppShapes.pill,
                 colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search(services, query) }),
@@ -261,10 +264,10 @@ private fun ResultRow(f: MusicApi.Found, services: List<ServiceConfig>, onClick:
     ) {
         SquareCover(services.firstOrNull { it.id == f.posterService }, f.poster, 72.dp, null)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(f.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(f.name, style = MaterialTheme.typography.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(f.artistType, f.disambiguation, f.genres.firstOrNull()).joinToString(" · ")
-            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!f.overview.isNullOrBlank()) Text(f.overview, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (f.inLibrary.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.xs))
                 StatusPill(
@@ -354,11 +357,10 @@ private fun AddArtistSheet(
                 Text("Add to", style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
                 FilterChipRow(contentPadding = PaddingValues(0.dp)) {
                     available.forEach { svc ->
-                        FilterChip(
+                        AppFilterChip(
                             selected = svc.id == target?.id,
                             onClick = { targetId = svc.id; error = null },
-                            label = { Text(svc.name) },
-                            leadingIcon = if (svc.id == target?.id) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                            label = svc.name,
                         )
                     }
                 }

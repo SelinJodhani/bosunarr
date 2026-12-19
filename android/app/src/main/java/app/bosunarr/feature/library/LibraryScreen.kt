@@ -75,7 +75,9 @@ import app.bosunarr.ui.common.FullScreenScroll
 import app.bosunarr.ui.common.ScrollToTopOnReselect
 import app.bosunarr.ui.common.expandTopBarFirst
 import app.bosunarr.ui.common.rememberLoader
+import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.ui.design.CollapsingFab
+import app.bosunarr.ui.design.SearchField
 import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
 import app.bosunarr.ui.design.FilterChipRow
@@ -89,7 +91,7 @@ import app.bosunarr.ui.theme.screenMargin
 import java.util.Locale
 
 /** Adult (Whisparr) titles never mix into All/Movies; they only show under their own chip. */
-private enum class KindFilter(val label: String) { All("All"), Series("Series"), Movies("Movies"), Music("Music"), Adult("Adult") }
+private enum class KindFilter(val label: String) { All("All"), Series("Shows"), Movies("Movies"), Music("Music"), Adult("Adult") }
 private enum class StatusFilter(val label: String) { Any("Any"), Monitored("Monitored"), Missing("Missing"), Downloaded("Downloaded"), Unmonitored("Unmonitored") }
 private enum class SortKey(val label: String) { Title("Title"), Added("Recently added"), Year("Year"), Size("Size on disk") }
 
@@ -97,6 +99,9 @@ private fun count(n: Int) = String.format(Locale.getDefault(), "%,d", n)
 
 /** Minimum poster width in the grid: 3 columns on phones, 5–8 on tablets. */
 private val PosterMinWidth = 112.dp
+
+/** Gap between poster columns in the Library mockup (`.grid{gap:12px 10px}`); rows use Spacing.m. */
+private val PosterColumnGap = 10.dp
 
 @Composable
 fun LibraryScreen(nav: NavController) {
@@ -188,15 +193,16 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
         }
     }
     val narrowed = query.isNotBlank() || kind != KindFilter.All || status != StatusFilter.Any
-    val subtitle = when {
-        data == null -> null
-        narrowed -> "${count(shown.size)} of ${count(everything.size)}"
-        else -> listOfNotNull(
-            if (hasSonarr) "${count(everything.count { it.kind == LibKind.Series })} series" else null,
-            if (hasRadarr) everything.count { it.kind == LibKind.Movie }.let { "${count(it)} ${if (it == 1) "movie" else "movies"}" } else null,
-            if (hasLidarr) everything.count { it.kind == LibKind.Music }.let { "${count(it)} ${if (it == 1) "artist" else "artists"}" } else null,
-        ).joinToString(" · ")
-    }
+    // Mockup: no subtitle under the title; the counts live in the search field's placeholder. Only a narrowed view
+    // says how much of the library it shows.
+    val subtitle = if (data != null && narrowed) "${count(shown.size)} of ${count(everything.size)}" else null
+    val searchHint = if (data == null) "Search library" else listOfNotNull(
+        if (hasSonarr) everything.count { it.kind == LibKind.Series }.let { "${count(it)} ${if (it == 1) "show" else "shows"}" } else null,
+        if (hasRadarr) everything.count { it.kind == LibKind.Movie }.let { "${count(it)} ${if (it == 1) "movie" else "movies"}" } else null,
+        if (hasLidarr) everything.count { it.kind == LibKind.Music }.let { "${count(it)} ${if (it == 1) "artist" else "artists"}" } else null,
+    ).joinToString(", ").let { if (it.isEmpty()) "Search library" else "Search $it" }
+    // Monitored-ness only shows on posters when a filter is about it.
+    val showStatus = status != StatusFilter.Any
 
     val grid = rememberLazyGridState()
     // Back to the top when the filters change (but not when returning from a detail screen).
@@ -249,28 +255,15 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
     ) { p ->
         ScrollToTopOnReselect(grid)
         Column(Modifier.padding(p).fillMaxSize()) {
-            TextField(
+            SearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search library") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") }
-                },
-                singleLine = true,
-                shape = AppShapes.pill,
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = margin, vertical = Spacing.xs),
+                placeholder = searchHint,
+                horizontalMargin = margin,
+                onSearch = { keyboard?.hide() },
+                modifier = Modifier.padding(top = Spacing.xs),
             )
-            FilterChipRow(contentPadding = PaddingValues(horizontal = margin)) {
+            FilterChipRow(Modifier.padding(top = Spacing.xs), contentPadding = PaddingValues(horizontal = margin)) {
                 val kinds = KindFilter.entries.filter {
                     when (it) {
                         KindFilter.All -> true
@@ -282,22 +275,11 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                 }
                 if (kinds.size > 2) {
                     kinds.forEach { k ->
-                        FilterChip(
-                            selected = kind == k,
-                            onClick = { kind = k },
-                            label = { Text(k.label) },
-                            leadingIcon = if (kind == k) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                        )
+                        AppFilterChip(selected = kind == k, onClick = { kind = k }, label = k.label)
                     }
-                    VerticalDivider(Modifier.height(24.dp).padding(horizontal = Spacing.xxs))
                 }
                 StatusFilter.entries.filter { it != StatusFilter.Any }.forEach { f ->
-                    FilterChip(
-                        selected = status == f,
-                        onClick = { status = if (status == f) StatusFilter.Any else f },
-                        label = { Text(f.label) },
-                        leadingIcon = if (status == f) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
-                    )
+                    AppFilterChip(selected = status == f, onClick = { status = if (status == f) StatusFilter.Any else f }, label = f.label)
                 }
             }
             val partial = data?.errors.orEmpty()
@@ -319,8 +301,8 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                     data == null -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(PosterMinWidth),
                         contentPadding = gridPadding,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+                        horizontalArrangement = Arrangement.spacedBy(PosterColumnGap),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.m),
                         userScrollEnabled = false,
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -360,13 +342,14 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                         columns = GridCells.Adaptive(PosterMinWidth),
                         state = grid,
                         contentPadding = gridPadding,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+                        horizontalArrangement = Arrangement.spacedBy(PosterColumnGap),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.m),
                         modifier = Modifier.fillMaxSize().expandTopBarFirst(),
                     ) {
                         items(shown, key = { it.key }, contentType = { it.kind }) { item ->
                             LibraryPoster(
                                 item, byId[item.serviceId],
+                                showStatus = showStatus,
                                 onClick = {
                                     keyboard?.hide()
                                     when (item.kind) {

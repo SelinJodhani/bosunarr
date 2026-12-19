@@ -82,7 +82,9 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.feature.library.runAction
 import app.bosunarr.ui.design.ConfirmSheet
 import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.SearchField
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.net.userMessage
@@ -340,24 +342,12 @@ private fun ReleaseFilters(
     onHideRejected: (Boolean) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
-    TextField(
+    SearchField(
         value = query,
         onValueChange = onQuery,
-        placeholder = { Text("Filter release titles") },
-        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-        trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, "Clear filter") } },
-        singleLine = true,
-        shape = AppShapes.pill,
-        colors = TextFieldDefaults.colors(
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs),
+        placeholder = "Filter release titles",
+        onSearch = { keyboard?.hide() },
+        modifier = Modifier.padding(vertical = Spacing.xs),
     )
     FilterChipRow {
         // Sort: pick a key; picking the current one again flips the direction.
@@ -432,11 +422,10 @@ private fun ReleaseFilters(
                 leadingIcon = { Icon(protocolIcon(pr), null, Modifier.size(FilterChipDefaults.IconSize)) },
             )
         }
-        if (all.any { it.rejected }) FilterChip(
+        if (all.any { it.rejected }) AppFilterChip(
             selected = hideRejected,
             onClick = { onHideRejected(!hideRejected) },
-            label = { Text("Hide rejected") },
-            leadingIcon = if (hideRejected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+            label = "Hide rejected",
         )
     }
 }
@@ -471,7 +460,7 @@ private fun ReleaseRow(
     val cs = MaterialTheme.colorScheme
     val dim = if (r.rejected) 0.6f else 1f
     val uri = LocalUriHandler.current
-    Column(modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
+    Column(modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.m)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).alpha(dim), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
