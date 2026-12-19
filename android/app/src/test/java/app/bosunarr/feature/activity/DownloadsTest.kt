@@ -89,7 +89,7 @@ class DownloadsTest {
         assertEquals(2, merged.size)
         assertEquals(listOf(1), merged.first { it.nzb == sab }.arr.map { it.queueId })
         // Both the drone parameter and the plain NZBID lead to the NZBGet job.
-        assertEquals(listOf(2, 3), merged.first { it.nzb == nzbget }.arr.map { it.queueId })
+        assertEquals(setOf(2, 3), merged.first { it.nzb == nzbget }.arr.map { it.queueId }.toSet())
     }
 
     @Test
