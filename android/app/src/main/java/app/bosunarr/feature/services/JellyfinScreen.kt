@@ -1,44 +1,32 @@
 package app.bosunarr.feature.services
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -53,11 +41,14 @@ import app.bosunarr.net.mediaBrowserPath
 import app.bosunarr.net.mediaBrowserSessionsPath
 import app.bosunarr.net.mediaBrowserUsersPath
 import app.bosunarr.ui.common.ConfirmDialog
-import app.bosunarr.ui.common.Poster
-import app.bosunarr.ui.common.ServiceImage
-import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.relative
+import app.bosunarr.ui.design.PosterCard
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -333,114 +324,103 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
     ServiceFrame(s, nav, subtitle = listOfNotNull(s.serviceType?.label, version?.let { "v$it" }).joinToString(" · ")) { p ->
         HubRefreshBox(hub, Modifier.padding(p)) {
             CardList {
+                item("stats") {
+                    // Errors show once, in the Server section below.
+                    val c = overview.value?.counts
+                    if (overview.value == null && overview.state.error == null) ServiceStatsSkeleton(3)
+                    else if (c != null) ServiceStats {
+                        StatTile("Movies", c.movies.toString(), Modifier.weight(1f))
+                        StatTile("Series", c.series.toString(), Modifier.weight(1f))
+                        StatTile("Episodes", c.episodes.toString(), Modifier.weight(1f))
+                    }
+                }
                 item("server") {
-                    SectionCard("Server", icon = Icons.Rounded.Dns) {
-                        CardLoad(overview, placeholder = { SkeletonRows(2, rowHeight = 20.dp); StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), RoundedCornerShape(16.dp)) } } }) { o ->
-                            InfoLine("Name", o.info.serverName ?: s.name)
-                            o.info.osLabel?.let { InfoLine("System", it) }
+                    ServiceSection("Server") {
+                        CardLoad(overview, placeholder = { SkeletonRows(2, rowHeight = 56.dp) }) { o ->
+                            InfoGroup(
+                                listOfNotNull(
+                                    InfoItem("Name", o.info.serverName ?: s.name),
+                                    o.info.osLabel?.let { InfoItem("Operating system", it) },
+                                ),
+                            )
                             val updateAvailable = o.info.updateAvailable && s.serviceType == ServiceType.Emby
                             if (o.info.restartPending || updateAvailable) {
-                                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (o.info.restartPending) Tag("Restart pending", container = MaterialTheme.colorScheme.tertiaryContainer, content = MaterialTheme.colorScheme.onTertiaryContainer)
-                                    if (updateAvailable) Tag("Update available", container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer)
-                                }
-                            }
-                            o.counts?.let { c ->
-                                StatRow(Modifier.padding(top = 4.dp)) {
-                                    StatTile("Movies", c.movies.toString(), Modifier.weight(1f))
-                                    StatTile("Series", c.series.toString(), Modifier.weight(1f))
-                                    StatTile("Episodes", c.episodes.toString(), Modifier.weight(1f))
+                                Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s), horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                                    if (o.info.restartPending) StatusPill("Restart pending", StatusKind.Warning)
+                                    if (updateAvailable) StatusPill("Update available", StatusKind.Info)
                                 }
                             }
                         }
                     }
                 }
+                item("actions") {
+                    ActionGroup(
+                        listOf(
+                            ServiceAction("Scan all libraries", Icons.Rounded.Refresh, busy = runner.isBusy("jf:${s.id}:scan")) { confirmScan = true },
+                        ),
+                    )
+                }
                 item("sessions") {
                     val count = sessions.value?.size
                     SectionCard("Now playing", icon = Icons.Rounded.Tv, trailing = {
-                        if (count != null && count > 0) Tag(count.toString(), modifier = Modifier.padding(end = 8.dp), container = MaterialTheme.colorScheme.primary, content = MaterialTheme.colorScheme.onPrimary)
+                        if (count != null && count > 0) StatusPill(count.toString(), StatusKind.Info, Modifier.padding(end = Spacing.s))
                     }) {
                         CardLoad(sessions, placeholder = { SkeletonRows(1, rowHeight = 72.dp) }) { list ->
                             if (list.isEmpty()) CardEmpty("Nobody is watching right now")
-                            list.forEachIndexed { i, np ->
-                                if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                androidx.compose.runtime.key(np.id) { SessionRow(s, np) }
-                            }
+                            list.forEach { np -> key(np.id) { SessionRow(s, np) } }
                         }
                     }
                 }
                 item("latest") {
                     SectionCard("Latest media", icon = Icons.Rounded.NewReleases) {
                         CardLoad(latest, placeholder = {
-                            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                repeat(4) { SkeletonBox(Modifier.width(96.dp).height(144.dp), RoundedCornerShape(12.dp)) }
+                            Row(Modifier.padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                                repeat(4) { SkeletonBox(Modifier.width(96.dp).height(144.dp), AppShapes.poster) }
                             }
                         }) { list ->
                             if (list.isEmpty()) CardEmpty("Nothing added recently")
-                            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            else LazyRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                                 items(list, key = { it.id }) { li ->
-                                    Column(Modifier.width(96.dp)) {
-                                        Poster(s, li.poster, Modifier.fillMaxWidth(), title = li.title)
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(li.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(li.subtitle.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
+                                    PosterCard(s, li.poster, li.title, Modifier.width(96.dp), subtitle = li.subtitle)
                                 }
                             }
                         }
                     }
                 }
                 item("libraries") {
-                    SectionCard("Libraries", icon = Icons.Rounded.VideoLibrary, trailing = {
-                        TextButton(onClick = { confirmScan = true }, enabled = !runner.isBusy("jf:${s.id}:scan")) {
-                            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Scan all")
-                        }
-                    }) {
-                        CardLoad(overview, placeholder = { SkeletonRows(3, rowHeight = 28.dp) }) { o ->
+                    SectionCard("Libraries", icon = Icons.Rounded.VideoLibrary) {
+                        CardLoad(overview, placeholder = { SkeletonRows(3, rowHeight = 40.dp) }) { o ->
                             if (o.libraries.isEmpty()) CardEmpty("No libraries")
                             o.libraries.forEach { l ->
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(l.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        Text(
-                                            listOfNotNull(l.count?.toString(), libKind(l.kind)).joinToString(" "),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                    if (l.scanning) {
-                                        Spacer(Modifier.height(4.dp))
-                                        val pr = l.progress
-                                        if (pr != null) LinearProgressIndicator(progress = { (pr / 100).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), drawStopIndicator = {})
-                                        else LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    }
-                                }
+                                val pr = l.progress
+                                ServiceListRow(
+                                    l.name,
+                                    supporting = listOfNotNull(l.count?.toString(), libKind(l.kind)).joinToString(" ") + if (l.scanning) " · Scanning" else "",
+                                    below = if (l.scanning) ({
+                                        if (pr != null) TransferProgress((pr / 100).toFloat(), active = true, modifier = Modifier.padding(top = Spacing.xs))
+                                        else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = Spacing.xs))
+                                    }) else null,
+                                )
                             }
                         }
                     }
                 }
                 item("users") {
                     SectionCard("Users", icon = Icons.Rounded.Group) {
-                        CardLoad(users, placeholder = { SkeletonRows(3, rowHeight = 28.dp) }) { list ->
+                        CardLoad(users, placeholder = { SkeletonRows(3, rowHeight = 40.dp) }) { list ->
                             if (list.isEmpty()) CardEmpty("No users")
                             list.forEach { u ->
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(u.name ?: "User", style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (u.policy.disabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                                        Text(
-                                            parseInstant(u.lastActivity)?.let { "Active ${relative(it)}" } ?: "Never active",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (u.policy.admin) Tag("Admin")
-                                        if (u.policy.disabled) Tag("Disabled", container = MaterialTheme.colorScheme.errorContainer, content = MaterialTheme.colorScheme.onErrorContainer)
-                                    }
-                                }
+                                ServiceListRow(
+                                    u.name ?: "User",
+                                    supporting = parseInstant(u.lastActivity)?.let { "Active ${relative(it)}" } ?: "Never active",
+                                    muted = u.policy.disabled,
+                                    trailing = if (u.policy.admin || u.policy.disabled) ({
+                                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                            if (u.policy.admin) StatusPill("Admin", StatusKind.Neutral)
+                                            if (u.policy.disabled) StatusPill("Disabled", StatusKind.Error)
+                                        }
+                                    }) else null,
+                                )
                             }
                         }
                     }
@@ -477,6 +457,9 @@ private fun libKind(k: String) = when (k) {
     else -> "items"
 }
 
+/** "vaapi" → "Hardware · VAAPI"; longer names ("VideoToolbox") stay as they are. */
+private fun hwLabel(h: String): String = "Hardware · " + if (h.length <= 6) h.uppercase() else h
+
 private fun clock(sec: Double): String {
     val t = sec.toLong()
     val h = t / 3600; val m = t % 3600 / 60; val s = t % 60
@@ -486,44 +469,22 @@ private fun clock(sec: Double): String {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionRow(s: ServiceConfig, np: NowPlaying) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.Top) {
-        ServiceImage(s, np.poster, Modifier.width(56.dp).height(84.dp).clip(RoundedCornerShape(10.dp)), contentDescription = np.title)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (np.paused) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (np.paused) "Paused" else "Playing", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(4.dp))
-                Text(np.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            np.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Text(
-                listOf(np.user, np.device).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    ServiceListRow(
+        np.title,
+        supporting = listOfNotNull(np.subtitle, listOf(np.user, np.device).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null }).joinToString("\n").ifBlank { null },
+        leading = { PosterCard(s, np.poster, np.title, Modifier.width(48.dp), showText = false) },
+        below = {
             if (np.runtime > 0) {
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { (np.position / np.runtime).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(4.dp),
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    drawStopIndicator = {},
-                )
-                Text("${clock(np.position)} / ${clock(np.runtime)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                TransferProgress((np.position / np.runtime).toFloat(), active = !np.paused, modifier = Modifier.padding(top = Spacing.s))
+                Text("${clock(np.position)} / ${clock(np.runtime)}", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = Spacing.xxs))
             }
-            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val transcode = np.method == PlayMethod.Transcode
-                Tag(
-                    np.method.label,
-                    container = if (transcode) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
-                    content = if (transcode) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-                np.hwAccel?.let { Tag(it) }
+            FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                StatusPill(if (np.paused) "Paused" else "Playing", if (np.paused) StatusKind.Neutral else StatusKind.Online)
+                StatusPill(np.method.label, if (np.method == PlayMethod.Transcode) StatusKind.Warning else StatusKind.Neutral)
+                np.hwAccel?.let { StatusPill(hwLabel(it), StatusKind.Neutral) }
             }
-            np.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)) }
-            if (np.reasons.isNotEmpty()) Text(np.reasons.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = warnColor(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-    }
+            np.detail?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs)) }
+            if (np.reasons.isNotEmpty()) Text(np.reasons.joinToString(", "), color = warnColor(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+    )
 }

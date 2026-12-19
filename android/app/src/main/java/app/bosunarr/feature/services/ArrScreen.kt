@@ -1,50 +1,32 @@
 package app.bosunarr.feature.services
 
 import app.bosunarr.ui.art.SeaScene
-import app.bosunarr.ui.common.MessageBox
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -63,10 +45,16 @@ import app.bosunarr.nav.MovieRoute
 import app.bosunarr.nav.SeriesRoute
 import app.bosunarr.net.ServiceException
 import app.bosunarr.ui.common.ConfirmDialog
-import app.bosunarr.ui.common.Poster
-import app.bosunarr.ui.common.Tag
+import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.relative
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.PosterCard
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -179,7 +167,7 @@ private enum class ArrAction(val label: String, val sonarr: String, val radarr: 
     Rss("RSS sync", "RssSync", "RssSync", "RssSync", "RSS sync started", null),
     Refresh("Refresh all", "RefreshSeries", "RefreshMovie", "RefreshArtist", "Refresh & scan started", null),
     Missing("Search missing", "MissingEpisodeSearch", "MissingMoviesSearch", "MissingAlbumSearch", "Searching for everything missing", "Search indexers for every monitored item that's missing? This can send a lot of queries to your indexers."),
-    Backup("Backup", "Backup", "Backup", "Backup", "Backup started", null);
+    Backup("Back up", "Backup", "Backup", "Backup", "Backup started", null);
 
     fun command(type: ServiceType?) = when (type) {
         ServiceType.Sonarr -> sonarr
@@ -303,9 +291,8 @@ fun ArrServiceScreen(s: ServiceConfig, nav: NavController) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ArrOverviewTab(s: ServiceConfig, loader: app.bosunarr.ui.common.Loader<ArrOverview>, nav: NavController) {
+private fun ArrOverviewTab(s: ServiceConfig, loader: Loader<ArrOverview>, nav: NavController) {
     val sonarr = s.serviceType == ServiceType.Sonarr
     val lidarr = s.serviceType == ServiceType.Lidarr
     val runner = rememberActionRunner()
@@ -320,23 +307,31 @@ private fun ArrOverviewTab(s: ServiceConfig, loader: app.bosunarr.ui.common.Load
         null
     }
 
-    CardList {
-        item("system") {
-            SectionCard("System", icon = Icons.Rounded.Info) {
-                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 18.dp) }) { ov ->
-                    val st = ov.status
-                    InfoLine("Version", listOfNotNull(st.version, st.branch?.let { "($it)" }).joinToString(" "))
-                    instant(st.startTime)?.let { InfoLine("Uptime", relative(it).removeSuffix(" ago")) }
-                    val os = listOfNotNull(st.osName?.replaceFirstChar { it.uppercase() }, st.osVersion).joinToString(" ")
-                    if (os.isNotBlank()) InfoLine("System", os + if (st.isDocker) " · Docker" else "")
-                    databaseLabel(st.databaseType)?.let { InfoLine("Database", it) }
-                    if (ov.partial.isNotEmpty()) InlineError("Couldn't load ${ov.partial.joinToString(", ")}", compact = true)
-                }
+    val running = o?.tasks?.filter { it.status == "started" || it.status == "queued" }?.mapNotNull { it.command }?.toSet().orEmpty()
+    val actions = ArrAction.entries.map { a ->
+        ServiceAction(
+            a.label,
+            icon = when (a) {
+                ArrAction.Rss -> Icons.Rounded.RssFeed
+                ArrAction.Refresh -> Icons.Rounded.Refresh
+                ArrAction.Missing -> Icons.Rounded.Search
+                ArrAction.Backup -> Icons.Rounded.Backup
+            },
+            busy = runner.isBusy("arr:${s.id}:${a.name}") || a.command(s.serviceType) in running,
+        ) { if (a.confirm != null) confirm = a.name else run(a) }
+    } + listOfNotNull(
+        if (s.serviceType != ServiceType.Whisparr) {
+            ServiceAction(if (sonarr) "Series in Library" else if (lidarr) "Music in Library" else "Movies in Library", Icons.Rounded.VideoLibrary) {
+                nav.navigateTab(LibraryRoute)
             }
-        }
+        } else null,
+    )
+
+    CardList {
         item("stats") {
-            if (o == null) StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) } }
-            else StatRow {
+            // A load error shows once, in the System section below.
+            if (o == null) { if (loader.state.error == null) ServiceStatsSkeleton(3) }
+            else ServiceStats {
                 val q = o.queue
                 StatTile(
                     "In queue", q?.let { (it.totalCount ?: it.count ?: 0).toString() } ?: "—",
@@ -348,56 +343,35 @@ private fun ArrOverviewTab(s: ServiceConfig, loader: app.bosunarr.ui.common.Load
                 StatTile("Cutoff unmet", o.cutoff?.toString() ?: "—", Modifier.weight(1f))
             }
         }
-        item("actions") {
-            SectionCard("Actions", icon = Icons.Rounded.PlayCircle) {
-                val running = o?.tasks?.filter { it.status == "started" || it.status == "queued" }?.mapNotNull { it.command }?.toSet().orEmpty()
-                FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    maxItemsInEachRow = 2,
-                ) {
-                    ArrAction.entries.forEach { a ->
-                        val busy = runner.isBusy("arr:${s.id}:${a.name}") || a.command(s.serviceType) in running
-                        FilledTonalButton(
-                            onClick = { if (a.confirm != null) confirm = a.name else run(a) },
-                            enabled = !busy,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Icon(
-                                when (a) {
-                                    ArrAction.Rss -> Icons.Rounded.RssFeed
-                                    ArrAction.Refresh -> Icons.Rounded.Refresh
-                                    ArrAction.Missing -> Icons.Rounded.Search
-                                    ArrAction.Backup -> Icons.Rounded.Backup
-                                },
-                                null, Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-                if (s.serviceType != ServiceType.Whisparr) TextButton(onClick = { nav.navigateTab(LibraryRoute) }, modifier = Modifier.padding(start = 8.dp)) {
-                    Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (sonarr) "Open series in Library" else if (lidarr) "Open music in Library" else "Open movies in Library")
+        item("system") {
+            ServiceSection("System") {
+                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 56.dp) }) { ov ->
+                    val st = ov.status
+                    val os = listOfNotNull(st.osName?.replaceFirstChar { it.uppercase() }, st.osVersion).joinToString(" ")
+                    InfoGroup(
+                        listOfNotNull(
+                            InfoItem("Version", listOfNotNull(st.version, st.branch?.takeIf { it.isNotBlank() }?.let { "($it branch)" }).joinToString(" ")),
+                            instant(st.startTime)?.let { InfoItem("Running for", relative(it).removeSuffix(" ago")) },
+                            if (os.isNotBlank()) InfoItem("Operating system", os + if (st.isDocker) " · Docker" else "") else null,
+                            databaseLabel(st.databaseType)?.let { InfoItem("Database", it) },
+                        ),
+                    )
+                    if (ov.partial.isNotEmpty()) InlineError("Couldn't load ${ov.partial.joinToString(", ")}", compact = true)
                 }
             }
         }
-        if (o != null && o.tasks.isNotEmpty()) item("tasks") {
-            SectionCard("Tasks", icon = Icons.Rounded.History) {
-                o.tasks.forEach { t -> TaskRow(t) }
-            }
-        }
+        item("actions") { ActionGroup(actions, icon = Icons.Rounded.PlayCircle) }
         item("health") {
             SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
                 CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 24.dp) }) { ov ->
                     if (ov.health.isEmpty()) CardEmpty("No issues reported")
                     ov.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = healthTitle(h.source)) }
                 }
+            }
+        }
+        if (o != null && o.tasks.isNotEmpty()) item("tasks") {
+            SectionCard("Recent tasks", icon = Icons.Rounded.History) {
+                o.tasks.forEach { t -> TaskRow(t) }
             }
         }
         item("disks") {
@@ -430,20 +404,20 @@ private fun ArrOverviewTab(s: ServiceConfig, loader: app.bosunarr.ui.common.Load
 
 @Composable
 private fun TaskRow(t: ArrTask) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(t.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            instant(t.at)?.let { Text(relative(it), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        Spacer(Modifier.width(8.dp))
-        when (t.status) {
-            "started" -> Tag("Running", container = MaterialTheme.colorScheme.primaryContainer, content = MaterialTheme.colorScheme.onPrimaryContainer)
-            "queued" -> Tag("Queued")
-            "completed" -> Tag("Done", container = okColor().copy(alpha = 0.18f), content = MaterialTheme.colorScheme.onSurface)
-            "failed", "aborted", "orphaned" -> Tag(t.status.replaceFirstChar { it.uppercase() }, container = MaterialTheme.colorScheme.errorContainer, content = MaterialTheme.colorScheme.onErrorContainer)
-            else -> Tag(t.status.replaceFirstChar { it.uppercase() })
-        }
+    val (label, kind) = when (t.status) {
+        "started" -> "Running" to StatusKind.Info
+        "queued" -> "Queued" to StatusKind.Neutral
+        "completed" -> "Done" to StatusKind.Online
+        "failed" -> "Failed" to StatusKind.Error
+        "aborted" -> "Stopped" to StatusKind.Error
+        "orphaned" -> "Interrupted" to StatusKind.Error
+        else -> t.status.replaceFirstChar { it.uppercase() } to StatusKind.Neutral
     }
+    ServiceListRow(
+        t.name,
+        supporting = instant(t.at)?.let { relative(it) },
+        trailing = { StatusPill(label, kind) },
+    )
 }
 
 /* ================================================================ history */
@@ -564,10 +538,10 @@ private suspend fun loadLidarrHistory(s: ServiceConfig, filter: HistoryFilter): 
 private fun ArrHistoryTab(s: ServiceConfig, hub: RefreshHub, nav: NavController) {
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
     val loader = rememberHubLoader(hub, "svc:arr:${s.id}:history:${filter.name}") { loadHistory(s, filter) }
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+    ServiceRowList {
         item("filters") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(HistoryFilter.entries, key = { it.name }) { f ->
+            FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
+                HistoryFilter.entries.forEach { f ->
                     FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
                 }
             }
@@ -577,7 +551,7 @@ private fun ArrHistoryTab(s: ServiceConfig, hub: RefreshHub, nav: NavController)
         when {
             rows != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
-                if (rows.isEmpty()) item("empty") { MessageBox(Icons.Rounded.History, "Nothing logged yet", Modifier.fillParentMaxSize(), hint = if (filter == HistoryFilter.All) "Grabs, imports and failures show up here." else "No ${filter.label.lowercase()} events recently.", scene = SeaScene.Logbook) }
+                if (rows.isEmpty()) item("empty") { EmptyState(Icons.Rounded.History, "Nothing logged yet", Modifier.fillParentMaxSize(), hint = if (filter == HistoryFilter.All) "Grabs, imports and failures show up here." else "No ${filter.label.lowercase()} events recently.", scene = SeaScene.Logbook) }
                 items(rows, key = { it.key }) { r -> HistoryItemRow(s, r, nav) }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
@@ -586,37 +560,39 @@ private fun ArrHistoryTab(s: ServiceConfig, hub: RefreshHub, nav: NavController)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryItemRow(s: ServiceConfig, r: HistoryRow, nav: NavController) {
     val route = r.route
-    Row(
-        Modifier.fillMaxWidth().then(if (route != null) Modifier.clickable { nav.navigate(route) } else Modifier).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Poster(r.poster?.service ?: s, r.poster?.path, width = 44.dp, title = r.title)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                Text(r.at?.let { relative(it) }.orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            r.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Row(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                val (bg, fg) = toneColors(r.tone)
-                Tag(r.event, container = bg, content = fg)
-                r.quality?.let { Tag(it, container = MaterialTheme.colorScheme.surfaceContainerHighest, content = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            r.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            r.source?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        }
+    val kind = when (s.serviceType) {
+        ServiceType.Lidarr -> MediaKind.Music
+        ServiceType.Sonarr -> MediaKind.Series
+        else -> MediaKind.Movie
     }
+    ServiceListRow(
+        r.title,
+        supporting = r.subtitle,
+        onClick = if (route != null) ({ nav.navigate(route) }) else null,
+        leading = { PosterCard(r.poster?.service ?: s, r.poster?.path, r.title, Modifier.width(44.dp), kind = kind, showText = false) },
+        trailing = { r.at?.let { Text(relative(it), style = MaterialTheme.typography.labelSmall, maxLines = 1) } },
+        below = {
+            FlowRow(
+                Modifier.padding(vertical = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                StatusPill(r.event, toneKind(r.tone))
+                r.quality?.let { StatusPill(it, StatusKind.Neutral) }
+            }
+            r.detail?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            r.source?.let { Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        },
+    )
 }
 
-@Composable
-private fun toneColors(tone: String): Pair<Color, Color> = when (tone) {
-    "grab" -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-    "ok" -> okColor().copy(alpha = 0.18f) to MaterialTheme.colorScheme.onSurface
-    "error" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-    else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+private fun toneKind(tone: String): StatusKind = when (tone) {
+    "grab" -> StatusKind.Info
+    "ok" -> StatusKind.Online
+    "error" -> StatusKind.Error
+    else -> StatusKind.Neutral
 }

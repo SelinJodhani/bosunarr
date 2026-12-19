@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +22,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -35,16 +36,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.SshCommand
+import app.bosunarr.feature.services.ActionGroup
 import app.bosunarr.feature.services.CardList
 import app.bosunarr.feature.services.SectionCard
+import app.bosunarr.feature.services.ServiceAction
 import app.bosunarr.net.userMessage
 import app.bosunarr.ui.common.ConfirmDialog
+import app.bosunarr.ui.design.ConfirmSheet
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -70,30 +77,43 @@ internal fun CommandsTab(s: ServiceConfig, session: ServerSession) {
     }
 
     CardList {
-        item("intro") {
-            SectionCard("Commands", icon = Icons.Rounded.Terminal, trailing = {
-                IconButton(onClick = { editing = SshCommand("", "", "") }) { Icon(Icons.Rounded.Add, "Add command") }
-            }) {
-                if (s.sshCommands.isEmpty()) {
-                    Text(
-                        "Save commands you run often — e.g. \"cd ~/media && docker compose pull && docker compose up -d\". " +
-                            "Each one asks for confirmation before it runs, as ${s.username ?: "your user"}, in your login shell.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
-                s.sshCommands.forEach { c ->
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(c.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(c.command, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        IconButton(onClick = { editing = c }) { Icon(Icons.Rounded.Edit, "Edit ${c.name}") }
-                        IconButton(onClick = { confirmDelete = c }) { Icon(Icons.Rounded.Delete, "Delete ${c.name}") }
-                        FilledTonalButton(onClick = { confirmRun = c }, enabled = run !is RunState.Running) {
-                            Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Run")
-                        }
+        if (s.sshCommands.isEmpty()) {
+            item("empty") {
+                EmptyState(
+                    Icons.Rounded.Terminal,
+                    "No saved commands yet",
+                    hint = "Save commands you run often, e.g. \"cd ~/media && docker compose pull && docker compose up -d\". " +
+                        "Each one asks for confirmation before it runs, as ${s.username ?: "your user"}, in your login shell.",
+                    action = "Add command",
+                    onAction = { editing = SshCommand("", "", "") },
+                )
+            }
+        } else {
+            item("actions") {
+                ActionGroup(listOf(ServiceAction("Add command", Icons.Rounded.Add) { editing = SshCommand("", "", "") }))
+            }
+            item("list") {
+                SectionCard("Saved commands", icon = Icons.Rounded.Terminal) {
+                    val colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    s.sshCommands.forEach { c ->
+                        ListItem(
+                            headlineContent = { Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = {
+                                Text(c.command, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { editing = c }) { Icon(Icons.Rounded.Edit, "Edit ${c.name}") }
+                                    IconButton(onClick = { confirmDelete = c }) { Icon(Icons.Rounded.Delete, "Delete ${c.name}") }
+                                    FilledTonalButton(onClick = { confirmRun = c }, enabled = run !is RunState.Running) {
+                                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(Spacing.xs))
+                                        Text("Run")
+                                    }
+                                }
+                            },
+                            colors = colors,
+                        )
                     }
                 }
             }
@@ -123,32 +143,25 @@ internal fun CommandsTab(s: ServiceConfig, session: ServerSession) {
         )
     }
     confirmRun?.let { c ->
-        AlertDialog(
-            onDismissRequest = { confirmRun = null },
-            icon = { Icon(Icons.Rounded.Terminal, null) },
-            title = { Text("Run \"${c.name}\"?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("On ${SshTarget.parse(s.url)?.display ?: s.name} as ${s.username}:")
-                    CodeBox(c.command)
+        ConfirmSheet(
+            title = "Run \"${c.name}\"?",
+            text = "On ${SshTarget.parse(s.url)?.display ?: s.name} as ${s.username}:",
+            icon = Icons.Rounded.Terminal,
+            confirm = "Run",
+            onConfirm = {
+                run = RunState.Running(c)
+                scope.launch {
+                    run = try {
+                        RunState.Done(c, session.runCommand(s, c.command))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        RunState.Failed(c, e.userMessage())
+                    }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmRun = null
-                    run = RunState.Running(c)
-                    scope.launch {
-                        run = try {
-                            RunState.Done(c, session.runCommand(s, c.command))
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            RunState.Failed(c, e.userMessage())
-                        }
-                    }
-                }) { Text("Run") }
-            },
-            dismissButton = { TextButton(onClick = { confirmRun = null }) { Text("Cancel") } },
+            onDismiss = { confirmRun = null },
+            extra = { CodeBox(c.command) },
         )
     }
     run?.let { r -> OutputDialog(r, onDismiss = { if (r !is RunState.Running) run = null }) }
@@ -162,7 +175,7 @@ private fun EditCommandDialog(c: SshCommand, onDismiss: () -> Unit, onSave: (Ssh
         onDismissRequest = onDismiss,
         title = { Text(if (c.id.isEmpty()) "New command" else "Edit command") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(
                     command, { command = it },
@@ -173,7 +186,11 @@ private fun EditCommandDialog(c: SshCommand, onDismiss: () -> Unit, onSave: (Ssh
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Runs non-interactively (no password prompts — sudo only works if passwordless). Don't put secrets here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Runs non-interactively (no password prompts; sudo only works if passwordless). Don't put secrets here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
@@ -194,11 +211,11 @@ private fun OutputDialog(r: RunState, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(cmd.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 when (r) {
                     is RunState.Running -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(Spacing.m))
                         Text("Running…")
                     }
                     is RunState.Failed -> Text(r.message, color = MaterialTheme.colorScheme.error)
@@ -206,16 +223,16 @@ private fun OutputDialog(r: RunState, onDismiss: () -> Unit) {
                         val res = r.result
                         Text(
                             when {
-                                res.truncated -> "Output too long — showing the start"
-                                res.ok -> "Finished (exit 0)"
-                                else -> "Failed (exit ${res.exit})"
+                                res.truncated -> "Output too long, showing the start"
+                                res.ok -> "Finished"
+                                else -> "Failed (exit code ${res.exit})"
                             },
                             color = if (res.ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.labelLarge,
                         )
                         if (res.out.isNotBlank()) CodeBox(res.out.trimEnd())
                         if (res.err.isNotBlank()) {
-                            Text("stderr", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Error output", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             CodeBox(res.err.trimEnd())
                         }
                         if (res.out.isBlank() && res.err.isBlank()) Text("No output", color = MaterialTheme.colorScheme.onSurfaceVariant)

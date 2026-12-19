@@ -1,39 +1,28 @@
 package app.bosunarr.feature.services
 
 import app.bosunarr.ui.art.SeaScene
-import app.bosunarr.ui.common.MessageBox
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -45,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -56,6 +44,10 @@ import app.bosunarr.ui.common.ConfirmDialog
 import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.plural
+import app.bosunarr.ui.design.EmptyState
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.Spacing
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
@@ -194,7 +186,7 @@ fun BazarrServiceScreen(s: ServiceConfig, nav: NavController) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KindSwitch(kind: Kind, onKind: (Kind) -> Unit, counts: Map<Kind, Int>? = null) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.s)) {
         Kind.entries.forEachIndexed { i, k ->
             SegmentedButton(
                 selected = kind == k,
@@ -266,62 +258,61 @@ private fun WantedTab(s: ServiceConfig, hub: RefreshHub, overview: Loader<Bazarr
     val st = loader.state
     val page = st.value
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+    ServiceRowList {
         item("stats") {
-            Column(Modifier.padding(top = 12.dp)) {
-                if (o == null) StatRow { repeat(2) { SkeletonBox(Modifier.weight(1f).height(64.dp), RoundedCornerShape(16.dp)) } }
-                else StatRow {
+            Column(Modifier.padding(top = Spacing.s)) {
+                if (o == null) { if (overview.state.error == null) ServiceStatsSkeleton(2) }
+                else ServiceStats {
                     // Bazarr's badges count missing languages, not items.
-                    StatTile("Episode subs missing", o.wantedEpisodes.toString(), Modifier.weight(1f))
-                    StatTile("Movie subs missing", o.wantedMovies.toString(), Modifier.weight(1f))
+                    StatTile("Episode subtitles missing", o.wantedEpisodes.toString(), Modifier.weight(1f))
+                    StatTile("Movie subtitles missing", o.wantedMovies.toString(), Modifier.weight(1f))
                 }
             }
         }
         item("switch") { KindSwitch(kind, { kind = it }) }
         item("searchall") {
             val busy = runner.isBusy("bazarr:${s.id}:all:${kind.name}")
-            FilledTonalButton(
-                onClick = { confirmAll = true },
-                enabled = !busy && (page?.total ?: 0) > 0,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            ) {
-                Icon(Icons.Rounded.Search, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Search all wanted ${kind.label.lowercase()}")
-            }
+            ActionGroup(
+                listOf(
+                    ServiceAction("Search all wanted ${kind.label.lowercase()}", Icons.Rounded.Search, busy = busy || (page?.total ?: 0) <= 0) { confirmAll = true },
+                ),
+                title = null,
+            )
         }
         when {
             page != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
-                if (page.rows.isEmpty()) item("empty") { MessageBox(Icons.Rounded.CheckCircle, "Smooth sailing", Modifier.fillParentMaxSize(), hint = "No ${kind.label.lowercase()} are missing subtitles.", scene = SeaScene.SmoothSailing) }
+                if (page.rows.isEmpty()) item("empty") { EmptyState(Icons.Rounded.CheckCircle, "Smooth sailing", Modifier.fillParentMaxSize(), hint = "No ${kind.label.lowercase()} are missing subtitles.", scene = SeaScene.SmoothSailing) }
                 else item("count") {
                     Text(
                         if (page.total > page.rows.size) "Showing ${page.rows.size} of ${page.total}" else plural(page.total, kind.label.lowercase().removeSuffix("s")),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
                     )
                 }
                 items(page.rows, key = { it.key }) { r ->
                     val busyKey = "bazarr:${s.id}:one:${r.key}"
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            r.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                r.missing.forEach { l -> Tag(langLabel(l), container = MaterialTheme.colorScheme.tertiaryContainer, content = MaterialTheme.colorScheme.onTertiaryContainer) }
+                    ServiceListRow(
+                        r.title,
+                        supporting = r.subtitle,
+                        trailing = {
+                            if (runner.isBusy(busyKey)) CircularProgressIndicator(Modifier.padding(Spacing.m).size(24.dp), strokeWidth = 2.dp)
+                            else IconButton(onClick = {
+                                runner.toast("Searching subtitles for ${r.title}…")
+                                runner.run(busyKey, after = { loader.refresh(); overview.refresh() }) { searchOne(s, kind, r) }
+                            }) { Icon(Icons.Rounded.Search, "Search subtitles for ${r.title}") }
+                        },
+                        below = {
+                            FlowRow(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                                r.missing.forEach { l -> Tag(langLabel(l)) }
                             }
-                        }
-                        if (runner.isBusy(busyKey)) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
-                        else IconButton(onClick = {
-                            runner.toast("Searching subtitles for ${r.title}…")
-                            runner.run(busyKey, after = { loader.refresh(); overview.refresh() }) { searchOne(s, kind, r) }
-                        }) { Icon(Icons.Rounded.Search, "Search subtitles") }
-                    }
+                        },
+                    )
                 }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
-            else -> item("skeleton") { SkeletonRows(6, rowHeight = 56.dp, modifier = Modifier.padding(top = 8.dp)) }
+            else -> item("skeleton") { SkeletonRows(6, rowHeight = 56.dp, modifier = Modifier.padding(top = Spacing.s)) }
         }
     }
 
@@ -371,35 +362,29 @@ private fun BzHistoryTab(s: ServiceConfig, hub: RefreshHub) {
     val loader = rememberHubLoader(hub, "svc:bazarr:${s.id}:history:${kind.name}") { loadBzHistory(s, kind) }
     val st = loader.state
     val rows = st.value
-    LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-        item("switch") { Column(Modifier.padding(top = 4.dp)) { KindSwitch(kind, { kind = it }) } }
+    ServiceRowList {
+        item("switch") { KindSwitch(kind, { kind = it }) }
         when {
             rows != null -> {
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
-                if (rows.isEmpty()) item("empty") { MessageBox(Icons.Rounded.Subtitles, "No subtitle history yet", Modifier.fillParentMaxSize(), hint = "Downloaded and upgraded subtitles show up here.", scene = SeaScene.Logbook) }
+                if (rows.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Subtitles, "No subtitle history yet", Modifier.fillParentMaxSize(), hint = "Downloaded and upgraded subtitles show up here.", scene = SeaScene.Logbook) }
                 items(rows, key = { it.key }) { r ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            r.time?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(start = 8.dp)) }
-                        }
-                        r.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Tag(
-                                r.action,
-                                container = if (r.action == "Deleted") MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                                content = if (r.action == "Deleted") MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            r.language?.let { Tag(langLabel(it)) }
-                            Text(
-                                listOfNotNull(r.provider, r.score?.let { "score $it" }).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    ServiceListRow(
+                        r.title,
+                        supporting = r.subtitle,
+                        trailing = if (r.time != null) ({ Text(r.time.orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 1) }) else null,
+                        below = {
+                            Row(Modifier.padding(top = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                                StatusPill(r.action, if (r.action == "Deleted") StatusKind.Error else StatusKind.Info)
+                                r.language?.let { Tag(langLabel(it)) }
+                                Text(
+                                    listOfNotNull(r.provider, r.score?.let { "score $it" }).joinToString(" · "),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                    )
                 }
             }
             st.error != null -> item("err") { InlineError(st.error, onRetry = { loader.refresh() }) }
@@ -414,89 +399,75 @@ private fun BzHistoryTab(s: ServiceConfig, hub: RefreshHub) {
 private fun BzStatusTab(s: ServiceConfig, loader: Loader<BazarrOverview>) {
     val runner = rememberActionRunner()
     var confirmReset by rememberSaveable { mutableStateOf(false) }
+    val o = loader.value
+    val throttled = o?.providers?.count { it.status != null && it.status != "Good" } ?: 0
     CardList {
+        item("stats") {
+            if (o == null) { if (loader.state.error == null) ServiceStatsSkeleton(3) }
+            else ServiceStats {
+                StatTile("Providers", o.providers.size.toString(), Modifier.weight(1f))
+                StatTile("Throttled", throttled.toString(), Modifier.weight(1f), tint = if (throttled > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                StatTile("Health issues", o.health.size.toString(), Modifier.weight(1f), tint = if (o.health.isNotEmpty()) warnColor() else MaterialTheme.colorScheme.onSurface)
+            }
+        }
         item("versions") {
-            SectionCard("About", icon = Icons.Rounded.Info) {
-                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 18.dp) }) { o ->
-                    InfoLine("Bazarr", o.version ?: "—")
-                    o.sonarrVersion?.let { InfoLine("Sonarr", it) }
-                    o.radarrVersion?.let { InfoLine("Radarr", it) }
-                    if (o.partial.isNotEmpty()) InlineError("Couldn't load ${o.partial.joinToString(", ")}", compact = true)
+            ServiceSection("About") {
+                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 56.dp) }) { ov ->
+                    InfoGroup(
+                        listOfNotNull(
+                            InfoItem("Bazarr version", ov.version ?: "Unknown"),
+                            ov.sonarrVersion?.let { InfoItem("Sonarr version", it) },
+                            ov.radarrVersion?.let { InfoItem("Radarr version", it) },
+                        ),
+                    )
+                    if (ov.partial.isNotEmpty()) InlineError("Couldn't load ${ov.partial.joinToString(", ")}", compact = true)
                 }
             }
         }
+        if (throttled > 0) item("actions") {
+            ActionGroup(
+                listOf(
+                    ServiceAction("Reset throttled providers", Icons.Rounded.RestartAlt, busy = runner.isBusy("bazarr:${s.id}:reset")) { confirmReset = true },
+                ),
+            )
+        }
         item("connections") {
             SectionCard("Live connections", icon = Icons.Rounded.Cable) {
-                CardLoad(loader, placeholder = { SkeletonRows(2, rowHeight = 18.dp) }) { o ->
-                    val rows = listOfNotNull(o.sonarrSignalr?.let { "Sonarr" to it }, o.radarrSignalr?.let { "Radarr" to it })
+                CardLoad(loader, placeholder = { SkeletonRows(2, rowHeight = 40.dp) }) { ov ->
+                    val rows = listOfNotNull(ov.sonarrSignalr?.let { "Sonarr" to it }, ov.radarrSignalr?.let { "Radarr" to it })
                     if (rows.isEmpty()) CardEmpty("Bazarr reports no Sonarr or Radarr connection")
                     rows.forEach { (name, v) ->
                         // badges.py: "LIVE" (or "" when the live badge is hidden) when connected, "DOWN" when not.
                         val up = !v.equals("DOWN", ignoreCase = true)
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            StatusDot(if (up) okColor() else MaterialTheme.colorScheme.error, size = 10.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            Text(if (up) "Connected" else "Disconnected", style = MaterialTheme.typography.labelLarge, color = if (up) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-                        }
+                        ServiceListRow(
+                            name,
+                            trailing = { StatusPill(if (up) "Connected" else "Disconnected", if (up) StatusKind.Online else StatusKind.Error) },
+                        )
                     }
                 }
             }
         }
         item("health") {
             SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
-                CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 24.dp) }) { o ->
-                    if (o.health.isEmpty()) CardEmpty("No issues reported")
-                    o.health.forEach { h -> HealthRow("warning", h.issue.orEmpty(), source = h.`object`) }
+                CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 24.dp) }) { ov ->
+                    if (ov.health.isEmpty()) CardEmpty("No issues reported")
+                    ov.health.forEach { h -> HealthRow("warning", h.issue.orEmpty(), source = h.`object`) }
                 }
             }
         }
         item("providers") {
             SectionCard("Providers", icon = Icons.Rounded.Hub) {
-                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 24.dp) }) { o ->
-                    if (o.providers.isEmpty()) CardEmpty("No providers enabled")
-                    o.providers.forEachIndexed { i, pr ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                CardLoad(loader, placeholder = { SkeletonRows(3, rowHeight = 40.dp) }) { ov ->
+                    if (ov.providers.isEmpty()) CardEmpty("No providers enabled")
+                    ov.providers.forEach { pr ->
                         val issue = pr.status?.takeIf { it.isNotBlank() && it != "Good" }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            StatusDot(if (issue == null) okColor() else MaterialTheme.colorScheme.error, size = 10.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(pr.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (issue != null) Text(
-                                    issue + (pr.retry?.takeIf { it.isNotBlank() && it != "-" }?.let { " · retry $it" } ?: ""),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        ServiceListRow(
+                            pr.name,
+                            supporting = issue?.let { it + (pr.retry?.takeIf { r -> r.isNotBlank() && r != "-" }?.let { r -> " · retry $r" } ?: "") },
+                            supportingColor = MaterialTheme.colorScheme.error,
+                            leading = { StatusDot(if (issue == null) okColor() else MaterialTheme.colorScheme.error, size = 10.dp) },
+                        )
                     }
-                    if (o.providers.any { it.status != null && it.status != "Good" }) {
-                        OutlinedButton(
-                            onClick = { confirmReset = true },
-                            enabled = !runner.isBusy("bazarr:${s.id}:reset"),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        ) {
-                            Icon(Icons.Rounded.RestartAlt, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Reset throttled providers")
-                        }
-                    }
-                }
-            }
-        }
-        item("subs") {
-            loader.value?.let { o ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Subtitles, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "${o.wantedEpisodes} episode and ${o.wantedMovies} movie languages missing",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }

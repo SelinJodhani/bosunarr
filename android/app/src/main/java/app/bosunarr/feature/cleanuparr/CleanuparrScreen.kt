@@ -4,15 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Gavel
@@ -21,9 +16,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -35,10 +31,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -50,9 +44,9 @@ import app.bosunarr.feature.services.HubRefreshBox
 import app.bosunarr.feature.services.RefreshHub
 import app.bosunarr.feature.services.SectionCard
 import app.bosunarr.feature.services.ServiceFrame
+import app.bosunarr.feature.services.ServiceStats
 import app.bosunarr.feature.services.SkeletonBox
 import app.bosunarr.feature.services.SkeletonRows
-import app.bosunarr.feature.services.StatRow
 import app.bosunarr.feature.services.StatTile
 import app.bosunarr.feature.services.TabbedBody
 import app.bosunarr.feature.services.rememberActionRunner
@@ -64,6 +58,11 @@ import app.bosunarr.ui.common.Tag
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.relative
+import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.StatusKind
+import app.bosunarr.ui.design.StatusPill
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
 
 private val PERIODS = listOf(24 to "24 hours", 168 to "7 days", 720 to "30 days")
 
@@ -85,6 +84,10 @@ fun CleanuparrServiceScreen(s: ServiceConfig, nav: NavController) {
     }
 }
 
+/** Transparent list rows inside a section card (the card is the container). */
+@Composable
+private fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
+
 /* ================================================================ overview */
 
 @Composable
@@ -96,14 +99,14 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub) {
     val runner = rememberActionRunner()
     CardList {
         item("periods") {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChipRow {
                 PERIODS.forEach { (h, label) -> FilterChip(selected = hours == h, onClick = { hours = h }, label = { Text(label) }) }
             }
         }
         item("stats") {
-            CardLoad(stats, placeholder = { StatRow { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), RoundedCornerShape(16.dp)) } } }) { st ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatRow {
+            CardLoad(stats, placeholder = { ServiceStats { repeat(3) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.inner) } } }) { st ->
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    ServiceStats {
                         StatTile("Strikes", st.strikes.total.toString(), Modifier.weight(1f), tint = if (st.strikes.total > 0) warnColor() else MaterialTheme.colorScheme.onSurface)
                         StatTile("Removed", st.removals.total.toString(), Modifier.weight(1f), tint = if (st.removals.total > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                         StatTile("Replacements", st.searches.total.toString(), Modifier.weight(1f))
@@ -117,9 +120,9 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub) {
                                 if (st.cleaned.total > 0) add(plural(st.cleaned.total, "finished download") + " cleaned up")
                                 if (st.searches.grabbed > 0) add(plural(st.searches.grabbed, "replacement") + " grabbed")
                             }.joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.l),
                         )
                     }
                 }
@@ -128,25 +131,40 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub) {
         val open = attention.value.orEmpty()
         if (open.isNotEmpty()) item("attention") {
             SectionCard("Needs your attention", icon = Icons.Rounded.NotificationImportant, trailing = {
-                TextButton(onClick = {
-                    runner.run("cl:${s.id}:resolveall", after = { attention.refresh() }) {
-                        open.forEach { clResolve(s, it.id) }
-                        "Marked ${plural(open.size, "item")} as resolved"
-                    }
-                }) { Text("Resolve all") }
-            }) {
-                open.forEachIndexed { i, e ->
-                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            e.itemTitle?.let { Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                            Text(e.message, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                            Text(listOfNotNull(relative(e.timestamp).ifBlank { null }, e.downloadClientName).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(
+                    onClick = {
+                        runner.run("cl:${s.id}:resolveall", after = { attention.refresh() }) {
+                            open.forEach { clResolve(s, it.id) }
+                            "Marked ${plural(open.size, "item")} as resolved"
                         }
-                        IconButton(onClick = {
-                            runner.run("cl:${s.id}:resolve:${e.id}", after = { attention.refresh() }) { clResolve(s, e.id); "Resolved" }
-                        }) { Icon(Icons.Rounded.DoneAll, "Mark resolved") }
-                    }
+                    },
+                    enabled = !runner.isBusy("cl:${s.id}:resolveall"),
+                ) { Text("Resolve all") }
+            }) {
+                val colors = rowColors()
+                open.forEach { e ->
+                    val title = e.itemTitle?.takeIf { it.isNotBlank() }
+                    ListItem(
+                        headlineContent = { Text(title ?: e.message, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = {
+                            Column {
+                                if (title != null) Text(e.message, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    listOfNotNull(relative(e.timestamp).ifBlank { null }, e.downloadClientName).joinToString(" · "),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        },
+                        trailingContent = {
+                            IconButton(
+                                onClick = { runner.run("cl:${s.id}:resolve:${e.id}", after = { attention.refresh() }) { clResolve(s, e.id); "Resolved" } },
+                                enabled = !runner.isBusy("cl:${s.id}:resolve:${e.id}"),
+                            ) { Icon(Icons.Rounded.DoneAll, "Mark resolved") }
+                        },
+                        colors = colors,
+                    )
                 }
             }
         }
@@ -154,8 +172,7 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub) {
             SectionCard("Jobs", icon = Icons.Rounded.Schedule) {
                 CardLoad(jobs, placeholder = { SkeletonRows(4, rowHeight = 44.dp) }) { list ->
                     if (list.isEmpty()) CardEmpty("No jobs")
-                    list.forEachIndexed { i, j ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    list.forEach { j ->
                         JobRow(j, busy = runner.isBusy("cl:${s.id}:job:${j.jobType}")) {
                             runner.run("cl:${s.id}:job:${j.jobType}", after = { jobs.refresh(); stats.refresh() }) {
                                 clTriggerJob(s, j.jobType.ifBlank { j.name })
@@ -172,28 +189,31 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub) {
 @Composable
 private fun JobRow(j: ClJob, busy: Boolean, onRun: () -> Unit) {
     val scheduled = j.status.equals("Scheduled", ignoreCase = true) || j.status.equals("Running", ignoreCase = true)
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(jobLabel(j.jobType.ifBlank { j.name }), style = MaterialTheme.typography.bodyLarge)
+    val label = jobLabel(j.jobType.ifBlank { j.name })
+    ListItem(
+        headlineContent = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
             Text(
                 if (!scheduled) "Off" else listOfNotNull(
                     parseInstant(j.previousRunTime)?.let { "Ran ${relative(it)}" },
                     parseInstant(j.nextRunTime)?.let { "next ${relative(it)}" },
                 ).joinToString(" · ").ifEmpty { j.status },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-        if (scheduled) {
-            if (busy) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
-            else IconButton(onClick = onRun) { Icon(Icons.Rounded.PlayArrow, "Run ${jobLabel(j.jobType)} now") }
-        }
-    }
+        },
+        trailingContent = {
+            if (scheduled) {
+                if (busy) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
+                else IconButton(onClick = onRun) { Icon(Icons.Rounded.PlayArrow, "Run $label now") }
+            }
+        },
+        colors = rowColors(),
+    )
 }
 
 /* ================================================================ activity */
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActivityTab(s: ServiceConfig, hub: RefreshHub) {
     var filter by rememberSaveable { mutableStateOf(ClFilter.All) }
@@ -201,7 +221,7 @@ private fun ActivityTab(s: ServiceConfig, hub: RefreshHub) {
     val events = rememberHubLoader(hub, "svc:cl:${s.id}:events:${filter.name}:$limit", refreshMs = 60_000) { clEvents(s, filter, 1, limit) }
     CardList {
         item("filters") {
-            FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChipRow {
                 ClFilter.entries.forEach { f -> FilterChip(selected = filter == f, onClick = { filter = f; limit = 30 }, label = { Text(f.label) }) }
             }
         }
@@ -209,12 +229,9 @@ private fun ActivityTab(s: ServiceConfig, hub: RefreshHub) {
             SectionCard("What Cleanuparr did", icon = Icons.Rounded.Gavel) {
                 CardLoad(events, placeholder = { SkeletonRows(6, rowHeight = 52.dp) }) { page ->
                     if (page.items.isEmpty()) CardEmpty("Nothing yet")
-                    page.items.forEachIndexed { i, e ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                        EventRow(e)
-                    }
+                    page.items.forEach { e -> EventRow(e) }
                     if (page.items.size < page.totalCount) {
-                        OutlinedButton(onClick = { limit += 30 }, modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        OutlinedButton(onClick = { limit += 30 }, modifier = Modifier.fillMaxWidth().padding(Spacing.l)) {
                             Text("Show more (${page.totalCount - page.items.size} older)")
                         }
                     }
@@ -228,30 +245,35 @@ private fun ActivityTab(s: ServiceConfig, hub: RefreshHub) {
 private fun severityColor(severity: String): Color = when (severity) {
     "Error" -> MaterialTheme.colorScheme.error
     "Important", "Warning" -> warnColor()
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> MaterialTheme.colorScheme.onSurface
 }
 
 @Composable
 private fun EventRow(e: ClEvent) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                eventLabel(e.eventType) + (e.strikeCount?.takeIf { e.eventType.endsWith("Strike") }?.let { " ($it)" } ?: ""),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = severityColor(e.severity),
-                modifier = Modifier.weight(1f),
-            )
-            if (e.isDryRun) Tag("Dry run", modifier = Modifier.padding(end = 6.dp))
-            Text(relative(e.timestamp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val title = e.itemTitle?.takeIf { it.isNotBlank() }
-        if (title != null) Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        else Text(e.message, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (e.grabbedItems.isNotEmpty()) {
-            Text("Grabbed: " + e.grabbedItems.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+    val title = e.itemTitle?.takeIf { it.isNotBlank() }
+    val supporting: String? = when {
+        e.grabbedItems.isNotEmpty() -> "Grabbed: " + e.grabbedItems.joinToString(", ")
+        title != null && e.message.isNotBlank() -> e.message
+        else -> null
     }
+    val supportingContent: (@Composable () -> Unit)? = if (supporting != null) {
+        { Text(supporting, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    } else null
+    ListItem(
+        overlineContent = {
+            Text(
+                eventLabel(e.eventType) + (e.strikeCount?.takeIf { e.eventType.endsWith("Strike") }?.let { " ($it)" } ?: "") +
+                    (if (e.isDryRun) " · Dry run" else ""),
+                color = severityColor(e.severity),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        headlineContent = { Text(title ?: e.message, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = supportingContent,
+        trailingContent = { Text(relative(e.timestamp), style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+        colors = rowColors(),
+    )
 }
 
 /* ================================================================ strikes */
@@ -267,9 +289,9 @@ private fun StrikesTab(s: ServiceConfig, hub: RefreshHub) {
         item("help") {
             Text(
                 "Cleanuparr strikes a download each time it finds it stuck or failing, and removes it at the limit. Forgive one you know is fine to start it from zero.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = Spacing.l),
             )
         }
         item("list") {
@@ -277,32 +299,42 @@ private fun StrikesTab(s: ServiceConfig, hub: RefreshHub) {
                 CardLoad(strikes, placeholder = { SkeletonRows(4, rowHeight = 60.dp) }) { list ->
                     val sorted = list.sortedWith(compareBy<ClStrikeItem>({ it.isRemoved }, { -(parseInstant(it.latestStrikeAt)?.epochSecond ?: 0) }))
                     if (sorted.isEmpty()) CardEmpty("No strikes: every download is healthy")
-                    sorted.forEachIndexed { i, item ->
-                        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    val colors = rowColors()
+                    sorted.forEach { item ->
                         val badge = badgeFor(item, limits.value.orEmpty())
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (item.isRemoved) 16.dp else 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(item.title.ifBlank { item.downloadId }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    badge?.text ?: item.strikesByType.entries.joinToString(" · ") { (t, n) -> "${plural(n, "strike")} · ${strikeLabel(t)}" },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (badge?.critical == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    when {
-                                        item.isRemoved -> Tag("Removed", container = MaterialTheme.colorScheme.errorContainer, content = MaterialTheme.colorScheme.onErrorContainer)
-                                        item.isMarkedForRemoval -> Tag("Being removed", container = MaterialTheme.colorScheme.errorContainer, content = MaterialTheme.colorScheme.onErrorContainer)
+                        ListItem(
+                            headlineContent = { Text(item.title.ifBlank { item.downloadId }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            supportingContent = {
+                                Column {
+                                    Text(
+                                        badge?.text ?: item.strikesByType.entries.joinToString(" · ") { (t, n) -> "${plural(n, "strike")} · ${strikeLabel(t)}" },
+                                        color = if (badge?.critical == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    FlowRow(
+                                        Modifier.padding(top = Spacing.xs),
+                                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                                    ) {
+                                        when {
+                                            item.isRemoved -> StatusPill("Removed", StatusKind.Error)
+                                            item.isMarkedForRemoval -> StatusPill("Being removed", StatusKind.Error)
+                                        }
+                                        if (item.isReturning) Tag("Came back")
+                                        if (item.hasDryRunStrikes) Tag("Dry run")
+                                        parseInstant(item.latestStrikeAt)?.let { Tag("Last ${relative(it)}") }
                                     }
-                                    if (item.isReturning) Tag("Came back")
-                                    if (item.hasDryRunStrikes) Tag("Dry run")
-                                    parseInstant(item.latestStrikeAt)?.let { Tag("Last ${relative(it)}") }
                                 }
-                            }
-                            if (!item.isRemoved) {
-                                if (runner.isBusy("cl:${s.id}:forgive:${item.downloadItemId}")) CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), strokeWidth = 2.dp)
-                                else TextButton(onClick = { forgiving = item }) { Text("Forgive") }
-                            }
-                        }
+                            },
+                            trailingContent = {
+                                if (!item.isRemoved) {
+                                    if (runner.isBusy("cl:${s.id}:forgive:${item.downloadItemId}")) CircularProgressIndicator(Modifier.padding(Spacing.m).size(20.dp), strokeWidth = 2.dp)
+                                    else TextButton(onClick = { forgiving = item }) { Text("Forgive") }
+                                }
+                            },
+                            colors = colors,
+                        )
                     }
                 }
             }

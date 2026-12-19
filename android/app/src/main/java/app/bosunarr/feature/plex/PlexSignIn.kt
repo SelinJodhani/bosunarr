@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -39,6 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.theme.AppShapes
+import app.bosunarr.ui.theme.Spacing
+import app.bosunarr.ui.theme.statusColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -113,8 +115,8 @@ fun PlexSignIn(onSignedIn: (token: String, url: String?) -> Unit, modifier: Modi
         state = SignIn.Failed("The sign-in code expired — try again")
     }
 
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp), modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = AppShapes.inner, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             when (val st = state) {
                 SignIn.Idle, is SignIn.Failed -> {
                     Text("No token handy? Sign in with your Plex account and Bosunarr fills it in.", style = MaterialTheme.typography.bodyMedium)
@@ -138,7 +140,7 @@ fun PlexSignIn(onSignedIn: (token: String, url: String?) -> Unit, modifier: Modi
                     }
                     Text("Or on any device, go to plex.tv/link and enter", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(st.pin.code, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 4.sp), fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         OutlinedButton(onClick = { runCatching { uri.openUri(plexAuthUrl(clientId, st.pin)) } }) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -158,8 +160,8 @@ fun PlexSignIn(onSignedIn: (token: String, url: String?) -> Unit, modifier: Modi
                     }
                 }
                 is SignIn.Done -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
+                    Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.statusColors.online.color, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(Spacing.m))
                     Text(
                         st.server?.let { "Signed in — token for $it filled in" } ?: "Signed in — token filled in",
                         style = MaterialTheme.typography.bodyMedium,
