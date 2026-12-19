@@ -27,22 +27,39 @@ tap_text() {
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
 
-shot() { sleep "${2:-4}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+# System "isn't responding" dialogs (slow CI emulators) block the screen: wait them out.
+clear_dialogs() {
+  local i
+  for i in 1 2 3; do
+    dump | grep -q "isn.t responding" || return 0
+    tap_text "Wait" || adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  done
+}
+shot() { sleep "${2:-4}"; clear_dialogs; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+# Bottom navigation slot n (1-5) on a 1080x2400 Pixel 7; tabs are icon-only, so tap by position.
+tab() { clear_dialogs; adb shell input tap $(( 100 + ($1 - 1) * 220 )) 2232; }
 open() { adb shell am start -n "$PKG/$ACT" --es bosunarr.open "$1" -f 0x34000000 >/dev/null; }
 
+# Let the freshly booted system settle so the launcher doesn't ANR over the app.
+adb shell input keyevent KEYCODE_HOME; sleep 45; clear_dialogs
 adb shell am start -n "$PKG/$ACT" >/dev/null
-shot 00-welcome 6
+shot 00-welcome 8
 # The demo button may sit below the fold on small screens.
 for i in 1 2 3 4; do tap_text "Try the demo" && break; adb shell input swipe 540 1800 540 600 300; sleep 1; done
-sleep 6
+sleep 8
 # Android 13+ notification prompt, if the app asks.
 tap_text "Allow" || tap_text "Don’t allow" || true
+clear_dialogs
+if ! dump | grep -qi "demo"; then
+  echo "::error::Could not enter the demo"; dump > "$OUT/no-demo.xml"; adb exec-out screencap -p > "$OUT/no-demo.png"; exit 1
+fi
 
 tour() {
   local mode=$1
   open dashboard;               shot "$mode-01-home" 6
-  tap_text "Library" && shot "$mode-02-library" 5
-  tap_text "Discover" && shot "$mode-03-discover" 6
+  tab 2; shot "$mode-02-library" 5
+  tab 3; shot "$mode-03-discover" 6
   open calendar;                shot "$mode-04-calendar" 5
   open activity;                shot "$mode-05-activity" 5
   for s in sonarr radarr lidarr prowlarr bazarr jellyseerr qbittorrent jellyfin jellystat wizarr cleanuparr; do
