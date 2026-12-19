@@ -1,0 +1,163 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bosunarr — direction A, key screens</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="a-style.css">
+<style>
+/* Direction A screen kit */
+.ttl{display:flex;justify-content:space-between;align-items:center;padding:12px 12px 0 20px}
+.ttl h1{font:400 30px var(--font);letter-spacing:-.5px}
+.ib{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:var(--on2)}
+.search{margin:14px 16px 0;height:52px;border-radius:26px;background:var(--s2);display:flex;align-items:center;gap:12px;padding:0 18px;color:var(--on2);font:400 16px var(--font)}
+.chips{display:flex;gap:8px;padding:14px 16px 0;overflow:hidden}
+.fc{height:34px;border-radius:10px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;font:600 13px var(--font);border:1px solid var(--out);color:var(--on2);white-space:nowrap}
+.fc.sel{background:var(--sc);color:var(--onsc);border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;padding:16px 16px 0}
+.pc{position:relative}.pc img{width:100%;aspect-ratio:2/3;border-radius:14px;object-fit:cover;display:block}
+.pc p{font:500 13px var(--font);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc span:not(.badge):not(.dot){font:400 12px var(--font);color:var(--mut)}
+.badge{position:absolute;top:6px;left:6px;height:20px;border-radius:6px;padding:0 6px;font:700 11px/20px var(--font);background:rgba(0,0,0,.55);color:#fff;backdrop-filter:blur(4px)}
+.dot{position:absolute;top:7px;right:7px;width:20px;height:20px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:14px}
+.have{background:var(--pri);color:var(--onpri)} .miss{background:var(--err);color:#fff}
+.pbar{position:absolute;left:8px;right:8px;bottom:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.4)}.pbar i{display:block;height:100%;border-radius:2px;background:#fff}
+.fab{position:absolute;right:16px;bottom:96px;height:56px;border-radius:18px;background:var(--pc);color:var(--onpc);display:flex;align-items:center;gap:10px;padding:0 20px;font:600 15px var(--font);box-shadow:0 4px 10px rgba(0,0,0,.15)}
+/* detail */
+.dhero{position:relative;height:300px;margin-top:-36px}.dhero img{width:100%;height:100%;object-fit:cover}
+.dhero:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,0) 35%,var(--bg) 100%)}
+.dbar{position:absolute;top:40px;left:8px;right:8px;display:flex;justify-content:space-between;z-index:2;color:#fff}
+.dbar .ib{color:#fff;background:rgba(0,0,0,.25)}
+.dhead{display:flex;gap:16px;padding:0 20px;margin-top:-90px;position:relative;z-index:2;align-items:flex-end}
+.dhead img{width:104px;height:156px;border-radius:14px;object-fit:cover;box-shadow:0 8px 20px rgba(0,0,0,.3)}
+.dhead h2{font:500 26px/1.1 var(--font);letter-spacing:-.4px}.dhead p{font:400 13px var(--font);color:var(--on2);margin-top:6px}
+.acts{display:flex;gap:8px;padding:18px 20px 0}
+.btn{height:44px;border-radius:22px;padding:0 20px;display:inline-flex;align-items:center;gap:8px;font:600 14px var(--font)}
+.filled{background:var(--pri);color:var(--onpri);flex:1;justify-content:center}.tonal{background:var(--sc);color:var(--onsc);width:44px;padding:0;justify-content:center}
+.ov{padding:16px 20px 0;font:400 14px/1.45 var(--font);color:var(--on2)}
+.grp{margin:8px 16px 0;display:flex;flex-direction:column;gap:2px}
+.it{background:var(--s1);padding:14px 16px;display:flex;align-items:center;gap:14px}
+.it:first-child{border-radius:22px 22px 6px 6px}.it:last-child{border-radius:6px 6px 22px 22px}.it:only-child{border-radius:22px}
+.it .t{font:500 15px var(--font)}.it .m{font:400 13px var(--font);color:var(--on2);margin-top:2px;font-variant-numeric:tabular-nums}
+.grow{flex:1;min-width:0}.trail{font:500 13px var(--font);color:var(--on2)}
+.lead{width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;flex:none;background:var(--s3);color:var(--on2)}
+.hdr{font:600 14px var(--font);color:var(--pri);padding:18px 32px 4px}
+.thumb{width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none}
+.sw{width:52px;height:32px;border-radius:16px;background:var(--pri);position:relative;flex:none}.sw:after{content:"";position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:12px;background:var(--onpri)}
+.sw.off{background:var(--s3);border:2px solid var(--out)}.sw.off:after{left:4px;right:auto;top:6px;width:16px;height:16px;background:var(--out)}
+.tabs{display:flex;gap:8px;padding:14px 16px 0}
+.seg{display:flex;margin:14px 16px 0;border:1px solid var(--out);border-radius:20px;overflow:hidden;height:40px}
+.seg div{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:600 13px var(--font);color:var(--on2)}
+.seg div+div{border-left:1px solid var(--out)} .seg .on{background:var(--sc);color:var(--onsc)}
+.stat{display:flex;gap:8px;padding:14px 16px 0}.stat div{flex:1;background:var(--s1);border-radius:20px;padding:12px 14px}
+.stat b{display:block;font:500 24px var(--font);font-variant-numeric:tabular-nums}.stat span{font:400 12px var(--font);color:var(--on2)}
+.svh{display:flex;align-items:center;gap:14px;padding:6px 20px 0}.svh img{width:56px;height:56px;border-radius:18px;background:#fff;padding:8px}
+.svh h1{font:400 28px var(--font);letter-spacing:-.4px}.svh p{font:400 13px var(--font);color:var(--on2)}
+</style></head><body>
+
+<!-- Library -->
+<div class="col"><div class="cap">Library <small>Big title, one search field, quiet filter chips, a calm poster grid. Small badges only where they mean something (4K, missing, downloading).</small></div>
+<div class="phone light">
+ <div class="status"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll">
+  <div class="ttl"><h1>Library</h1><div class="row"><div class="ib"><span class="ms">sort</span></div></div></div>
+  <div class="search"><span class="ms">search</span>Search 3 shows, 21 movies, 3 artists</div>
+  <div class="chips"><span class="fc sel"><span class="ms" style="font-size:18px">check</span>All</span><span class="fc">Shows</span><span class="fc">Movies</span><span class="fc">Music</span><span class="fc">Missing</span></div>
+  <div class="grid">
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/big-buck-bunny-poster.webp"><span class="badge">4K</span><p>Big Buck Bunny</p><span>2008</span></div>
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/cabinet-of-dr-caligari-poster.webp"><p>The Cabinet of Dr. Caligari</p><span>1920</span></div>
+   <div class="pc"><div style="position:relative"><img src="../../android/app/src/main/assets/demo/images/sintel-poster.webp"><div class="pbar"><i style="width:66%"></i></div></div><p>Sintel</p><span>Downloading · 66%</span></div>
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/charade-poster.webp"><p>Charade</p><span>1963</span></div>
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/charge-poster.webp"><span class="dot miss ms fill">priority_high</span><p>Charge</p><span>Missing</span></div>
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/caminandes-poster.webp"><p>Caminandes</p><span>Show · 3/3</span></div>
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/metropolis-poster.webp"><p>Metropolis</p><span>1927</span></div>
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/spring-poster.webp"><p>Spring</p><span>2019</span></div>
+   <div class="pc"><img src="../../android/app/src/main/assets/demo/images/detour-poster.webp"><p>Detour</p><span>1945</span></div>
+  </div>
+ </div>
+ <div class="fab"><span class="ms">add</span>Add</div>
+ <div class="nav"><div><div class="pill"><span class="ms">home</span></div>Home</div><div class="on"><div class="pill"><span class="ms fill">video_library</span></div>Library</div><div><div class="pill"><span class="ms">explore</span></div>Discover</div><div><div class="pill"><span class="ms">calendar_month</span></div>Calendar</div><div><div class="pill"><span class="ms">download</span></div>Activity</div></div>
+</div></div>
+
+<!-- Detail -->
+<div class="col"><div class="cap">Movie / show page <small>Backdrop fading into the page, poster overlapping it, one clear main action, details as a grouped list instead of chips and boxes.</small></div>
+<div class="phone light">
+ <div class="status" style="position:relative;z-index:3;color:#fff"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll" style="top:36px">
+  <div class="dhero"><img src="../../android/app/src/main/assets/demo/images/charade-fanart.webp"><div class="dbar"><div class="ib"><span class="ms">arrow_back</span></div><div class="row" style="gap:8px"><div class="ib"><span class="ms">open_in_new</span></div><div class="ib"><span class="ms">more_vert</span></div></div></div></div>
+  <div class="dhead"><img src="../../android/app/src/main/assets/demo/images/charade-poster.webp"><div><h2>Charade</h2><p>1963 · 1 h 53 min · Comedy, Mystery</p><p style="color:var(--ok);font-weight:600"><span class="ms fill" style="font-size:16px;vertical-align:-3px">check_circle</span> On disk · 1080p</p></div></div>
+  <div class="acts"><span class="btn filled"><span class="ms">manage_search</span>Find a better copy</span><span class="btn tonal"><span class="ms fill">bookmark</span></span><span class="btn tonal"><span class="ms">delete</span></span></div>
+  <div class="ov">Romance and suspense in Paris as a woman is pursued by several men who want a fortune her murdered husband had stolen.</div>
+  <div class="hdr">File</div>
+  <div class="grp">
+   <div class="it"><div class="lead"><span class="ms">hd</span></div><div class="grow"><div class="t">Bluray-1080p</div><div class="m">x264 · AAC 2.0 · 8.2 GB</div></div></div>
+   <div class="it"><div class="lead"><span class="ms">tune</span></div><div class="grow"><div class="t">Quality profile</div><div class="m">HD-1080p</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+   <div class="it"><div class="lead"><span class="ms">folder</span></div><div class="grow"><div class="t">Path</div><div class="m">/movies/Charade (1963)</div></div></div>
+  </div>
+ </div>
+</div></div>
+
+<!-- Activity -->
+<div class="col"><div class="cap">Activity <small>One switch between the arr queue, torrents and Usenet. Every row is the same: poster, title, one status line, progress. Problems float to the top in a soft warning group.</small></div>
+<div class="phone light">
+ <div class="status"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll">
+  <div class="ttl"><h1>Activity</h1><div class="row"><div class="ib"><span class="ms">speed</span></div><div class="ib"><span class="ms">pause</span></div></div></div>
+  <div class="seg"><div class="on"><span class="ms" style="font-size:18px">check</span>Queue</div><div>Torrents</div><div>Usenet</div></div>
+  <div class="stat"><div><b>↓ 7.6</b><span>MB/s down</span></div><div><b>↑ 2.8</b><span>MB/s up</span></div><div><b>3</b><span>active</span></div></div>
+  <div class="hdr" style="color:var(--warn)">Needs attention</div>
+  <div class="grp"><div class="it" style="background:var(--wc)"><img class="thumb" src="../../android/app/src/main/assets/demo/images/night-of-the-living-dead-poster.webp"><div class="grow"><div class="t">Night of the Living Dead</div><div class="m" style="color:var(--warn)">Couldn't import · no matching file</div></div><span class="ms" style="color:var(--warn)">chevron_right</span></div></div>
+  <div class="hdr">Downloading</div>
+  <div class="grp">
+   <div class="it"><img class="thumb" src="../../android/app/src/main/assets/demo/images/sintel-poster.webp"><div class="grow"><div class="t">Sintel</div><div class="m">1.4 of 2.1 GB · 2 min left</div><div class="bar" style="margin-top:8px"><i style="width:66%"></i></div></div></div>
+   <div class="it"><img class="thumb" src="../../android/app/src/main/assets/demo/images/sherlock-holmes-1954-poster.webp"><div class="grow"><div class="t">Sherlock Holmes · S01E21</div><div class="m">310 of 820 MB · 6 min left</div><div class="bar" style="margin-top:8px"><i style="width:38%"></i></div></div></div>
+   <div class="it"><img class="thumb" src="../../android/app/src/main/assets/demo/images/tears-of-steel-poster.webp"><div class="grow"><div class="t">Tears of Steel</div><div class="m">Queued · waiting for a slot</div><div class="bar" style="margin-top:8px"><i style="width:3%"></i></div></div></div>
+  </div>
+ </div>
+ <div class="fab"><span class="ms">add_link</span>Add</div>
+ <div class="nav"><div><div class="pill"><span class="ms">home</span></div>Home</div><div><div class="pill"><span class="ms">video_library</span></div>Library</div><div><div class="pill"><span class="ms">explore</span></div>Discover</div><div><div class="pill"><span class="ms">calendar_month</span></div>Calendar</div><div class="on"><div class="pill"><span class="ms fill">download</span></div>Activity</div></div>
+</div></div>
+
+<!-- Service -->
+<div class="col"><div class="cap">A service (Sonarr) <small>Every service screen gets the same shape: icon + name + version, three key numbers, then grouped lists. 20+ services, one layout.</small></div>
+<div class="phone light">
+ <div class="status"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll">
+  <div class="row" style="justify-content:space-between;padding:4px 8px 0"><div class="ib"><span class="ms">arrow_back</span></div><div class="row"><div class="ib"><span class="ms">open_in_new</span></div><div class="ib"><span class="ms">edit</span></div></div></div>
+  <div class="svh"><img src="../../android/app/src/main/res/drawable-nodpi/svc_sonarr.png"><div><h1>Sonarr</h1><p><span class="ms fill" style="font-size:14px;color:var(--ok);vertical-align:-2px">circle</span> Running · v4.0.15</p></div></div>
+  <div class="stat"><div><b>3</b><span>Shows</span></div><div><b>12</b><span>Missing</span></div><div><b>2</b><span>Cutoff unmet</span></div></div>
+  <div class="hdr">Quick actions</div>
+  <div class="grp">
+   <div class="it"><div class="lead"><span class="ms">search</span></div><div class="grow"><div class="t">Search for missing episodes</div><div class="m">12 episodes</div></div></div>
+   <div class="it"><div class="lead"><span class="ms">sync</span></div><div class="grow"><div class="t">Refresh all shows</div><div class="m">Last run 2 h ago</div></div></div>
+  </div>
+  <div class="hdr">Health</div>
+  <div class="grp"><div class="it"><div class="lead" style="background:var(--okc);color:var(--ok)"><span class="ms fill">check</span></div><div class="grow"><div class="t">No problems</div><div class="m">Checked 5 min ago</div></div></div></div>
+  <div class="hdr">Storage</div>
+  <div class="grp"><div class="it"><div class="lead"><span class="ms">hard_drive</span></div><div class="grow"><div class="t">/tv</div><div class="m">1.2 TB free of 4 TB</div><div class="bar" style="margin-top:8px"><i style="width:70%"></i></div></div></div></div>
+ </div>
+</div></div>
+
+<!-- Settings -->
+<div class="col"><div class="cap">Settings <small>Pixel-style groups with tinted icons, whole row is one tap target.</small></div>
+<div class="phone light">
+ <div class="status"><span>9:41</span><span class="ms" style="font-size:18px">wifi&nbsp;battery_full</span></div>
+ <div class="scroll">
+  <div class="row" style="padding:4px 8px 0"><div class="ib"><span class="ms">arrow_back</span></div></div>
+  <div style="padding:8px 20px 0"><h1 style="font:400 34px var(--font);letter-spacing:-.6px">Settings</h1></div>
+  <div class="hdr">Your server</div>
+  <div class="grp">
+   <div class="it"><div class="lead" style="background:var(--pc);color:var(--onpc)"><span class="ms">dns</span></div><div class="grow"><div class="t">Services</div><div class="m">11 connected</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+   <div class="it"><div class="lead" style="background:var(--tc);color:var(--ontc)"><span class="ms">notifications</span></div><div class="grow"><div class="t">Notifications</div><div class="m">Downloads, failures, requests</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+  </div>
+  <div class="hdr">App</div>
+  <div class="grp">
+   <div class="it"><div class="lead" style="background:var(--sc);color:var(--onsc)"><span class="ms">palette</span></div><div class="grow"><div class="t">Appearance</div><div class="m">System · Wallpaper colours</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+   <div class="it"><div class="lead" style="background:var(--sc);color:var(--onsc)"><span class="ms">fingerprint</span></div><div class="grow"><div class="t">App lock</div><div class="m">Unlock with fingerprint</div></div><div class="sw"></div></div>
+   <div class="it"><div class="lead" style="background:var(--sc);color:var(--onsc)"><span class="ms">backup</span></div><div class="grow"><div class="t">Backup &amp; restore</div><div class="m">Encrypted file</div></div><span class="ms" style="color:var(--mut)">chevron_right</span></div>
+  </div>
+  <div class="hdr">About</div>
+  <div class="grp">
+   <div class="it"><div class="lead" style="background:var(--s3)"><span class="ms">system_update</span></div><div class="grow"><div class="t">Updates</div><div class="m">Version 0.5.0 · up to date</div></div><div class="sw off"></div></div>
+  </div>
+ </div>
+</div></div>
+</body></html>

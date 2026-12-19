@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bosunarr service icons</title>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,300..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Google Sans Flex",sans-serif;background:#cfd6d4;padding:28px;color:#1f2a28}
+h2{font:600 18px "Google Sans Flex";margin:0 0 4px}
+p.sub{font:400 14px "Google Sans Flex";color:#46524f;margin-bottom:14px;max-width:1300px}
+.panel{border-radius:28px;padding:22px 22px 10px;margin-bottom:22px;display:grid;grid-template-columns:repeat(9,1fr);gap:18px 10px}
+.light{background:#f6faf9;color:#161d1c}.dark{background:#0e1514;color:#dde4e2}
+.cell{display:flex;flex-direction:column;align-items:center;gap:8px;font:500 12.5px "Google Sans Flex"}
+.ic{width:60px;height:60px;border-radius:20px;display:flex;align-items:center;justify-content:center}
+.ms{font-family:"Material Symbols Rounded";font-size:32px;line-height:1;font-variation-settings:"FILL" 1,"wght" 500,"opsz" 40}
+.solid .ic{border-radius:20px;color:#fff}
+.role{font:400 11px "Google Sans Flex";opacity:.6;margin-top:-6px}
+</style></head><body>
+<h2>Option 1 · Tonal (recommended)</h2><p class="sub">One family: a rounded square tinted with each service's own colour, a bold Material symbol for what it does. Calm, matches Material You and Google Home device tiles, and stays readable in dark mode.</p>
+<div id="t-light" class="panel light"></div>
+<div id="t-dark" class="panel dark"></div>
+<h2>Option 2 · Solid</h2><p class="sub">Same symbols on the full brand colour with a soft gradient, like app icons. More colourful, louder on the Home screen.</p>
+<div id="s-light" class="panel light solid"></div>
+<script>
+const S=[
+ ["Sonarr","TV shows","live_tv","#35C5F4"],["Radarr","Movies","movie","#FFC230"],["Lidarr","Music","music_note","#159552"],
+ ["Prowlarr","Indexers","travel_explore","#E66001"],["Bazarr","Subtitles","subtitles","#14B8A6"],["Seerr","Requests","bookmark_add","#7C3AED"],
+ ["qBittorrent","Downloads","swap_vert","#2F67BA"],["Transmission","Downloads","sync_alt","#B50D0D"],["Deluge","Downloads","water_drop","#4A90D9"],
+ ["SABnzbd","Usenet","inventory_2","#FFB300"],["NZBGet","Usenet","archive","#35CC35"],["Jellyfin","Media server","play_circle","#AA5CC3"],
+ ["Plex","Media server","play_arrow","#E5A00D"],["Emby","Media server","smart_display","#52B54B"],["Jellystat","Watch stats","insights","#F472B6"],
+ ["Tautulli","Watch stats","bar_chart","#F0A030"],["Wizarr","Invites","person_add","#F59E0B"],["Cleanuparr","Cleanup","cleaning_services","#7B1FA2"],
+ ["Tdarr","Transcoding","movie_edit","#3E8EDE"],["Autobrr","Autodl","bolt","#4F46E5"],["Maintainerr","Library rules","auto_delete","#E11D48"],
+ ["Whisparr","Adult","explicit","#E85A9B"],["Server","SSH","dns","#7C8DA6"]];
+function hex(h){return [1,3,5].map(i=>parseInt(h.slice(i,i+2),16))}
+function mix(a,b,t){return a.map((v,i)=>Math.round(v*(1-t)+b[i]*t))}
+function rgb(c){return `rgb(${c.join(',')})`}
+function lum(c){return c.reduce((s,v)=>s+v,0)/3}
+for(const [id,mode] of [["t-light","l"],["t-dark","d"],["s-light","s"]]){
+ const el=document.getElementById(id);
+ for(const [n,r,g,c] of S){
+  const b=hex(c);let bg,fg;
+  if(mode=="l"){bg=rgb(mix(b,[255,255,255],.80));fg=rgb(mix(b,[0,0,0],lum(b)>150?.45:.15));}
+  else if(mode=="d"){bg=rgb(mix(b,[14,21,20],.72));fg=rgb(mix(b,[255,255,255],.35));}
+  else {bg=`linear-gradient(145deg,${rgb(mix(b,[255,255,255],.18))},${rgb(mix(b,[0,0,0],.18))})`;fg="#fff";}
+  el.insertAdjacentHTML('beforeend',`<div class="cell"><div class="ic" style="background:${bg};color:${fg}"><span class="ms">${g}</span></div>${n}<span class="role">${r}</span></div>`);
+ }
+}
+</script></body></html>
