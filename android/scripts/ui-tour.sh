@@ -39,6 +39,11 @@ clear_dialogs() {
 shot() { sleep "${2:-4}"; clear_dialogs; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 # Bottom navigation slot n (1-5) on a 1080x2400 Pixel 7; tabs are icon-only, so tap by position.
 tab() { clear_dialogs; adb shell input tap $(( 100 + ($1 - 1) * 220 )) 2232; }
+FAILS=0
+# The screen on display must contain $2 (text or content-desc), else the tour fails at the end.
+expect() {
+  if ! dump | grep -q "$2"; then echo "::error::$1: expected '$2' on screen"; FAILS=$((FAILS + 1)); fi
+}
 open() { adb shell am start -n "$PKG/$ACT" --es bosunarr.open "$1" -f 0x34000000 >/dev/null; }
 
 # Let the freshly booted system settle so the launcher doesn't ANR over the app.
@@ -61,11 +66,14 @@ tour() {
   tab 2; shot "$mode-02-library" 5
   tab 3; shot "$mode-03-discover" 6
   open calendar;                shot "$mode-04-calendar" 5
-  open activity;                shot "$mode-05-activity" 5
+  open activity;                shot "$mode-05-activity" 5; expect "$mode activity" 'text="Queue'
   for s in sonarr radarr lidarr prowlarr bazarr jellyseerr qbittorrent jellyfin jellystat wizarr cleanuparr; do
     open "service:demo-$s";     shot "$mode-svc-$s" 5
   done
-  open settings;                shot "$mode-09-settings" 4
+  open settings;                shot "$mode-09-settings" 4; expect "$mode settings" 'text="Settings"'
+  # Regression: a widget/tile link to a tab must land on the tab root, not on Settings restored above it.
+  open activity;                shot "$mode-10-activity-again" 4; expect "$mode activity after settings" 'text="Queue'
+  open dashboard;               shot "$mode-11-home-again" 4; expect "$mode home after settings" 'text="Services"'
 }
 
 adb shell cmd uimode night no;  tour light
@@ -73,7 +81,7 @@ adb shell cmd uimode night yes; tour dark
 adb shell cmd uimode night no
 adb shell settings put system font_scale 1.3
 open dashboard; shot font130-home 6
-open activity;  shot font130-activity 5
+open activity;  shot font130-activity 5; expect "font130 activity" 'text="Queue'
 open "service:demo-sonarr"; shot font130-sonarr 5
 adb shell settings put system font_scale 1.0
 
@@ -82,4 +90,5 @@ if grep -E "FATAL EXCEPTION|ANR in $PKG" "$OUT/logcat.txt" > "$OUT/crashes.txt";
   echo "::error::Crash or ANR during the UI tour"; grep -A25 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -80
   exit 1
 fi
+if [ "$FAILS" -gt 0 ]; then echo "::error::$FAILS screen check(s) failed"; exit 1; fi
 echo "UI tour clean: $(ls "$OUT"/*.png | wc -l) screenshots"
