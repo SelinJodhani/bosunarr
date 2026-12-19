@@ -496,10 +496,11 @@ private fun LiveRow(
         Modifier.fillMaxWidth().clip(AppShapes.inner).clickable(onClick = onClick).padding(vertical = Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (poster != null || fallbackIcon == null) {
-            PosterThumb(service, poster, kind = kind, large = true)
+        val icon = fallbackIcon
+        if (poster == null && icon != null) {
+            Box(Modifier.size(AppSizes.thumbLargeWidth, AppSizes.thumbLargeHeight), contentAlignment = Alignment.Center) { RowIcon(icon) }
         } else {
-            Box(Modifier.size(AppSizes.thumbLargeWidth, AppSizes.thumbLargeHeight), contentAlignment = Alignment.Center) { RowIcon(fallbackIcon) }
+            PosterThumb(service, poster, kind = kind, large = true)
         }
         Spacer(Modifier.width(Spacing.m))
         Column(Modifier.weight(1f)) {
