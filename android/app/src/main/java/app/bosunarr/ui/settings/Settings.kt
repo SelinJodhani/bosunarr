@@ -74,6 +74,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import app.bosunarr.demo.Demo
 import app.bosunarr.demo.DemoCreditsLine
 import app.bosunarr.demo.DemoSettingsCard
 import app.bosunarr.BuildConfig
@@ -363,7 +364,7 @@ private fun ServiceRow(s: ServiceConfig) {
         headlineContent = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
-                Text(s.url.substringAfter("://"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (Demo.isDemo(s)) "Sample data" else s.url.substringAfter("://"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val (text, color) = when {
                     status == null -> "Checking…" to MaterialTheme.colorScheme.onSurfaceVariant
                     status.ok -> (listOfNotNull("Online", status.version?.let { "v" + it.removePrefix("v") }).joinToString(" · ")) to MaterialTheme.colorScheme.onSurfaceVariant

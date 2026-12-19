@@ -26,6 +26,14 @@ class HomeCopyTest {
     }
 
     @Test
+    fun databaseNamesAreWrittenAsPeopleWriteThem() {
+        assertEquals("SQLite", databaseLabel("sqLite"))
+        assertEquals("PostgreSQL", databaseLabel("postgreSQL"))
+        assertEquals("Something", databaseLabel("something"))
+        assertEquals(null, databaseLabel(" "))
+    }
+
+    @Test
     fun summaryWhenEverythingIsUp() {
         assertEquals("All 11 services running · 4 downloading", homeSummary(11, 11, 0, 4, 2))
         assertEquals("Your service is running", homeSummary(1, 1, 0, 0, 0))

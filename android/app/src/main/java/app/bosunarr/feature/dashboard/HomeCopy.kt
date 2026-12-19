@@ -82,3 +82,12 @@ fun homeSummary(total: Int, checked: Int, offline: Int, downloading: Int?, queue
     }
     return listOfNotNull(services, activity).joinToString(" · ")
 }
+
+private val DATABASE_NAMES = mapOf("sqlite" to "SQLite", "postgresql" to "PostgreSQL", "postgres" to "PostgreSQL", "mysql" to "MySQL", "mariadb" to "MariaDB")
+
+/** The database an *arr reports ("sqLite", "postgreSQL") as people write it ("SQLite", "PostgreSQL"). */
+fun databaseLabel(raw: String?): String? {
+    val s = raw?.trim().orEmpty()
+    if (s.isEmpty()) return null
+    return DATABASE_NAMES[s.lowercase()] ?: s.replaceFirstChar { it.uppercaseChar() }
+}

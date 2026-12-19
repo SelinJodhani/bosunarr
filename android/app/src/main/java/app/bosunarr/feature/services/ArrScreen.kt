@@ -52,7 +52,9 @@ import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.data.ServiceType
 import app.bosunarr.feature.dashboard.DiskSpace
+import app.bosunarr.feature.dashboard.databaseLabel
 import app.bosunarr.feature.dashboard.dedupeDisks
+import app.bosunarr.feature.dashboard.healthTitle
 import app.bosunarr.nav.ActivityRoute
 import app.bosunarr.nav.AlbumRoute
 import app.bosunarr.nav.ArtistRoute
@@ -327,7 +329,7 @@ private fun ArrOverviewTab(s: ServiceConfig, loader: app.bosunarr.ui.common.Load
                     instant(st.startTime)?.let { InfoLine("Uptime", relative(it).removeSuffix(" ago")) }
                     val os = listOfNotNull(st.osName?.replaceFirstChar { it.uppercase() }, st.osVersion).joinToString(" ")
                     if (os.isNotBlank()) InfoLine("System", os + if (st.isDocker) " · Docker" else "")
-                    st.databaseType?.let { InfoLine("Database", it) }
+                    databaseLabel(st.databaseType)?.let { InfoLine("Database", it) }
                     if (ov.partial.isNotEmpty()) InlineError("Couldn't load ${ov.partial.joinToString(", ")}", compact = true)
                 }
             }
@@ -394,7 +396,7 @@ private fun ArrOverviewTab(s: ServiceConfig, loader: app.bosunarr.ui.common.Load
             SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
                 CardLoad(loader, placeholder = { SkeletonRows(1, rowHeight = 24.dp) }) { ov ->
                     if (ov.health.isEmpty()) CardEmpty("No issues reported")
-                    ov.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = h.source) }
+                    ov.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = healthTitle(h.source)) }
                 }
             }
         }

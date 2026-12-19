@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import app.bosunarr.app
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.feature.dashboard.healthTitle
 import app.bosunarr.net.AppJson
 import app.bosunarr.net.ServiceException
 import app.bosunarr.ui.art.SeaScene
@@ -230,7 +231,7 @@ private fun IndexersTab(s: ServiceConfig, loader: Loader<ProwlarrOverview>, clie
             SectionCard("Health", icon = Icons.Rounded.HealthAndSafety) {
                 if (!o.healthKnown) HealthRow("warning", "Couldn't read Prowlarr's health checks, so its status is unknown. Pull to refresh.")
                 if (!o.statusKnown) HealthRow("warning", "Couldn't read which indexers are failing, so they're shown without a status. Pull to refresh.")
-                o.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = h.source) }
+                o.health.forEach { h -> HealthRow(h.type, h.message.orEmpty(), source = healthTitle(h.source)) }
             }
         }
         item("indexers") {
