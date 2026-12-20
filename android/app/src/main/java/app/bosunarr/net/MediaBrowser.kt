@@ -53,6 +53,18 @@ fun mediaBrowserSessionsPath(s: ServiceConfig): String =
 fun mediaBrowserLatestPath(s: ServiceConfig, userId: String, query: String): String =
     mediaBrowserPath(s, if (isEmby(s)) "/Users/$userId/Items/Latest?$query" else "/Items/Latest?userId=$userId&$query")
 
+/**
+ * A user's profile picture, or null when they have none ([tag] is the user's `PrimaryImageTag`, which also busts
+ * the cache when the picture changes) or the id isn't safe for a URL. Jellyfin 10.9+ serves it at `/UserImage`
+ * (the per-user `/Users/{id}/Images/Primary` route is deprecated there); Emby only has the per-user route.
+ */
+fun mediaBrowserUserImagePath(s: ServiceConfig, userId: String?, tag: String?, size: Int = 96): String? {
+    if (!isMediaBrowserId(userId) || tag.isNullOrBlank()) return null
+    val t = java.net.URLEncoder.encode(tag, "UTF-8")
+    return if (isEmby(s)) mediaBrowserPath(s, "/Users/$userId/Images/Primary?tag=$t&maxHeight=$size&quality=90")
+    else "/UserImage?userId=$userId&tag=$t&maxHeight=$size&quality=90"
+}
+
 /** The list in [el]: a bare array (Jellyfin) or a page's `Items` (Emby's `{"Items": […], "TotalRecordCount": n}`). */
 fun mediaBrowserItems(el: JsonElement): JsonArray = when (el) {
     is JsonArray -> el

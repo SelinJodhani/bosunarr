@@ -118,6 +118,7 @@ import app.bosunarr.ui.theme.posterTitle
 import app.bosunarr.ui.theme.rowMeta
 import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.design.MediaKind
+import app.bosunarr.ui.design.PersonAvatar
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.SegmentedGroup
 import app.bosunarr.ui.design.StatusKind
@@ -541,7 +542,7 @@ fun RequesterLine(s: ServiceConfig, r: SeerrRequest, modifier: Modifier = Modifi
                 else -> null
             }
         }
-        ServiceImage(s, avatar, Modifier.size(20.dp).clip(CircleShape), contentDescription = null, placeholderIcon = Icons.Rounded.Person)
+        PersonAvatar(r.requestedBy?.label, service = s, imagePath = avatar, size = 20.dp)
         Spacer(Modifier.width(6.dp))
         Text(
             listOf(r.requestedBy?.label ?: "Unknown", relative(r.createdAt)).filter { it.isNotEmpty() }.joinToString(" · "),

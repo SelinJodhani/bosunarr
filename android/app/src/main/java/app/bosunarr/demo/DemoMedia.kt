@@ -62,7 +62,8 @@ internal object DemoLibrary {
             return obj("PositionTicks" to (pos * TICKS).toLong(), "CanSeek" to true, "IsPaused" to paused, "IsMuted" to false, "PlayMethod" to method, "RepeatMode" to "RepeatNone")
         }
         val out = mutableListOf<JsonObject>()
-        w.movieByKey("charade")?.takeIf { it.hasFile }?.let { lm ->
+        // Home's "Streaming now" card and the UI tour rely on at least one playing session: any movie on disk will do.
+        (w.movieByKey("charade")?.takeIf { it.hasFile } ?: DemoLibrary.movies(w).firstOrNull { it.m.key != "metropolis" })?.let { lm ->
             out += obj(*user("maya", "Maya"), "Id" to hexId("session:maya"), "Client" to "Jellyfin Android TV", "DeviceName" to "Living Room TV", "DeviceId" to hexId("dev:tv"),
                 "ApplicationVersion" to "0.18.11", "LastActivityDate" to now, "IsActive" to true,
                 "NowPlayingItem" to movieItem(lm), "PlayState" to playState(lm.m.runtime, 0.38, false, "DirectPlay"))

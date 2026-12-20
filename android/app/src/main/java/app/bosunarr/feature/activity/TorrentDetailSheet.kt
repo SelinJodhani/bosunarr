@@ -119,6 +119,8 @@ fun TorrentDetailSheet(
     categories: List<String>,
     controller: TorrentController,
     onDismiss: () -> Unit,
+    /** Items under the actions (Activity: what the arr knows about this download). */
+    extra: LazyListScope.() -> Unit = {},
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -137,6 +139,7 @@ fun TorrentDetailSheet(
             contentPadding = PaddingValues(bottom = nav.calculateBottomPadding() + Spacing.l),
             // Slide the sheet away first, then let the row disappear from the list.
             closeThen = { after -> scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss(); after() } },
+            extra = extra,
         )
     }
 }
@@ -155,6 +158,8 @@ fun TorrentDetailContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(bottom = Spacing.l),
     onClose: (() -> Unit)? = null,
+    /** Items under the actions (Activity: what the arr knows about this download). */
+    extra: LazyListScope.() -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
@@ -206,6 +211,7 @@ fun TorrentDetailContent(
                 onDelete = { confirmDelete = true },
             )
         }
+        extra()
         item("tabs") {
             SecondaryTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent) {
                 DetailTab.entries.forEach { t ->

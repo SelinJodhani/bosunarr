@@ -40,6 +40,8 @@ data class NzbItem(
     val index: Int,
     /** SABnzbd labels such as "DUPLICATE", "ENCRYPTED"; NZBGet health warnings. */
     val labels: List<String> = emptyList(),
+    /** Other ids the job is known by: NZBGet's "drone" post-processing parameter, which Sonarr/Radarr use as downloadId. */
+    val altIds: List<String> = emptyList(),
 ) {
     val key: String get() = "$serviceId:$id"
 }

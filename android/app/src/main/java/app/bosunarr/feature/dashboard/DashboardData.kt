@@ -30,6 +30,15 @@ import kotlin.math.abs
 import kotlin.math.max
 import app.bosunarr.feature.torrent.TorrentClients
 import app.bosunarr.feature.torrent.isTorrentClient
+import app.bosunarr.feature.usenet.NzbState
+import app.bosunarr.feature.usenet.UsenetApi
+import app.bosunarr.feature.usenet.isUsenet
+import app.bosunarr.feature.plex.loadPlexSessions
+import app.bosunarr.feature.services.JfSession
+import app.bosunarr.feature.services.loadJsSessions
+import app.bosunarr.feature.services.nowPlaying
+import app.bosunarr.feature.tautulli.loadTtActivity
+import app.bosunarr.net.mediaBrowserSessionsPath
 import app.bosunarr.feature.music.LidarrAlbum
 import app.bosunarr.feature.music.LidarrArtist
 import app.bosunarr.feature.music.albumCover
@@ -75,11 +84,12 @@ private data class QueueStatus(
 )
 
 data class Downloads(
-    val hasQbit: Boolean,
+    /** A torrent or Usenet client is configured (speeds and the client count mean something). */
+    val hasClients: Boolean,
     val down: Long,
     val up: Long,
+    /** Torrents and NZBs downloading or queued to download, across every client that answered. */
     val downloading: Int,
-    val seeding: Int,
     val hasArr: Boolean,
     val queue: Int,
     val queueErrors: Boolean,
@@ -87,31 +97,25 @@ data class Downloads(
     val errors: List<String>,
 )
 
-private val DL_STATES = setOf("downloading", "forcedDL", "metaDL", "forcedMetaDL", "stalledDL", "queuedDL", "allocating", "checkingDL")
-private val UP_STATES = setOf("uploading", "forcedUP", "stalledUP", "queuedUP")
+private data class QbPart(val down: Long, val up: Long, val dl: Int)
 
-private data class QbPart(val down: Long, val up: Long, val dl: Int, val seed: Int)
-
-suspend fun loadDownloads(qbits: List<ServiceConfig>, arrs: List<ServiceConfig>): Downloads {
-    val all = qbits + arrs
+suspend fun loadDownloads(clients: List<ServiceConfig>, arrs: List<ServiceConfig>): Downloads {
+    val all = clients + arrs
     val r = fanOut(all) { s ->
         if (s.serviceType == ServiceType.QBittorrent) {
             val info = app.client.get<QbTransfer>(s, "/api/v2/transfer/info")
-            val active = app.client.get<List<QbTorrent>>(s, "/api/v2/torrents/info?filter=active")
-            QbPart(
-                info.down, info.up,
-                active.count { it.state in DL_STATES || (it.progress < 1 && it.dlspeed > 0) },
-                active.count { it.state in UP_STATES && !(it.progress < 1 && it.dlspeed > 0) },
-            )
+            // "downloading" is every incomplete torrent (also stopped/stalled ones): the state decides what counts.
+            val incomplete = app.client.get<List<QbTorrent>>(s, "/api/v2/torrents/info?filter=downloading")
+            QbPart(info.down, info.up, incomplete.count { torrentDownloading(it.state, it.progress, it.dlspeed) })
         } else if (isTorrentClient(s.serviceType)) {
             // Transmission and Deluge: their regular sync already uses qBittorrent's state names.
             val snap = TorrentClients.snapshot(s)
-            val active = snap.torrents.filter { it.isActive }
-            QbPart(
-                snap.server.down, snap.server.up,
-                active.count { it.state in DL_STATES || (it.progress < 1 && it.dlspeed > 0) },
-                active.count { it.state in UP_STATES && !(it.progress < 1 && it.dlspeed > 0) },
-            )
+            QbPart(snap.server.down, snap.server.up, snap.torrents.count { torrentDownloading(it.state, it.progress, it.dlspeed) })
+        } else if (isUsenet(s.serviceType)) {
+            val snap = UsenetApi.queue(s)
+            // A paused client keeps its queue but downloads nothing.
+            val waiting = if (snap.server.paused) 0 else snap.items.count { it.state == NzbState.Downloading || it.state == NzbState.Queued || it.state == NzbState.Fetching }
+            QbPart(snap.server.down, 0, waiting)
         } else app.client.get<QueueStatus>(s, "${arrApi(s)}/queue/status")
     }
     val errors = r.mapNotNull { (_, x) -> x.exceptionOrNull()?.friendlyMessage() }
@@ -119,17 +123,97 @@ suspend fun loadDownloads(qbits: List<ServiceConfig>, arrs: List<ServiceConfig>)
     val q = r.mapNotNull { it.second.getOrNull() as? QbPart }
     val a = r.mapNotNull { it.second.getOrNull() as? QueueStatus }
     return Downloads(
-        hasQbit = qbits.isNotEmpty(),
+        hasClients = clients.isNotEmpty(),
         down = q.sumOf { it.down },
         up = q.sumOf { it.up },
         downloading = q.sumOf { it.dl },
-        seeding = q.sumOf { it.seed },
         hasArr = arrs.isNotEmpty(),
         queue = a.sumOf { it.totalCount ?: it.count ?: 0 },
         queueErrors = a.any { it.errors || it.unknownErrors },
         queueWarnings = a.any { it.warnings || it.unknownWarnings },
         errors = errors,
     )
+}
+
+/* ================================================================ streaming now */
+
+data class Streams(val items: List<StreamItem>, val errors: List<String>)
+
+/**
+ * The services Home asks for playing sessions: every Jellyfin, Emby and Plex; Jellystat only when there's no
+ * Jellyfin/Emby and Tautulli only when there's no Plex (they report the same sessions second-hand).
+ */
+fun streamSources(services: List<ServiceConfig>): List<ServiceConfig> {
+    val types = services.mapNotNull { it.serviceType }.toSet()
+    val hasJf = ServiceType.Jellyfin in types || ServiceType.Emby in types
+    val hasPlex = ServiceType.Plex in types
+    return services.filter {
+        when (it.serviceType) {
+            ServiceType.Jellyfin, ServiceType.Emby, ServiceType.Plex -> true
+            ServiceType.Jellystat -> !hasJf
+            ServiceType.Tautulli -> !hasPlex
+            else -> false
+        }
+    }
+}
+
+/** Sessions with something playing (or paused mid-play) on the media servers, the same APIs their screens use. */
+suspend fun loadStreams(sources: List<ServiceConfig>): Streams {
+    val p = each(sources) { s ->
+        when (s.serviceType) {
+            ServiceType.Jellyfin, ServiceType.Emby ->
+                app.client.get<List<JfSession>>(s, mediaBrowserSessionsPath(s)).mapNotNull { x ->
+                    // nowPlaying() drops idle clients (no NowPlayingItem).
+                    val np = nowPlaying(s, x) ?: return@mapNotNull null
+                    StreamItem(
+                        key = "${s.id}:${np.id}",
+                        serviceId = s.id,
+                        title = streamTitle(np.title, np.subtitle),
+                        meta = streamMeta(np.user, x.device?.takeIf { it.isNotBlank() } ?: x.client, streamMethodOf(np.method.label), np.paused),
+                        progress = streamProgress(np.position, np.runtime),
+                        paused = np.paused,
+                        poster = np.poster,
+                        music = x.item?.type == "Audio",
+                    )
+                }
+            ServiceType.Plex -> loadPlexSessions(s).map { x ->
+                StreamItem(
+                    key = "${s.id}:${x.key}",
+                    serviceId = s.id,
+                    title = streamTitle(x.title, x.subtitle),
+                    meta = streamMeta(x.user, streamDevice(x.device), streamMethodOf(x.decision.label), x.paused),
+                    progress = streamProgress(x.positionSec, x.durationSec),
+                    paused = x.paused,
+                    poster = x.poster,
+                )
+            }
+            ServiceType.Tautulli -> loadTtActivity(s).sessions.map { x ->
+                val paused = x.state == "paused"
+                StreamItem(
+                    key = "${s.id}:${x.key}",
+                    serviceId = s.id,
+                    title = streamTitle(x.title, x.subtitle),
+                    meta = streamMeta(x.user, streamDevice(x.device), streamMethodOf(x.decision), paused),
+                    progress = x.progress,
+                    paused = paused,
+                    poster = null,
+                )
+            }
+            ServiceType.Jellystat -> loadJsSessions(s).map { x ->
+                StreamItem(
+                    key = "${s.id}:${x.key}",
+                    serviceId = s.id,
+                    title = streamTitle(x.title, x.subtitle),
+                    meta = streamMeta(x.user, streamDevice(x.device), streamMethodOf(x.method), x.paused),
+                    progress = x.progress,
+                    paused = x.paused,
+                    poster = null,
+                )
+            }
+            else -> emptyList()
+        }
+    }
+    return Streams(sortStreams(p.ok.flatMap { it.second }), p.errors)
 }
 
 /** Lidarr and Prowlarr speak API v1; Sonarr, Radarr and Whisparr v3. */

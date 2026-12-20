@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -54,7 +55,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +87,7 @@ import app.bosunarr.feature.services.navigateTab
 import app.bosunarr.feature.services.rememberHubLoader
 import app.bosunarr.feature.services.rememberRefreshHub
 import app.bosunarr.feature.torrent.isTorrentClient
+import app.bosunarr.feature.usenet.isUsenet
 import app.bosunarr.nav.ActivityRoute
 import app.bosunarr.nav.AlbumRoute
 import app.bosunarr.nav.CalendarRoute
@@ -144,9 +148,13 @@ private fun greetingText(): String = when (LocalTime.now().hour) {
 /** Gap between the app-icon tiles (mockup `.svcs{gap:10px}`). */
 private val TileGap = Spacing.s + Spacing.xxs
 
+/** Narrowest grid cell for a service tile (icon plus label room). */
+private val ServiceCellMin = 84.dp
+
 /**
  * Home, "Calm control centre" (docs/design/home-directions.html, phone A): app mark + name with search and
- * settings, a big greeting, a row of status chips, what's downloading right now, services as app-icon tiles that
+ * settings, a big greeting, a row of status chips, who is streaming and what is downloading (each card only while it
+ * is happening), services as app-icon tiles that
  * only get a badge when something is wrong, and an "Up next" poster row. Anything else (health problems, cleanup
  * strikes, pending requests, disks filling up, recently added) only shows when it has something to say.
  */
@@ -235,6 +243,9 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
     val hub = rememberRefreshHub()
     val arrs = services.filter { it.serviceType == ServiceType.Sonarr || it.serviceType == ServiceType.Radarr }
     val qbits = services.filter { isTorrentClient(it.serviceType) }
+    // Every download client Home can see: torrents and Usenet.
+    val clients = qbits + services.filter { isUsenet(it.serviceType) }
+    val streamSources = streamSources(services)
     // Lidarr (music) counts everywhere Sonarr and Radarr do: queue, up next, recently added and disks.
     val media = arrs + services.filter { it.serviceType == ServiceType.Lidarr }
     val seerrs = services.filter { it.serviceType == ServiceType.Jellyseerr || it.serviceType == ServiceType.Overseerr }
@@ -246,8 +257,12 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
     val statusLoader = rememberHubLoader(hub, "dash:status:${signature(services)}") { loadStatuses(services) }
     // Last known statuses (this or an earlier visit, or Settings) until the first check of this screen answers.
     val statuses: Map<String, ServiceStatus> = statusLoader.value ?: services.mapNotNull { s -> ServiceStatuses.get(s)?.let { s.id to it } }.toMap()
-    val downloadsLoader = if (qbits.isNotEmpty() || media.isNotEmpty()) {
-        rememberHubLoader(hub, "dash:downloads:${signature(qbits + media)}", refreshMs = 10_000) { loadDownloads(qbits, media) }
+    val downloadsLoader = if (clients.isNotEmpty() || media.isNotEmpty()) {
+        rememberHubLoader(hub, "dash:downloads:${signature(clients + media)}", refreshMs = 10_000) { loadDownloads(clients, media) }
+    } else null
+    // Same cadence as the downloads: Home's live cards refresh together.
+    val streamsLoader = if (streamSources.isNotEmpty()) {
+        rememberHubLoader(hub, "dash:streams:${signature(streamSources)}", refreshMs = 10_000) { loadStreams(streamSources) }
     } else null
     // The rows of the Downloading card: the arr queue (with posters), or the torrents when there's no arr.
     val itemsLoader: Loader<List<DownloadItem>>? = when {
@@ -266,14 +281,22 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
 
     val dl = downloadsLoader?.value
     val items = itemsLoader?.value
-    val downloading = items?.count { it.active } ?: dl?.downloading ?: 0
+    val arrDownloading = items?.count { it.active }
+    // With a client configured its own count decides (seeding never counts); arrs alone fall back to their queue.
+    val downloading = (if (clients.isNotEmpty()) dl?.downloading else arrDownloading) ?: 0
+    val showDownloading = showDownloadingCard(clients.isNotEmpty(), dl?.downloading, arrDownloading)
+    val streams = streamsLoader?.value?.items.orEmpty()
 
     val scroll = rememberScrollState()
     ScrollToTopOnReselect(scroll)
     // Expanded windows (big tablets, desktop): two columns of cards, what's moving on the left and the state of
     // the stack on the right, up to maxContentWidthWide. Otherwise one column at a readable width.
     val twoColumns = isExpandedWindow()
-    val downloadingCard = @Composable { if (downloadsLoader != null && itemsLoader != null) DownloadingCard(downloadsLoader, itemsLoader, nav) }
+    // Live cards only exist while something is happening: no empty "nothing downloading" card.
+    val streamingCard = @Composable { if (streams.isNotEmpty()) StreamingCard(streams, nav) }
+    val downloadingCard = @Composable {
+        if (showDownloading && downloadsLoader != null && itemsLoader != null) DownloadingCard(downloadsLoader, itemsLoader, downloading, nav)
+    }
     val serviceTiles = @Composable { ServicesSection(services, statuses, nav, notes) }
     val upNext = @Composable { if (media.isNotEmpty()) UpNextSection(hub, media, nav) }
     val health = @Composable { if (healthLoader != null) HealthSection(healthLoader, nav) }
@@ -283,7 +306,7 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
     val recent = @Composable { if (media.isNotEmpty() || jellyfins.isNotEmpty()) RecentSection(hub, media, jellyfins, nav) }
     HubRefreshBox(hub) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Spacing.xl),
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = Spacing.xl + Spacing.l),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // On tablets and in landscape the content keeps a readable width instead of stretching edge to edge.
@@ -293,6 +316,8 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
                     problems = offline + notes.keys.count { statuses[it]?.ok != false },
                     allChecked = checked == services.size,
                     downloading = downloading,
+                    streaming = streams.size,
+                    onStreaming = { streams.firstOrNull()?.let { nav.navigate(ServiceRoute(it.serviceId)) } },
                     nav = nav,
                 )
                 NetworkHint(offline, services.size)
@@ -301,6 +326,7 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
                     // Each card keeps its own 16 dp side margins, so the columns sit 32 dp apart.
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         Column(Modifier.weight(1f)) {
+                            streamingCard()
                             downloadingCard()
                             upNext()
                             requests()
@@ -314,6 +340,7 @@ private fun Dashboard(services: List<ServiceConfig>, nav: NavController) {
                         }
                     }
                 } else {
+                    streamingCard()
                     downloadingCard()
                     serviceTiles()
                     upNext()
@@ -351,7 +378,7 @@ private fun PartialErrors(errors: List<String>) {
 /** "Good evening" and the status chips under it (mockup `.hello` + `.status-line`). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Greeting(problems: Int, allChecked: Boolean, downloading: Int, nav: NavController) {
+private fun Greeting(problems: Int, allChecked: Boolean, downloading: Int, streaming: Int, onStreaming: () -> Unit, nav: NavController) {
     val title = remember { greetingText() }
     Column(Modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.xl)) {
         Text(title, style = MaterialTheme.typography.greeting, modifier = Modifier.semantics { heading() })
@@ -362,6 +389,7 @@ private fun Greeting(problems: Int, allChecked: Boolean, downloading: Int, nav: 
                 allChecked -> StatusPill("Everything's running", StatusKind.Online, icon = Icons.Rounded.CheckCircle)
                 else -> StatusPill("Checking…", StatusKind.Neutral)
             }
+            if (streaming > 0) StatusPill("$streaming streaming", StatusKind.Neutral, onClick = onStreaming)
             if (downloading > 0) StatusPill("$downloading downloading", StatusKind.Neutral, onClick = { nav.navigateTab(ActivityRoute) })
         }
     }
@@ -433,42 +461,124 @@ private suspend fun torrentItems(qbits: List<ServiceConfig>): List<DownloadItem>
         )
     }
 
-/** The "Downloading" card (mockup `.dl`): speeds in the header, up to three rows with poster, size, time left, bar. */
+/** Home's live-card container (mockup `.dl`): surfaceContainerLow, 28 dp corners, a tappable header row. */
 @Composable
-private fun DownloadingCard(totals: Loader<Downloads>, loader: Loader<List<DownloadItem>>, nav: NavController) {
-    val cs = MaterialTheme.colorScheme
-    val d = totals.value
+private fun LiveCard(title: String, onHeader: () -> Unit, trailing: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
     Surface(
-        color = cs.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = AppShapes.featureCard,
         modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.l, top = Spacing.l),
     ) {
         Column(Modifier.padding(Spacing.l).animateContentSize()) {
             Row(
-                Modifier.fillMaxWidth().clip(AppShapes.inner).clickable { nav.navigateTab(ActivityRoute) }.padding(bottom = Spacing.xs),
+                Modifier.fillMaxWidth().clip(AppShapes.inner).clickable(onClick = onHeader).padding(bottom = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Downloading", style = MaterialTheme.typography.sectionTitle, modifier = Modifier.weight(1f).semantics { heading() })
-                if (d != null && d.hasQbit) {
-                    Text("↓ ${speed(d.down)} · ↑ ${speed(d.up)}", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1)
-                }
+                Text(title, style = MaterialTheme.typography.sectionTitle, modifier = Modifier.weight(1f).semantics { heading() })
+                trailing?.invoke()
             }
-            CardLoad(loader, placeholder = {
-                repeat(2) {
-                    Row(Modifier.padding(vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-                        SkeletonBox(Modifier.size(AppSizes.thumbLargeWidth, AppSizes.thumbLargeHeight), AppShapes.thumbLarge)
-                        Spacer(Modifier.width(Spacing.m))
-                        SkeletonBox(Modifier.weight(1f).height(Spacing.l))
-                    }
-                }
-            }) { rows ->
-                if (rows.isEmpty()) {
-                    Text("Nothing downloading right now", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = Spacing.s))
-                }
-                rows.forEach { r -> DownloadRow(r, nav) }
-            }
-            d?.errors?.let { PartialErrors(it) }
+            content()
         }
+    }
+}
+
+/** One live row: 44 × 64 thumb, title, one meta line, thin bar. */
+@Composable
+private fun LiveRow(
+    service: ServiceConfig?,
+    poster: String?,
+    kind: MediaKind,
+    title: String,
+    meta: String,
+    progress: Float?,
+    barColor: Color,
+    metaColor: Color,
+    onClick: () -> Unit,
+    fallbackIcon: ImageVector? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(AppShapes.inner).clickable(onClick = onClick).padding(vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val icon = fallbackIcon
+        if (poster == null && icon != null) {
+            Box(Modifier.size(AppSizes.thumbLargeWidth, AppSizes.thumbLargeHeight), contentAlignment = Alignment.Center) { RowIcon(icon) }
+        } else {
+            PosterThumb(service, poster, kind = kind, large = true)
+        }
+        Spacer(Modifier.width(Spacing.m))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                meta, style = MaterialTheme.typography.rowMeta, color = metaColor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs, bottom = Spacing.s - Spacing.xxs),
+            )
+            if (progress != null) ThinProgress(progress, color = barColor)
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- streaming now */
+
+/** "Streaming now · 2": who is watching what on the media servers. Only composed while something plays. */
+@Composable
+private fun StreamingCard(streams: List<StreamItem>, nav: NavController) {
+    val cs = MaterialTheme.colorScheme
+    LiveCard("Streaming now · ${streams.size}", onHeader = { nav.navigate(ServiceRoute(streams.first().serviceId)) }) {
+        streams.take(4).forEach { s ->
+            val service = remember(s.serviceId) { app.service(s.serviceId) }
+            LiveRow(
+                service = service,
+                poster = s.poster,
+                kind = if (s.music) MediaKind.Music else MediaKind.Movie,
+                title = s.title,
+                meta = s.meta,
+                progress = s.progress,
+                barColor = if (s.paused) cs.outline else cs.primary,
+                metaColor = cs.onSurfaceVariant,
+                onClick = { nav.navigate(ServiceRoute(s.serviceId)) },
+            )
+        }
+        if (streams.size > 4) CardEmpty("${plural(streams.size - 4, "more stream")} on the server screens")
+    }
+}
+
+/* ---------------------------------------------------------------- downloading card */
+
+/**
+ * The "Downloading" card (mockup `.dl`): speeds in the header, up to three rows with poster, size, time left, bar.
+ * Only composed while something is downloading or queued to download ([showDownloadingCard]).
+ */
+@Composable
+private fun DownloadingCard(totals: Loader<Downloads>, loader: Loader<List<DownloadItem>>, count: Int, nav: NavController) {
+    val cs = MaterialTheme.colorScheme
+    val d = totals.value
+    LiveCard(
+        "Downloading",
+        onHeader = { nav.navigateTab(ActivityRoute) },
+        trailing = if (d != null && d.hasClients) ({
+            Text("↓ ${speed(d.down)} · ↑ ${speed(d.up)}", style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1)
+        }) else null,
+    ) {
+        CardLoad(loader, placeholder = {
+            repeat(2) {
+                Row(Modifier.padding(vertical = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                    SkeletonBox(Modifier.size(AppSizes.thumbLargeWidth, AppSizes.thumbLargeHeight), AppShapes.thumbLarge)
+                    Spacer(Modifier.width(Spacing.m))
+                    SkeletonBox(Modifier.weight(1f).height(Spacing.l))
+                }
+            }
+        }) { rows ->
+            // Downloads the arrs didn't grab (or a Usenet-only setup) have no rows here: say how many instead.
+            if (rows.none { it.active } && count > 0) {
+                Text(
+                    "${plural(count, "download")} in progress",
+                    style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = Spacing.s),
+                )
+            }
+            rows.forEach { r -> DownloadRow(r, nav) }
+        }
+        d?.errors?.let { PartialErrors(it) }
     }
 }
 
@@ -477,27 +587,18 @@ private fun DownloadRow(r: DownloadItem, nav: NavController) {
     val cs = MaterialTheme.colorScheme
     val warn = MaterialTheme.statusColors.warning.color
     val service = remember(r.serviceId) { app.service(r.serviceId) }
-    Row(
-        Modifier.fillMaxWidth().clip(AppShapes.inner)
-            .clickable { val route = r.route; if (route != null) nav.navigate(route) else nav.navigateTab(ActivityRoute) }
-            .padding(vertical = Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (r.poster != null) {
-            PosterThumb(service, r.poster, kind = r.kind, large = true)
-        } else {
-            Box(Modifier.size(AppSizes.thumbLargeWidth, AppSizes.thumbLargeHeight), contentAlignment = Alignment.Center) { RowIcon(Icons.Rounded.Inbox) }
-        }
-        Spacer(Modifier.width(Spacing.m))
-        Column(Modifier.weight(1f)) {
-            Text(r.title, style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                r.meta, style = MaterialTheme.typography.rowMeta, color = if (r.problem) warn else cs.outline,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs, bottom = Spacing.s - Spacing.xxs),
-            )
-            ThinProgress(r.progress, color = if (r.problem) warn else cs.primary)
-        }
-    }
+    LiveRow(
+        service = service,
+        poster = r.poster,
+        kind = r.kind,
+        title = r.title,
+        meta = r.meta,
+        progress = r.progress,
+        barColor = if (r.problem) warn else cs.primary,
+        metaColor = if (r.problem) warn else cs.outline,
+        onClick = { val route = r.route; if (route != null) nav.navigate(route) else nav.navigateTab(ActivityRoute) },
+        fallbackIcon = Icons.Rounded.Inbox,
+    )
 }
 
 /* ---------------------------------------------------------------- services (app-icon tiles) */
@@ -523,12 +624,21 @@ private fun ServicesSection(services: List<ServiceConfig>, statuses: Map<String,
         trailing = { SectionLink(if (showAll) "Fewer" else "All ${ordered.size}", onClick = { showAll = !showAll }) },
     )
     if (showAll) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = Spacing.titleInset).animateContentSize(),
-            horizontalArrangement = Arrangement.spacedBy(TileGap),
-            verticalArrangement = Arrangement.spacedBy(Spacing.s),
-        ) {
-            ordered.forEach { s -> ServiceTile(s, statuses[s.id], onClick = { nav.navigate(ServiceRoute(s.id)) }, note = notes[s.id]) }
+        // An even grid: the columns share the full width (no ragged gap on the right), the last row stays left-aligned.
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Spacing.titleInset).animateContentSize()) {
+            val columns = (maxWidth / ServiceCellMin).toInt().coerceIn(4, 8)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                ordered.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { s ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+                                ServiceTile(s, statuses[s.id], onClick = { nav.navigate(ServiceRoute(s.id)) }, note = notes[s.id])
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
     } else {
         LazyRow(contentPadding = PaddingValues(horizontal = Spacing.titleInset), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
