@@ -248,7 +248,7 @@ fun DownloadsBody(
                     errors.forEach { e -> item("err:$e") { ErrorBanner(e, Modifier.padding(bottom = Spacing.s).animateItem()) } }
                     // The chips only earn their place once there's something to narrow down.
                     if (sections.size > 1 && items.size > COLLAPSED_ROWS) item("filters") {
-                        FilterChipRow(Modifier.animateItem(), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xxs)) {
+                        FilterChipRow(Modifier.animateItem(), contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
                             DownloadFilter.entries.forEach { f ->
                                 val n = sections.filter { it.first in f.sections }.sumOf { it.second.size }
                                 if (f == DownloadFilter.All || n > 0 || filter == f) {

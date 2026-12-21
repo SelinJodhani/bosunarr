@@ -1,5 +1,6 @@
 package app.bosunarr.feature.activity
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -152,9 +153,11 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                 filter = catFilter,
                 onResetFilter = { category = null },
                 header = {
-                    item("header") { ServiceHeader(Modifier.padding(bottom = Spacing.s)) }
+                    // Bottom xs on both: the 4 dp CardList puts between items on the other service screens, so the
+                    // header → tiles (20 dp) and tiles → group label (24 dp) gaps match them.
+                    item("header") { ServiceHeader(Modifier.padding(bottom = Spacing.xs)) }
                     if (c != null) {
-                        item("stats") { TransferStats(c.server, Modifier.padding(bottom = Spacing.s)) }
+                        item("stats") { TransferStats(c.server, Modifier.padding(bottom = Spacing.xs)) }
                         item("info-title") { SectionHeader("Transfers") }
                         item("info") { InfoGroup(transferInfo(c.server, s.serviceType)) }
                         if (TorrentClients.supportsAltSpeed(s.serviceType)) item("alt") {
@@ -175,10 +178,12 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                                 Modifier.padding(top = Spacing.s),
                             )
                         }
-                        if (cats.isNotEmpty() || counts.containsKey(UNCATEGORIZED)) {
+                        val showCats = cats.isNotEmpty() || counts.containsKey(UNCATEGORIZED)
+                        if (showCats) {
                             item("cats-title") { SectionHeader("Categories", Modifier.padding(top = Spacing.s)) }
                             item("cats") {
-                                FilterChipRow {
+                                // On the 16 dp margin, like the groups above and the search field and rows below.
+                                FilterChipRow(contentPadding = PaddingValues(horizontal = Spacing.l, vertical = Spacing.xs)) {
                                     CountChip("All", torrents.size, category == null) { category = null }
                                     cats.forEach { cat -> CountChip(categoryLabel(cat), counts[cat] ?: 0, category == cat) { category = if (category == cat) null else cat } }
                                     if (counts.containsKey(UNCATEGORIZED) || category == UNCATEGORIZED) {
@@ -187,7 +192,9 @@ fun QbittorrentServiceScreen(service: ServiceConfig, nav: NavController) {
                                 }
                             }
                         }
-                        item("torrents-title") { SectionHeader("Torrents", Modifier.padding(top = Spacing.s)) }
+                        // The chip row already leaves 7 dp under its chips: with the label's own 16 dp that is the
+                        // section gap, so the extra 8 dp is only for when the label follows a group.
+                        item("torrents-title") { SectionHeader("Torrents", if (showCats) Modifier else Modifier.padding(top = Spacing.s)) }
                     }
                 },
             )

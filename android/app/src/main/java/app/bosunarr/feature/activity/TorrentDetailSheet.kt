@@ -298,7 +298,7 @@ private fun Header(t: Torrent, onClose: (() -> Unit)?) {
             if (onClose != null) IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close details") }
         }
         Spacer(Modifier.height(Spacing.s))
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs + 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.tight), verticalAlignment = Alignment.CenterVertically) {
             StatusPill(t.stateLabel, groupKind(t.group))
             if (t.category.isNotEmpty()) StatusPill(categoryLabel(t.category), StatusKind.Neutral)
             Text(t.serviceName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
