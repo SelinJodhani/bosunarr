@@ -245,9 +245,9 @@ private fun MessageBoxImpl(
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         if (scene != null) {
-            // Compact: one illustration size app-wide (docs/DESIGN.md: empty states ≤ 160 dp, text visible without
-            // scrolling). A screen-wide disc on one tab next to a small one on the next read as inconsistent.
-            SeaArt(scene, size = if (artSize != Dp.Unspecified) artSize else EmptyArtSize)
+            // One illustration size app-wide: the big disc (owner's pick), so every empty / error / "no matches" state
+            // looks the same from tab to tab.
+            SeaArt(scene, size = if (artSize != Dp.Unspecified) artSize else emptyArtSize())
         } else if (icon != null) {
             Box(Modifier.size(72.dp).clip(AppShapes.featureCard).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp))
@@ -313,8 +313,19 @@ private fun FullBleedMessage(
     }
 }
 
-/** Illustration size of every compact empty / error / "no matches" state (docs/DESIGN.md: ≤ 160 dp). */
-val EmptyArtSize: Dp = 160.dp
+/**
+ * Illustration size of every empty / error / "no matches" state: the window width minus the 24 dp margins,
+ * 200–360 dp, and at most 220 dp on short screens so the text still fits without scrolling.
+ */
+@Composable
+fun emptyArtSize(): Dp {
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
+    val w = with(density) { window.width.toDp() }
+    val h = with(density) { window.height.toDp() }
+    val wide = (w - Spacing.xl * 2).coerceIn(200.dp, 360.dp)
+    return if (h < 640.dp) minOf(wide, 220.dp) else wide
+}
 
 /** Window height minus system bars and a top app bar: a fallback when a full-bleed state gets no height bound. */
 @Composable
