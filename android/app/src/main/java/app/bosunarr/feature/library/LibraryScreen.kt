@@ -82,7 +82,6 @@ import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
 import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.design.LoadingState
-import app.bosunarr.ui.design.MediaKind
 import app.bosunarr.ui.design.FabListFrame
 import app.bosunarr.ui.design.fabContentPadding
 import app.bosunarr.ui.design.rememberFabExpanded
@@ -102,7 +101,7 @@ private fun count(n: Int) = String.format(Locale.getDefault(), "%,d", n)
 private val PosterMinWidth = 112.dp
 
 /** Gap between poster columns in the Library mockup (`.grid{gap:12px 10px}`); rows use Spacing.m. */
-private val PosterColumnGap = 10.dp
+private val PosterColumnGap = Spacing.tileGap
 
 @Composable
 fun LibraryScreen(nav: NavController) {
@@ -204,6 +203,9 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
     ).joinToString(", ").let { if (it.isEmpty()) "Search library" else "Search $it" }
     // Monitored-ness only shows on posters when a filter is about it.
     val showStatus = status != StatusFilter.Any
+    // Square artwork only when the grid can hold nothing but music (the Music chip, or a Lidarr-only setup). Any
+    // mixed view keeps every tile in the 2:3 poster frame, so rows are even and captions sit on one line.
+    val squareGrid = kind == KindFilter.Music || (hasLidarr && !hasSonarr && !hasRadarr && !hasWhisparr)
 
     val grid = rememberLazyGridState()
     // Back to the top when the filters change (but not when returning from a detail screen).
@@ -264,7 +266,9 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                 onSearch = { keyboard?.hide() },
                 modifier = Modifier.padding(top = Spacing.xs),
             )
-            FilterChipRow(Modifier.padding(top = Spacing.xs), contentPadding = PaddingValues(horizontal = margin)) {
+            // 4 dp under the chips as well: the grid scrolls away under that edge instead of right against the chips,
+            // and with the grid's own top padding the first row rests 12 dp below the chip row.
+            FilterChipRow(Modifier.padding(vertical = Spacing.xs), contentPadding = PaddingValues(horizontal = margin)) {
                 val kinds = KindFilter.entries.filter {
                     when (it) {
                         KindFilter.All -> true
@@ -284,8 +288,8 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                 }
             }
             val partial = data?.errors.orEmpty()
-            if (partial.isNotEmpty()) ErrorBanner(partial.joinToString("\n") { it.message }, Modifier.padding(top = Spacing.xs))
-            if (data != null && state.error != null) ErrorBanner(state.error, Modifier.padding(top = Spacing.xs))
+            if (partial.isNotEmpty()) ErrorBanner(partial.joinToString("\n") { it.message }, horizontalMargin = margin)
+            if (data != null && state.error != null) ErrorBanner(state.error, horizontalMargin = margin)
 
             val gridPadding = fabContentPadding(horizontal = margin, top = Spacing.s)
             PullToRefreshBox(
@@ -308,7 +312,7 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(18, key = { "sk$it" }, contentType = { "skeleton" }) {
-                            SkeletonCard(kind = if (kind == KindFilter.Music) MediaKind.Music else MediaKind.Movie)
+                            SkeletonCard(square = squareGrid)
                         }
                     }
                     shown.isEmpty() && everything.isEmpty() -> FullScreenScroll(Modifier.expandTopBarFirst()) { m ->
@@ -351,6 +355,7 @@ private fun LibraryContent(nav: NavController, arrs: List<ServiceConfig>) {
                             LibraryPoster(
                                 item, byId[item.serviceId],
                                 showStatus = showStatus,
+                                square = squareGrid,
                                 onClick = {
                                     keyboard?.hide()
                                     when (item.kind) {

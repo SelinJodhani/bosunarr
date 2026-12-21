@@ -146,7 +146,7 @@ private fun greetingText(): String = when (LocalTime.now().hour) {
 }
 
 /** Gap between the app-icon tiles (mockup `.svcs{gap:10px}`). */
-private val TileGap = Spacing.s + Spacing.xxs
+private val TileGap = Spacing.tileGap
 
 /** Narrowest grid cell for a service tile (icon plus label room). */
 private val ServiceCellMin = 84.dp
@@ -195,7 +195,7 @@ private fun HomeTopRow(nav: NavController) {
         ) {
             Icon(Icons.Rounded.Sailing, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
         }
-        Spacer(Modifier.width(Spacing.s + Spacing.xxs))
+        Spacer(Modifier.width(Spacing.tileGap))
         Text(
             "Bosunarr",
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
@@ -383,6 +383,8 @@ private fun Greeting(problems: Int, allChecked: Boolean, downloading: Int, strea
     Column(Modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.xl)) {
         Text(title, style = MaterialTheme.typography.greeting, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(Spacing.m))
+        // Every pill is 32 dp in the layout (tappable ones too, see StatusPill), so the gap is 8 dp between pills and
+        // 8 dp between lines when they wrap, and the pills of a line sit level.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             when {
                 problems > 0 -> StatusPill(plural(problems, "problem"), StatusKind.Warning, icon = Icons.Rounded.Error)
@@ -511,7 +513,7 @@ private fun LiveRow(
             Text(title, style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 meta, style = MaterialTheme.typography.rowMeta, color = metaColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs, bottom = Spacing.s - Spacing.xxs),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs, bottom = Spacing.tight),
             )
             if (progress != null) ThinProgress(progress, color = barColor)
         }
@@ -539,7 +541,13 @@ private fun StreamingCard(streams: List<StreamItem>, nav: NavController) {
                 onClick = { nav.navigate(ServiceRoute(s.serviceId)) },
             )
         }
-        if (streams.size > 4) CardEmpty("${plural(streams.size - 4, "more stream")} on the server screens")
+        // On the card's own 16 dp padding, the same edge as the rows above (as the Downloading card's count line).
+        if (streams.size > 4) {
+            Text(
+                "${plural(streams.size - 4, "more stream")} on the server screens",
+                style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = Spacing.s),
+            )
+        }
     }
 }
 
@@ -651,14 +659,18 @@ private fun ServicesSection(services: List<ServiceConfig>, statuses: Map<String,
 
 /* ---------------------------------------------------------------- poster rows */
 
+/**
+ * Placeholder for a poster rail. The caption takes the same 40 dp as a [PosterCard]'s (6 dp gap, an 18 sp title
+ * line, a 16 sp meta line), so the sections below don't move when the posters land.
+ */
 @Composable
 private fun RailSkeleton() {
     Row(Modifier.padding(horizontal = Spacing.titleInset), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         repeat(3) {
             Column(Modifier.width(AppSizes.upNextWidth)) {
                 SkeletonBox(Modifier.fillMaxWidth().height(AppSizes.upNextHeight), AppShapes.poster)
-                Spacer(Modifier.height(Spacing.s))
-                SkeletonBox(Modifier.fillMaxWidth(0.8f).height(Spacing.m))
+                SkeletonBox(Modifier.padding(top = Spacing.s).fillMaxWidth(0.8f).height(14.dp))
+                SkeletonBox(Modifier.padding(top = Spacing.xs, bottom = Spacing.xxs).fillMaxWidth(0.5f).height(12.dp))
             }
         }
     }
@@ -701,6 +713,8 @@ private fun UpNextSection(hub: RefreshHub, arrs: List<ServiceConfig>, nav: NavCo
                     kind = if (i.route is AlbumRoute) MediaKind.Music else MediaKind.Movie,
                     subtitle = whenLabel(i),
                     onClick = { nav.navigate(i.route) },
+                    // Albums sit in the same 2:3 frame as the posters beside them, so the rail is one even row.
+                    square = false,
                 )
             }
         }
@@ -737,6 +751,7 @@ private fun RecentSection(hub: RefreshHub, arrs: List<ServiceConfig>, jellyfins:
                 kind = if (route is AlbumRoute) MediaKind.Music else MediaKind.Movie,
                 subtitle = i.at?.let { relative(it) } ?: i.subtitle,
                 onClick = if (route != null) ({ nav.navigate(route) }) else null,
+                square = false,
             )
         }
     }

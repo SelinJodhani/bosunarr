@@ -311,35 +311,40 @@ private fun ContainerSheet(
                     StatTile("CPU", stats.cpu.ifBlank { "—" }, Modifier.weight(1f))
                     StatTile("Memory", stats.mem.substringBefore(" /").ifBlank { "—" }, Modifier.weight(1f))
                 }
-                SectionHeader("Usage")
+                // Label and rows in one Column: the sheet's 8 dp item gap must not widen the label → rows gap.
+                Column(Modifier.fillMaxWidth()) {
+                    SectionHeader("Usage")
+                    InfoGroup(
+                        listOf(
+                            InfoItem("Memory limit", stats.mem.substringAfter("/ ", "—")),
+                            InfoItem("Network I/O", stats.net.ifBlank { "—" }),
+                            InfoItem("Disk I/O", stats.block.ifBlank { "—" }),
+                            InfoItem("Processes", stats.pids.ifBlank { "—" }),
+                        ),
+                    )
+                }
+            }
+            val d = details
+            Column(Modifier.fillMaxWidth()) {
+                SectionHeader("Details")
                 InfoGroup(
-                    listOf(
-                        InfoItem("Memory limit", stats.mem.substringAfter("/ ", "—")),
-                        InfoItem("Network I/O", stats.net.ifBlank { "—" }),
-                        InfoItem("Disk I/O", stats.block.ifBlank { "—" }),
-                        InfoItem("Processes", stats.pids.ifBlank { "—" }),
-                    ),
+                    buildList {
+                        add(InfoItem("Image", c.image))
+                        c.project?.let { add(InfoItem("Compose project", listOfNotNull(it, c.service).joinToString(" / "))) }
+                        if (c.ports.isNotBlank()) add(InfoItem("Ports", c.ports.split(", ").distinct().joinToString("\n")))
+                        if (d != null) {
+                            d.health?.let { add(InfoItem("Health", it.replaceFirstChar { ch -> ch.uppercase() })) }
+                            d.startedAt?.let { if (c.running) add(InfoItem("Started", relative(it).ifEmpty { it })) }
+                            d.finishedAt?.let { if (!c.running) add(InfoItem("Stopped", relative(it).ifEmpty { it })) }
+                            d.restartPolicy?.let { p -> add(InfoItem("Restart policy", policyLabel(p) + (d.restartCount?.takeIf { it > 0 }?.let { " · restarted $it×" } ?: ""))) }
+                            if (d.networks.isNotEmpty()) add(InfoItem("Networks", d.networks.joinToString(", ")))
+                            if (d.mounts.isNotEmpty()) add(InfoItem("Mounts", d.mounts.joinToString("\n")))
+                        }
+                        if (c.created.isNotBlank()) add(InfoItem("Created", c.created.substringBefore(" +").substringBefore(" -")))
+                        add(InfoItem("ID", c.shortId))
+                    },
                 )
             }
-            SectionHeader("Details")
-            val d = details
-            InfoGroup(
-                buildList {
-                    add(InfoItem("Image", c.image))
-                    c.project?.let { add(InfoItem("Compose project", listOfNotNull(it, c.service).joinToString(" / "))) }
-                    if (c.ports.isNotBlank()) add(InfoItem("Ports", c.ports.split(", ").distinct().joinToString("\n")))
-                    if (d != null) {
-                        d.health?.let { add(InfoItem("Health", it.replaceFirstChar { ch -> ch.uppercase() })) }
-                        d.startedAt?.let { if (c.running) add(InfoItem("Started", relative(it).ifEmpty { it })) }
-                        d.finishedAt?.let { if (!c.running) add(InfoItem("Stopped", relative(it).ifEmpty { it })) }
-                        d.restartPolicy?.let { p -> add(InfoItem("Restart policy", policyLabel(p) + (d.restartCount?.takeIf { it > 0 }?.let { " · restarted $it×" } ?: ""))) }
-                        if (d.networks.isNotEmpty()) add(InfoItem("Networks", d.networks.joinToString(", ")))
-                        if (d.mounts.isNotEmpty()) add(InfoItem("Mounts", d.mounts.joinToString("\n")))
-                    }
-                    if (c.created.isNotBlank()) add(InfoItem("Created", c.created.substringBefore(" +").substringBefore(" -")))
-                    add(InfoItem("ID", c.shortId))
-                },
-            )
         }
     }
     confirm?.let { a ->
@@ -418,7 +423,7 @@ private fun LogsDialog(s: ServiceConfig, session: ServerSession, c: Container, o
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (loading && lines.isEmpty()) SkeletonRows(6, rowHeight = 14.dp)
                     SelectionContainer {
-                        LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.m)) {
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.l)) {
                             itemsIndexed(lines) { _, l ->
                                 Text(l, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 1.dp))
                             }

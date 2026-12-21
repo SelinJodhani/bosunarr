@@ -152,7 +152,8 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
                 value = vm.text,
                 onValueChange = { vm.text = it.take(100) },
                 placeholder = "Search movies and series",
-                modifier = Modifier.padding(vertical = Spacing.s),
+                // 4 dp under the top bar, as on Library: the pill sits at the same height on both tabs.
+                modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.s),
                 horizontalMargin = margin,
                 onSearch = {
                     val q = vm.text.trim()
@@ -175,12 +176,13 @@ private fun Home(nav: NavController, s: ServiceConfig, home: Loader<List<Seerr.H
     // The spinner is for the user's pull only (not for the quiet reload after a request elsewhere).
     val list = rememberLazyListState()
     ScrollToTopOnReselect(list)
+    val margin = screenMargin()
     PullToRefreshBox(isRefreshing = st.userRefreshing && st.value != null, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().expandTopBarFirst(), state = list, contentPadding = ListPadding) {
             val rows = st.value
             when {
                 rows != null -> {
-                    if (st.error != null) item(key = "error") { ErrorBanner(st.error) }
+                    if (st.error != null) item(key = "error") { ErrorBanner(st.error, horizontalMargin = margin) }
                     if (rows.isEmpty()) item(key = "empty") { EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", Modifier.fillParentMaxSize(), hint = "${s.name} didn't return any titles.", scene = SeaScene.Spyglass) }
                     items(rows, key = { it.id }, contentType = { "rail" }) { row -> MediaCarousel(row.title, s, row.items, nav, Modifier.animateItem()) }
                 }
@@ -217,8 +219,9 @@ private fun SearchResults(nav: NavController, s: ServiceConfig, vm: SearchVm) {
         state = grid,
         modifier = Modifier.fillMaxSize().expandTopBarFirst(),
         contentPadding = PaddingValues(start = margin, end = margin, top = Spacing.s, bottom = Spacing.fabClearance),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-        verticalArrangement = Arrangement.spacedBy(Spacing.l),
+        // The same poster grid as Library (mockup `.grid{gap:12px 10px}`).
+        horizontalArrangement = Arrangement.spacedBy(Spacing.tileGap),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
         items(st.items, key = { it.key }, contentType = { "poster" }) { item ->
             MediaCard(s, item, onClick = { nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) }, Modifier.animateItem(), width = null)

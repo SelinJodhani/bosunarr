@@ -285,7 +285,6 @@ fun AddNzbSheet(
                     Text("Add")
                 }
             }
-            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

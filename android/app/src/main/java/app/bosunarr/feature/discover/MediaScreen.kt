@@ -543,7 +543,7 @@ fun RequesterLine(s: ServiceConfig, r: SeerrRequest, modifier: Modifier = Modifi
             }
         }
         PersonAvatar(r.requestedBy?.label, service = s, imagePath = avatar, size = 20.dp)
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(Spacing.tight))
         Text(
             listOf(r.requestedBy?.label ?: "Unknown", relative(r.createdAt)).filter { it.isNotEmpty() }.joinToString(" · "),
             style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,

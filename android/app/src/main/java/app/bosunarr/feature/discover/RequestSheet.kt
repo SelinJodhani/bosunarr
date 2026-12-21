@@ -275,7 +275,8 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.m),
+                // 16 dp under the buttons, above the gesture bar, like every other sheet (ConfirmSheet).
+                Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.m, bottom = Spacing.l),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

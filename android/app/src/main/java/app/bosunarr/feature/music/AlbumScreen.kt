@@ -231,17 +231,17 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
                             al.ratings?.value?.takeIf { it > 0 }?.let { DetailRow("Rating", String.format(Locale.getDefault(), "%.1f", it), Icons.Rounded.Star) },
                         )
                         if (fileRows.isNotEmpty()) {
-                            readableItem("files-title") { SectionHeader("Files", Modifier.padding(top = Spacing.s)) }
+                            readableItem("files-title") { SectionHeader("Files") }
                             readableItem("files") { DetailGroup(fileRows) }
                         }
                         val discs = d.tracks.groupBy { it.mediumNumber }
                         readableItem("tracks-title") { SectionHeader("Tracks", Modifier.padding(top = Spacing.s)) }
                         if (d.tracks.isEmpty()) readableItem("tracks-empty") {
-                            Text("No tracks listed yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s))
+                            Text("No tracks listed yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.xxl, vertical = Spacing.s))
                         }
                         discs.forEach { (disc, tracks) ->
                             if (discs.size > 1) readableItem("disc$disc") {
-                                Text("Disc $disc", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Spacing.xl, top = Spacing.m, bottom = Spacing.xs))
+                                Text("Disc $disc", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Spacing.xxl, end = Spacing.l, top = Spacing.m, bottom = Spacing.xs))
                             }
                             itemsIndexed(tracks, key = { _, t -> "t${t.id}" }, contentType = { _, _ -> "track" }) { index, t ->
                                 CenteredContent {
@@ -253,7 +253,7 @@ fun AlbumScreen(nav: NavController, service: ServiceConfig, id: Int) {
                                 }
                             }
                         }
-                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.l)) }
+                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.s)) }
                         readableItem("info") {
                             InfoCard(
                                 listOf(

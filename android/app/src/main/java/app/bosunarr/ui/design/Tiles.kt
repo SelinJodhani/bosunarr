@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +34,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.ServiceStatus
@@ -74,18 +77,25 @@ fun StatusPill(text: String, kind: StatusKind, modifier: Modifier = Modifier, ic
     val content = role?.color ?: cs.onSurfaceVariant
     val body: @Composable () -> Unit = {
         Row(
-            Modifier.heightIn(min = 32.dp).padding(start = if (icon != null) Spacing.s + 2.dp else Spacing.m, end = Spacing.m),
+            Modifier.heightIn(min = 32.dp).padding(start = if (icon != null) Spacing.tileGap else Spacing.m, end = Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
                 Icon(icon, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(Spacing.tight))
             }
             Text(text, style = MaterialTheme.typography.chipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-    if (onClick != null) Surface(onClick = onClick, color = container, contentColor = content, shape = AppShapes.pill, modifier = modifier, content = body)
-    else Surface(color = container, contentColor = content, shape = AppShapes.pill, modifier = modifier, content = body)
+    if (onClick != null) {
+        // A tappable pill takes the same 32 dp in the layout as a plain one. Material would otherwise reserve a 48 dp
+        // box around it, which pushes it 8 dp off the line of the pills beside it and triples the gap between
+        // wrapped lines (Home's status row). The touch target is still at least 48 dp: Compose extends the hit area
+        // of small clickables on its own.
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Surface(onClick = onClick, color = container, contentColor = content, shape = AppShapes.pill, modifier = modifier, content = body)
+        }
+    } else Surface(color = container, contentColor = content, shape = AppShapes.pill, modifier = modifier, content = body)
 }
 
 /** Something wrong with a service that its Home tile should flag (healthy services show no badge at all). */
@@ -117,7 +127,7 @@ fun ServiceTile(service: ServiceConfig, status: ServiceStatus?, onClick: () -> U
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button }
             .padding(vertical = Spacing.xs),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.tight),
     ) {
         Box {
             ServiceIcon(service.serviceType, size = AppSizes.appTile)

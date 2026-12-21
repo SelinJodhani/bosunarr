@@ -299,7 +299,6 @@ internal fun AddDownloadClientSheet(s: ServiceConfig, onDismiss: () -> Unit, onS
                     Text("Save")
                 }
             }
-            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

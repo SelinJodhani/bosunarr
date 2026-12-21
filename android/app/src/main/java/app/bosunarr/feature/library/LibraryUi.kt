@@ -178,31 +178,47 @@ private fun posterSubtitle(item: LibItem): String? = when (item.kind) {
  * on a poster means "downloading".
  */
 @Composable
-fun LibraryPoster(item: LibItem, service: ServiceConfig?, onClick: () -> Unit, modifier: Modifier = Modifier, showStatus: Boolean = false) {
+fun LibraryPoster(
+    item: LibItem,
+    service: ServiceConfig?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showStatus: Boolean = false,
+    /**
+     * Square artwork: only for a grid that holds nothing but music. In a mixed grid (All, Monitored…) every card
+     * uses the 2:3 poster frame, artist art cropped into it, so the rows are even.
+     */
+    square: Boolean = false,
+) {
     PosterCard(
         service = service,
         imagePath = item.poster,
         title = item.title,
         modifier = modifier,
         kind = item.kind.mediaKind(),
-        // Keep two lines for every card so grid rows line up.
-        subtitle = posterSubtitle(item) ?: " ",
+        // PosterCard keeps a title line and a meta line for every card, so grid rows line up.
+        subtitle = posterSubtitle(item),
         onClick = onClick,
         label = if (item.is4k) "4K" else null,
         badge = if (hasBadge(item, showStatus)) ({ StatusBadge(item, showStatus = showStatus) }) else null,
         dimmed = showStatus && !item.monitored,
+        square = square,
     )
 }
 
-/** Poster-shaped skeleton shown while the library loads (same size as a real card, so nothing jumps). */
+/**
+ * Poster-shaped skeleton shown while the library loads: the same frame ([square] or 2:3) and the same caption
+ * height as a real card (6 dp gap, an 18 sp title line, a 16 sp meta line), so nothing jumps when the data lands.
+ */
 @Composable
-fun SkeletonCard(modifier: Modifier = Modifier, kind: MediaKind = MediaKind.Movie) {
+fun SkeletonCard(modifier: Modifier = Modifier, square: Boolean = false) {
     Column(modifier) {
-        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(if (kind == MediaKind.Music) 1f else 2f / 3f), shape = AppShapes.poster)
+        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 2f / 3f), shape = AppShapes.poster)
         Spacer(Modifier.height(Spacing.s))
         SkeletonBox(Modifier.fillMaxWidth(0.8f).height(12.dp))
-        Spacer(Modifier.height(Spacing.xs))
+        Spacer(Modifier.height(Spacing.s))
         SkeletonBox(Modifier.fillMaxWidth(0.4f).height(10.dp))
+        Spacer(Modifier.height(Spacing.xxs))
     }
 }
 

@@ -71,7 +71,9 @@ fun TorrentListBody(
                 val unreachable = all.isEmpty() && data.clients.isEmpty() && data.errors.isNotEmpty()
                 // Search and status chips only mean something once there are torrents to narrow down.
                 if (!unreachable && all.isNotEmpty()) item("toolbar") {
-                    TorrentToolbar(state, searched, Modifier.padding(top = Spacing.xs, bottom = Spacing.s).animateItem(), leadingChips)
+                    // The chip row is 48 dp tall around 34 dp chips (7 dp of air below them), so 4 dp more puts the
+                    // first row 11 dp under the chips.
+                    TorrentToolbar(state, searched, Modifier.padding(top = Spacing.xs, bottom = Spacing.xs).animateItem(), leadingChips)
                 }
                 when {
                     unreachable -> item("unreachable") {

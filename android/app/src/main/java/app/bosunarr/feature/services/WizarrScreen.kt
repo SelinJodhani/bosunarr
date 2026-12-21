@@ -361,7 +361,7 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>, listSta
     var deleting by remember { mutableStateOf<Invite?>(null) }
     val st = loader.state
     val o = st.value
-    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.m)) {
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = fabContentPadding(top = Spacing.xs)) {
         item("stats") {
             if (o == null) { if (st.error == null) ServiceStatsSkeleton(3) }
             else ServiceStats {
@@ -375,7 +375,8 @@ private fun InvitesTab(s: ServiceConfig, loader: Loader<WizarrOverview>, listSta
                 if (st.error != null) item("err") { InlineError(st.error, compact = true) }
                 if (o.warnings.isNotEmpty()) item("warn") { InlineError("Couldn't load ${o.warnings.joinToString(", ")}", compact = true) }
                 if (o.invitations.isEmpty()) item("empty") { EmptyState(Icons.Rounded.Share, "No invitations yet", hint = "Create one to let someone join your server.", scene = SeaScene.Crew) }
-                else item("head") { SectionHeader("Invitations") }
+                // Top: the 4 dp a CardList puts between the stats and the first group label on the other screens.
+                else item("head") { SectionHeader("Invitations", Modifier.padding(top = Spacing.xs)) }
                 itemsIndexed(o.invitations, key = { _, it -> it.id }) { i, inv ->
                     InviteRow(
                         inv,
@@ -589,7 +590,7 @@ private fun WizarrUserRow(
         modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
     ) {
         Row(
-            Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+            Modifier.padding(horizontal = Spacing.l, vertical = Spacing.rowVertical),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PersonAvatar(name, service = avatarService, imagePath = avatarPath)

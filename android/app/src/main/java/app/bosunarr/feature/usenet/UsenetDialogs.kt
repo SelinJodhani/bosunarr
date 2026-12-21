@@ -201,7 +201,7 @@ fun SpeedLimitDialog(current: Long, onSet: (bytesPerSec: Long) -> Unit, onDismis
         onDismissRequest = onDismiss,
         title = { Text("Download speed limit") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
                 Text(if (current > 0) "Now limited to ${speed(current)}." else "No limit is set.", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     text, { text = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.take(8) },

@@ -285,6 +285,8 @@ private fun WantedTab(s: ServiceConfig, hub: RefreshHub, overview: Loader<Bazarr
                         supporting = page?.let { if (total == 0) "Nothing missing" else plural(total, kind.label.lowercase().removeSuffix("s")) },
                     ) { confirmAll = true },
                 ),
+                // The 4 dp a CardList puts between the stats and the first group label on the other screens.
+                modifier = Modifier.padding(top = Spacing.xs),
             )
         }
         item("switch") { KindSwitch(kind, { kind = it }) }

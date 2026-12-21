@@ -63,7 +63,7 @@ fun SearchField(
         shape = AppShapes.pill,
         modifier = modifier.fillMaxWidth().padding(horizontal = horizontalMargin).height(AppSizes.searchField),
     ) {
-        Row(Modifier.padding(start = 18.dp, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = Spacing.fieldInset, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant)
             Spacer(Modifier.width(Spacing.m))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -98,7 +98,7 @@ fun SearchPill(placeholder: String, onClick: () -> Unit, modifier: Modifier = Mo
         modifier = modifier.fillMaxWidth().padding(horizontal = horizontalMargin).height(AppSizes.searchField)
             .clickable(role = Role.Button, onClick = onClick),
     ) {
-        Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Spacing.fieldInset), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Search, null, tint = cs.onSurfaceVariant)
             Spacer(Modifier.width(Spacing.m))
             Text(placeholder, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp), color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

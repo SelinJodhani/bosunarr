@@ -270,7 +270,7 @@ fun ArtistScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceC
                             a.ratings?.value?.takeIf { it > 0 }?.let { DetailRow("Rating", String.format(Locale.getDefault(), "%.1f", it), Icons.Rounded.Star) },
                         )
                         if (fileRows.isNotEmpty()) {
-                            readableItem("files-title") { SectionHeader("Files", Modifier.padding(top = Spacing.s)) }
+                            readableItem("files-title") { SectionHeader("Files") }
                             readableItem("files") { DetailGroup(fileRows) }
                         }
                         val types = albumTypes(d.albums)
@@ -296,7 +296,7 @@ fun ArtistScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceC
                             Text(
                                 "No albums yet. Lidarr's metadata profile decides which releases are listed.",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+                                modifier = Modifier.padding(horizontal = Spacing.xxl, vertical = Spacing.s),
                             )
                         }
                         itemsIndexed(shown, key = { _, al -> "al${al.id}" }, contentType = { _, _ -> "album" }) { index, al ->
@@ -313,7 +313,7 @@ fun ArtistScreen(nav: NavController, entry: NavBackStackEntry, service: ServiceC
                                 )
                             }
                         }
-                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.l)) }
+                        readableItem("info-title") { SectionHeader("Details", Modifier.padding(top = Spacing.s)) }
                         readableItem("info") {
                             InfoCard(
                                 listOf(
@@ -359,11 +359,11 @@ private fun AlbumRow(
     val effective = al.monitored && artistMonitored
     Surface(shape = shape, color = cs.surfaceContainer, modifier = modifier.fillMaxWidth()) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Spacing.m, end = Spacing.xs, top = Spacing.m, bottom = Spacing.m),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = Spacing.l, end = Spacing.xs, top = Spacing.m, bottom = Spacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SquareCover(service, albumCover(service, al.images, al.id), 56.dp, al.title, Modifier.alpha(if (effective) 1f else 0.55f))
-        Column(Modifier.weight(1f).padding(horizontal = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+        Column(Modifier.weight(1f).padding(start = Spacing.rowIconGap, end = Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             Text(al.title, style = MaterialTheme.typography.rowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 al.releaseDate?.let { releaseDate(it) }?.takeIf { it.isNotBlank() },

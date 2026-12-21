@@ -293,7 +293,9 @@ internal fun StepHeader(title: String, subtitle: String, progress: Float?, onBac
 @Composable
 private fun PickStep(picked: MutableList<String>, onBack: () -> Unit, onNext: () -> Unit) {
     val existing = remember { app.services.value.mapNotNull { it.serviceType }.toSet() }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Header and list share one readable column on tablets and landscape, as in the setup step.
+        Column(Modifier.weight(1f).widthIn(max = Spacing.maxContentWidth).fillMaxWidth()) {
         StepHeader("What do you run?", "Pick the services you want in Bosunarr. You can add more later in Settings.", 0.15f, onBack)
         // One segmented list of services (Pixel-Settings rows with the service's app icon), a checkbox per row.
         Column(
@@ -318,6 +320,7 @@ private fun PickStep(picked: MutableList<String>, onBack: () -> Unit, onNext: ()
                 }
             }
             Spacer(Modifier.height(Spacing.l))
+        }
         }
         Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
             Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.l, vertical = Spacing.m), verticalAlignment = Alignment.CenterVertically) {

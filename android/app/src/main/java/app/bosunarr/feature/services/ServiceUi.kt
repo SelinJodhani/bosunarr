@@ -112,8 +112,9 @@ import app.bosunarr.ui.theme.emphasized
 import app.bosunarr.ui.theme.tabular
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -307,7 +308,7 @@ fun ServiceHeader(modifier: Modifier = Modifier, service: ServiceConfig? = null,
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (dot != null) {
                     StatusDot(dot, size = Spacing.s)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(Spacing.tight))
                 }
                 Text(line, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -463,19 +464,44 @@ fun SkeletonRows(lines: Int = 3, modifier: Modifier = Modifier, rowHeight: Dp = 
  * padding, a 24 sp Medium number in tabular figures that shrinks rather than clipping ("12.4 MB/s" in a narrow
  * tile at 130 % font) and a 12 sp label that wraps to two lines instead of truncating ("Cutoff unmet"). [tint]
  * colours the number only for problems (e.g. "12 Missing" stays calm; "3 failed" may use the error colour).
- * In a [StatRow] all tiles take the height of the tallest.
+ * Tiles go in a [StatRow] with `Modifier.weight(1f)`: there they share the width equally, take the height of the
+ * tallest, and draw their numbers at one size (when one value has to shrink to fit, the whole row shrinks with it).
  */
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurface, icon: ImageVector? = null, onClick: (() -> Unit)? = null) {
     val body: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = Spacing.tileHorizontal, vertical = Spacing.tileVertical)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
                     Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(Spacing.xs))
                 }
                 val style = MaterialTheme.typography.statValue.copy(color = tint)
-                BasicText(value, style = style, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize))
+                val measurer = rememberTextMeasurer()
+                // Width left for the number beside the icon, in px (0 until the tile has been measured once).
+                var room by remember { mutableIntStateOf(0) }
+                // The largest step at which this tile's value fits on one line.
+                val fit = remember(value, room, style, measurer) {
+                    if (room <= 0) StatSizes.first()
+                    else StatSizes.firstOrNull { sp -> measurer.measure(value, style.copy(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width <= room } ?: StatSizes.last()
+                }
+                // In a StatRow every tile reports what it needs and all of them draw at the smallest.
+                val scale = LocalStatRowScale.current
+                val key = remember { Any() }
+                if (scale != null) {
+                    SideEffect { if (scale.needed[key] != fit) scale.needed[key] = fit }
+                    DisposableEffect(scale, key) { onDispose { scale.needed.remove(key) } }
+                }
+                val shown = minOf(fit, scale?.size ?: fit)
+                // The line height stays the style's 30 sp at every step, so shrinking never changes a tile's height.
+                Text(
+                    value,
+                    style = style.copy(fontSize = shown.sp),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).onSizeChanged { room = it.width },
+                )
             }
             Text(label, style = MaterialTheme.typography.caption, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -487,14 +513,34 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, tint: 
     else Surface(color = color, shape = shape, modifier = modifier.fillMaxHeight(), content = body)
 }
 
-/** A row of [StatTile]s of equal width and equal height, 8 dp apart, with the standard margins. */
+/** The sizes (sp) a [StatTile]'s number steps down through until it fits on one line: 24 sp, the style's, first. */
+private val StatSizes = listOf(24, 22, 20, 18, 16, 14, 12)
+
+/**
+ * Shared by the tiles of one [StatRow]: the number size each tile needs for its value to fit, so the row can draw
+ * every number at the smallest of them.
+ */
+private class StatRowScale {
+    val needed = mutableStateMapOf<Any, Int>()
+    val size: Int? get() = needed.values.minOrNull()
+}
+
+private val LocalStatRowScale = compositionLocalOf<StatRowScale?> { null }
+
+/**
+ * A row of [StatTile]s (give each `Modifier.weight(1f)`): equal widths, the height of the tallest, 8 dp apart, one
+ * number size across the row, on the screen margin like the cards below it.
+ */
 @Composable
 fun StatRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.s),
-        content = content,
-    )
+    val scale = remember { StatRowScale() }
+    CompositionLocalProvider(LocalStatRowScale provides scale) {
+        Row(
+            modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.m, bottom = Spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            content = content,
+        )
+    }
 }
 
 /** Icon and colours for a health check type ("error" / "warning" / anything else = notice). */

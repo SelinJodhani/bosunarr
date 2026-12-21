@@ -108,8 +108,10 @@ fun ActivityStats(down: Long?, up: Long?, active: Int, modifier: Modifier = Modi
         if (down != null && up != null) {
             val (dv, du) = splitSpeed(down)
             val (uv, uu) = splitSpeed(up)
-            StatTile("$du down", "↓ $dv", Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Downloading at ${speed(down)}" })
-            StatTile("$uu up", "↑ $uv", Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Uploading at ${speed(up)}" })
+            // Arrows as icons, not "↓"/"↑" text: the arrow glyphs come from a fallback font with taller metrics, which
+            // pushed these numbers lower than the plain "active" count beside them.
+            StatTile("$du down", dv, Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Downloading at ${speed(down)}" }, icon = Icons.Rounded.ArrowDownward)
+            StatTile("$uu up", uv, Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "Uploading at ${speed(up)}" }, icon = Icons.Rounded.ArrowUpward)
         }
         StatTile("active", active.toString(), Modifier.weight(1f))
     }

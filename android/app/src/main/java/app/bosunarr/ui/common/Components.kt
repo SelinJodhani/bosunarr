@@ -137,6 +137,8 @@ fun ServiceImage(
     contentDescription: String? = null,
     contentScale: ContentScale = ContentScale.Crop,
     placeholderIcon: ImageVector = Icons.Rounded.Movie,
+    /** Which part of the picture survives a crop (e.g. TopCenter keeps faces when square art fills a 2:3 frame). */
+    alignment: Alignment = Alignment.Center,
 ) {
     val request = rememberServiceImageRequest(service, path)
     var loaded by remember(request) { mutableStateOf(false) }
@@ -152,6 +154,7 @@ fun ServiceImage(
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
+                alignment = alignment,
                 contentScale = contentScale,
                 onSuccess = { loaded = true },
                 modifier = Modifier.matchParentSize(),
@@ -449,8 +452,8 @@ fun <T> LoadContent(
 }
 
 @Composable
-fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
-    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = AppShapes.inner, modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.l, vertical = Spacing.xs)) {
+fun ErrorBanner(message: String, modifier: Modifier = Modifier, horizontalMargin: Dp = Spacing.screen) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = AppShapes.inner, modifier = modifier.fillMaxWidth().padding(horizontal = horizontalMargin, vertical = Spacing.xs)) {
         Text(friendlyMessage(message), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.rowMeta, modifier = Modifier.padding(horizontal = Spacing.m, vertical = Spacing.s), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

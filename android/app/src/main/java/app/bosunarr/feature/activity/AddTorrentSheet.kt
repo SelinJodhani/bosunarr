@@ -291,7 +291,6 @@ fun AddTorrentSheet(
                     Text("Add")
                 }
             }
-            Spacer(Modifier.height(Spacing.xs))
         }
     }
 }

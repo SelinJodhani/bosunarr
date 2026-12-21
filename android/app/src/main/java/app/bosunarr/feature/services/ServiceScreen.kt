@@ -200,10 +200,10 @@ internal fun ServiceSection(title: String, modifier: Modifier = Modifier, conten
     }
 }
 
-/** Placeholder for a [ServiceStats] row while its numbers load. */
+/** Placeholder for a [ServiceStats] row while its numbers load: the height of a real tile (12 + 30 + 16 + 12 dp). */
 @Composable
 internal fun ServiceStatsSkeleton(count: Int) {
-    ServiceStats { repeat(count) { SkeletonBox(Modifier.weight(1f).height(64.dp), AppShapes.tile) } }
+    ServiceStats { repeat(count) { SkeletonBox(Modifier.weight(1f).height(70.dp), AppShapes.tile) } }
 }
 
 /**
