@@ -13,6 +13,8 @@ import androidx.compose.ui.unit.dp
 object Spacing {
     val xxs = 2.dp
     val xs = 4.dp
+    /** Small gap from the mockups (6 dp): icon to label inside a chip, artwork to its caption, status dot to text. */
+    val tight = 6.dp
     val s = 8.dp
     val m = 12.dp
     val l = 16.dp
@@ -36,6 +38,10 @@ object Spacing {
     val rowIconGap = 14.dp
     /** Inset of screen titles, the greeting and carousels in the mockups (20 dp). */
     val titleInset = 20.dp
+    /** Gap between app-icon tiles and between poster columns (mockup `.svcs{gap:10px}`, `.grid{gap:12px 10px}`). */
+    val tileGap = 10.dp
+    /** Inner side padding of the search pill, and the gap above a detail hero's actions (18 dp in the mockups). */
+    val fieldInset = 18.dp
     /** Padding inside stat tiles (12 dp × 14 dp). */
     val tileVertical = 12.dp
     val tileHorizontal = 14.dp
