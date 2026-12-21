@@ -105,7 +105,6 @@ fun TorrentListBody(
                             action = "Show all",
                             onAction = { state.query = ""; state.filter = TorrentFilter.All; onResetFilter?.invoke() },
                             scene = SeaScene.Spyglass,
-                            artSize = 120.dp,
                         )
                     }
                 }
