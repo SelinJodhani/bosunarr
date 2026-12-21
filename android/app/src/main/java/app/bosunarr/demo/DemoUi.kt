@@ -124,7 +124,9 @@ fun DemoBanner(nav: NavController, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.inverseSurface,
                 contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 shadowElevation = 6.dp,
-                // Above the tab bar (80dp, drawn by each tab screen) and the gesture bar.
+                // Above the tab bar (drawn by each tab screen) and the gesture bar: 80 dp bar + 12 dp gap. Not called
+                // anywhere at the moment; the bar is now 64 dp (AppRoot's BottomBarHeight), so re-derive this
+                // (BottomBarHeight + Spacing.m) before using the banner again.
                 modifier = Modifier.navigationBarsPadding().padding(bottom = 92.dp),
             ) {
                 Row(Modifier.padding(start = Spacing.l, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -158,9 +160,9 @@ fun DemoChip(nav: NavController) {
         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         modifier = Modifier.padding(end = Spacing.xs),
     ) {
-        Row(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.xs + Spacing.xxs), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Spacing.m, vertical = Spacing.tight), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Science, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(Spacing.xs + Spacing.xxs))
+            Spacer(Modifier.width(Spacing.tight))
             Text("Demo", style = MaterialTheme.typography.chipLabel)
         }
     }
@@ -193,7 +195,8 @@ fun DemoSettingsCard(nav: NavController, modifier: Modifier = Modifier) {
                 Box(Modifier.size(40.dp).clip(AppShapes.pill).background(cs.tertiary), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Science, null, tint = cs.onTertiary, modifier = Modifier.size(22.dp))
                 }
-                Spacer(Modifier.width(Spacing.l))
+                // Same icon-to-text gap as the segmented rows under this card, so the two text edges line up.
+                Spacer(Modifier.width(Spacing.rowIconGap))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                     Text("You're exploring the demo", style = MaterialTheme.typography.titleMedium.emphasized())
                     Text(

@@ -63,11 +63,11 @@ internal data class ProxyExtras(
  */
 @Composable
 internal fun ProxyAuthFields(form: ServiceForm, onEdited: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Spacer(Modifier.height(4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        Spacer(Modifier.height(Spacing.xs))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Shield, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.s))
             Text("Reverse proxy", style = MaterialTheme.typography.titleSmall)
         }
         Text(
@@ -87,7 +87,7 @@ internal fun ProxyAuthFields(form: ServiceForm, onEdited: () -> Unit) {
                 onRemove = { form.headers = form.headers.toMutableList().also { it.removeAt(i) }; onEdited() },
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
             AssistChip(
                 onClick = { form.headers = form.headers + ("" to ""); onEdited() },
                 label = { Text("Add header") },
@@ -140,7 +140,7 @@ private fun HeaderRow(name: String, value: String, duplicate: Boolean, onName: (
     val nameError = if (name.isBlank() && value.isBlank()) null else ProxyAuth.nameError(name.trim()) ?: if (duplicate) "Already listed" else null
     val valueError = ProxyAuth.valueError(value)
     Row(verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             OutlinedTextField(
                 name, onName,
                 label = { Text("Header") },

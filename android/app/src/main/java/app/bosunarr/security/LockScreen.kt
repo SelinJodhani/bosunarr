@@ -137,9 +137,9 @@ private fun LockScreen() {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Spacing.xxl), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                 AppMark(size = 96.dp)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.l))
                 Text("Bosunarr is locked", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                 Text(
                     "Unlock with your fingerprint, face or screen lock.",
@@ -150,10 +150,10 @@ private fun LockScreen() {
                 error?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(Spacing.xl))
                 Button(onClick = { unlock() }, modifier = Modifier.height(52.dp)) {
                     Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
+                    Spacer(Modifier.size(Spacing.s))
                     Text("Unlock Bosunarr")
                 }
             }

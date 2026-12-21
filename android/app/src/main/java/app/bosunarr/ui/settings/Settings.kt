@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -213,7 +214,9 @@ fun SettingsScreen(nav: NavController) {
         if (expanded) {
             var page by rememberSaveable { mutableStateOf(SettingsPage.Services) }
             ListDetailLayout(
-                modifier = Modifier.padding(p),
+                // The scaffold padding already holds the navigation bar inset; consume it so the detail pane's own
+                // navigationBarsPadding (see ListDetailLayout) doesn't add it a second time.
+                modifier = Modifier.padding(p).consumeWindowInsets(p),
                 list = {
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = Spacing.l, bottom = Spacing.l),
@@ -233,7 +236,6 @@ fun SettingsScreen(nav: NavController) {
                 detail = {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.l)) {
                         SectionHeader(page.title, horizontalPadding = 0.dp)
-                        Spacer(Modifier.height(Spacing.s))
                         SettingsPageContent(page, services, state, nav, onAdd = { picking = true }, groupModifier = Modifier)
                     }
                 },
@@ -581,7 +583,9 @@ private fun EditServiceScreen(nav: NavController, existing: ServiceConfig, type:
             IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Rounded.Delete, "Remove service") }
         },
     ) { p ->
-        Column(Modifier.padding(p).fillMaxSize().imePadding()) {
+        // Consume the scaffold padding: otherwise the keyboard inset and the button bar's navigationBarsPadding
+        // would add the navigation bar height on top of the bottom padding that already includes it.
+        Column(Modifier.padding(p).consumeWindowInsets(p).fillMaxSize().imePadding()) {
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.l),
                 verticalArrangement = Arrangement.spacedBy(Spacing.m),
