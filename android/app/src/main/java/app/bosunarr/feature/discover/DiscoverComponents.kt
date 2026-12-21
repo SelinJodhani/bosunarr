@@ -178,7 +178,7 @@ fun MediaCard(service: ServiceConfig, item: MediaItem, onClick: () -> Unit, modi
 fun MediaCardSkeleton(width: Dp = 112.dp) {
     Column(Modifier.width(width)) {
         SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), shape = AppShapes.poster)
-        SkeletonBox(Modifier.padding(top = Spacing.tight + Spacing.xxs).fillMaxWidth(0.85f).height(14.dp))
+        SkeletonBox(Modifier.padding(top = Spacing.s).fillMaxWidth(0.85f).height(14.dp))
         SkeletonBox(Modifier.padding(top = Spacing.xs, bottom = Spacing.xxs).fillMaxWidth(0.5f).height(12.dp))
     }
 }

@@ -669,7 +669,7 @@ private fun RailSkeleton() {
         repeat(3) {
             Column(Modifier.width(AppSizes.upNextWidth)) {
                 SkeletonBox(Modifier.fillMaxWidth().height(AppSizes.upNextHeight), AppShapes.poster)
-                SkeletonBox(Modifier.padding(top = Spacing.tight + Spacing.xxs).fillMaxWidth(0.8f).height(14.dp))
+                SkeletonBox(Modifier.padding(top = Spacing.s).fillMaxWidth(0.8f).height(14.dp))
                 SkeletonBox(Modifier.padding(top = Spacing.xs, bottom = Spacing.xxs).fillMaxWidth(0.5f).height(12.dp))
             }
         }
