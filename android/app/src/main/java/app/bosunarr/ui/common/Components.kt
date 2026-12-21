@@ -6,7 +6,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemBars
@@ -239,16 +238,16 @@ private fun MessageBoxImpl(
                 scaleX = s; scaleY = s
             }
             .fillMaxWidth()
-            .padding(horizontal = if (scene != null) Spacing.xl else Spacing.xxl, vertical = if (scene != null) Spacing.l else Spacing.xxl + Spacing.l),
+            // Same anchor on every screen: top-aligned, [Spacing.xl] under whatever sits above (header, chips, search).
+            .padding(horizontal = if (scene != null) Spacing.xl else Spacing.xxl)
+            .padding(top = Spacing.xl, bottom = Spacing.l),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.s),
     ) {
         if (scene != null) {
-            // Compact: a disc illustration above the text, smaller on short screens.
-            val cfg = LocalConfiguration.current
-            val wide = (cfg.screenWidthDp - 48).coerceIn(200, 360)
-            val fit = if (cfg.screenHeightDp < 640) minOf(wide, 220) else wide
-            SeaArt(scene, size = if (artSize != Dp.Unspecified) artSize else fit.dp)
+            // Compact: one illustration size app-wide (docs/DESIGN.md: empty states ≤ 160 dp, text visible without
+            // scrolling). A screen-wide disc on one tab next to a small one on the next read as inconsistent.
+            SeaArt(scene, size = if (artSize != Dp.Unspecified) artSize else EmptyArtSize)
         } else if (icon != null) {
             Box(Modifier.size(72.dp).clip(AppShapes.featureCard).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp))
@@ -313,6 +312,9 @@ private fun FullBleedMessage(
         }
     }
 }
+
+/** Illustration size of every compact empty / error / "no matches" state (docs/DESIGN.md: ≤ 160 dp). */
+val EmptyArtSize: Dp = 160.dp
 
 /** Window height minus system bars and a top app bar: a fallback when a full-bleed state gets no height bound. */
 @Composable

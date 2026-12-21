@@ -261,15 +261,14 @@ fun DownloadsBody(
                         items.isEmpty() && errors.isNotEmpty() -> item("unreachable") {
                             ErrorState(errors.first(), Modifier.fillParentMaxSize(), onRetry = { feed.refresh() })
                         }
-                        // Compact (illustration capped at 160 dp) so the text is on screen without scrolling.
+                        // Compact, like every empty state (EmptyArtSize), so the text is on screen without scrolling.
                         items.isEmpty() -> item("empty") {
                             MessageBox(
                                 Icons.Rounded.DownloadDone,
                                 ACTIVITY_EMPTY_TITLE,
                                 hint = ACTIVITY_EMPTY_HINT,
-                                modifier = Modifier.fillMaxWidth().padding(top = Spacing.l).animateItem(),
+                                modifier = Modifier.fillMaxWidth().animateItem(),
                                 scene = SeaScene.CalmSeas,
-                                artSize = 160.dp,
                             )
                         }
                         visibleSections.isEmpty() -> item("nomatch") {
@@ -279,7 +278,6 @@ fun DownloadsBody(
                                 action = "Show all",
                                 onAction = { onFilter(DownloadFilter.All) },
                                 scene = SeaScene.Spyglass,
-                                artSize = 120.dp,
                             )
                         }
                     }
