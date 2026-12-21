@@ -1,5 +1,6 @@
 package app.bosunarr.ui.design
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -94,26 +95,33 @@ fun PosterCard(
     /** 0..1 while downloading; drawn as a thin inset bar over the bottom of the artwork. */
     progress: Float? = null,
     dimmed: Boolean = false,
+    /**
+     * Shape of the artwork frame: square (music on its own) or the 2:3 poster. Rows and grids that mix music with
+     * movies and shows pass `false`, so every card has the same frame and the captions line up; square art is then
+     * cropped into the poster frame from the top (faces stay in).
+     */
+    square: Boolean = kind == MediaKind.Music,
 ) {
     val body: @Composable () -> Unit = {
         Column {
-            Box(Modifier.fillMaxWidth().aspectRatio(if (kind == MediaKind.Music) 1f else 2f / 3f).clip(AppShapes.poster)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 2f / 3f).clip(AppShapes.poster)) {
                 ServiceImage(
                     service, imagePath, Modifier.fillMaxSize().graphicsLayer { alpha = if (dimmed) 0.55f else 1f },
                     contentDescription = null, placeholderIcon = mediaPlaceholderIcon(kind),
+                    alignment = if (kind == MediaKind.Music && !square) Alignment.TopCenter else Alignment.Center,
                 )
-                if (label != null) PosterLabel(label, Modifier.align(Alignment.TopStart).padding(6.dp))
-                if (badge != null) Box(Modifier.align(Alignment.TopEnd).padding(7.dp), content = badge)
+                if (label != null) PosterLabel(label, Modifier.align(Alignment.TopStart).padding(Spacing.tight))
+                if (badge != null) Box(Modifier.align(Alignment.TopEnd).padding(Spacing.tight), content = badge)
                 if (progress != null) {
                     PosterProgress(progress, Modifier.align(Alignment.BottomStart).padding(Spacing.s))
                 }
             }
             if (showText) {
-                Spacer(Modifier.height(6.dp))
+                // Always a one-line title and a one-line meta (blank when there is none): every caption is the same
+                // height, so the cards of a grid row or a rail line up.
+                Spacer(Modifier.height(Spacing.tight))
                 Text(title, style = MaterialTheme.typography.posterTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) {
-                    Text(subtitle, style = MaterialTheme.typography.caption, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(subtitle.orEmpty(), style = MaterialTheme.typography.caption, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -137,7 +145,7 @@ fun PosterProgress(progress: Float, modifier: Modifier = Modifier) {
 @Composable
 fun PosterLabel(text: String, modifier: Modifier = Modifier) {
     Box(
-        modifier.height(20.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp),
+        modifier.height(20.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = Spacing.tight),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1)
@@ -238,11 +246,11 @@ fun HeroHeader(
                         modifier = Modifier.semantics { heading() },
                     )
                     if (metadata != null) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.tight))
                         Text(metadata, style = MaterialTheme.typography.rowMeta, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     if (status != null) {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.tight))
                         HeroStatusLine(status, statusKind)
                     }
                 }
@@ -250,7 +258,7 @@ fun HeroHeader(
         }
         if (actions != null) {
             Row(
-                Modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = 18.dp),
+                Modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.fieldInset),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.s),
                 verticalAlignment = Alignment.CenterVertically,
                 content = actions,
@@ -289,17 +297,20 @@ fun HeroStatusLine(text: String, kind: StatusKind, modifier: Modifier = Modifier
 /* ================================================================ chips */
 
 /**
- * A horizontally scrolling row of filter chips whose ends fade into the background (Google TV / Play), so it's
- * clear there's more to scroll. Put FilterChip / InputChip in [content].
+ * A horizontally scrolling row of filter chips: 48 dp tall, chips 8 dp apart. The first chip starts on the screen
+ * margin ([contentPadding], 16 dp by default, the same edge as cards and the search field) and the last one can
+ * scroll clear of the end by the same amount. An end fades into the background (Google TV / Play) only while chips
+ * are hidden past it, so it's clear there's more to scroll. Put FilterChip / InputChip in [content].
  */
 @Composable
-fun FilterChipRow(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.l), content: @Composable RowScope.() -> Unit) {
+fun FilterChipRow(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(horizontal = Spacing.screen), content: @Composable RowScope.() -> Unit) {
+    val scroll = rememberScrollState()
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .fadingEdges()
-            .horizontalScroll(rememberScrollState())
+            .fadingEdges(scroll)
+            .horizontalScroll(scroll)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         verticalAlignment = Alignment.CenterVertically,
@@ -307,15 +318,28 @@ fun FilterChipRow(modifier: Modifier = Modifier, contentPadding: PaddingValues =
     )
 }
 
-/** Fades the start and end [width] of the content to transparent (for horizontally scrolling rows). */
-fun Modifier.fadingEdges(width: Dp = 16.dp): Modifier = this
+/**
+ * Fades the start and end [width] of a horizontally scrolling row to transparent, each side only while content is
+ * hidden past it (nothing fades at rest, so the first chip sits crisp on the margin). Put it before
+ * `horizontalScroll(scroll)`.
+ */
+fun Modifier.fadingEdges(scroll: ScrollState, width: Dp = 16.dp): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         val w = width.toPx()
-        if (size.width > w * 2) {
+        if (w > 0f && size.width > w * 2) {
+            // Ease in over the first few pixels of scroll so the fade never pops.
+            val start = (scroll.value / w).coerceIn(0f, 1f)
+            val end = ((scroll.maxValue - scroll.value) / w).coerceIn(0f, 1f)
+            val edge = w / size.width
             drawRect(
-                Brush.horizontalGradient(0f to Color.Transparent, (w / size.width) to Color.Black, (1f - w / size.width) to Color.Black, 1f to Color.Transparent),
+                Brush.horizontalGradient(
+                    0f to Color.Black.copy(alpha = 1f - start),
+                    edge to Color.Black,
+                    (1f - edge) to Color.Black,
+                    1f to Color.Black.copy(alpha = 1f - end),
+                ),
                 blendMode = BlendMode.DstIn,
             )
         }
