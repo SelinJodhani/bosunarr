@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,13 +170,16 @@ fun MediaCard(service: ServiceConfig, item: MediaItem, onClick: () -> Unit, modi
     )
 }
 
-/** Skeleton matching [MediaCard] for loading rows. */
+/**
+ * Skeleton matching [MediaCard] for loading rows. The caption takes the same 40 dp as a [PosterCard]'s (6 dp gap,
+ * an 18 sp title line, a 16 sp meta line), so the rail doesn't change height when the posters land.
+ */
 @Composable
 fun MediaCardSkeleton(width: Dp = 112.dp) {
     Column(Modifier.width(width)) {
         SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), shape = AppShapes.poster)
-        SkeletonBox(Modifier.padding(top = Spacing.s).fillMaxWidth(0.85f).height(14.dp))
-        SkeletonBox(Modifier.padding(top = Spacing.xs).fillMaxWidth(0.5f).height(12.dp))
+        SkeletonBox(Modifier.padding(top = Spacing.tight + Spacing.xxs).fillMaxWidth(0.85f).height(14.dp))
+        SkeletonBox(Modifier.padding(top = Spacing.xs, bottom = Spacing.xxs).fillMaxWidth(0.5f).height(12.dp))
     }
 }
 
@@ -183,7 +188,9 @@ fun MediaCardSkeleton(width: Dp = 112.dp) {
 fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>, nav: NavController, modifier: Modifier = Modifier) {
     val margin = screenMargin()
     Column(modifier) {
-        SectionHeader(title, Modifier.padding(top = Spacing.s), horizontalPadding = margin, style = HeaderStyle.Content)
+        // A content header insets its text 4 dp past its padding: take that off, so the title starts on the screen
+        // margin, the same edge as the first poster under it and the search field above.
+        SectionHeader(title, Modifier.padding(top = Spacing.s), horizontalPadding = margin - Spacing.xs, style = HeaderStyle.Content)
         LazyRow(contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             items(items, key = { it.key }, contentType = { "poster" }) { item ->
                 MediaCard(service, item, onClick = { nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) })
@@ -196,7 +203,13 @@ fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>,
 fun CarouselSkeleton(modifier: Modifier = Modifier) {
     val margin = screenMargin()
     Column(modifier) {
-        SkeletonBox(Modifier.padding(start = margin, top = Spacing.xl, bottom = Spacing.m).width(140.dp).height(18.dp))
+        // Same box as the rail's SectionHeader (8 dp above a 48 dp row padded 8 / 4 dp, title on the screen margin).
+        Box(
+            Modifier.padding(top = Spacing.s).fillMaxWidth().heightIn(min = 48.dp).padding(start = margin, top = Spacing.s, bottom = Spacing.xs),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            SkeletonBox(Modifier.width(140.dp).height(18.dp))
+        }
         LazyRow(contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(Spacing.m), userScrollEnabled = false) {
             items(6) { MediaCardSkeleton() }
         }

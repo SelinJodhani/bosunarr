@@ -513,7 +513,7 @@ private fun LiveRow(
             Text(title, style = MaterialTheme.typography.rowTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 meta, style = MaterialTheme.typography.rowMeta, color = metaColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs, bottom = Spacing.s - Spacing.xxs),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = Spacing.xxs, bottom = Spacing.tight),
             )
             if (progress != null) ThinProgress(progress, color = barColor)
         }
@@ -541,7 +541,13 @@ private fun StreamingCard(streams: List<StreamItem>, nav: NavController) {
                 onClick = { nav.navigate(ServiceRoute(s.serviceId)) },
             )
         }
-        if (streams.size > 4) CardEmpty("${plural(streams.size - 4, "more stream")} on the server screens")
+        // On the card's own 16 dp padding, the same edge as the rows above (as the Downloading card's count line).
+        if (streams.size > 4) {
+            Text(
+                "${plural(streams.size - 4, "more stream")} on the server screens",
+                style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, modifier = Modifier.padding(vertical = Spacing.s),
+            )
+        }
     }
 }
 
@@ -653,14 +659,18 @@ private fun ServicesSection(services: List<ServiceConfig>, statuses: Map<String,
 
 /* ---------------------------------------------------------------- poster rows */
 
+/**
+ * Placeholder for a poster rail. The caption takes the same 40 dp as a [PosterCard]'s (6 dp gap, an 18 sp title
+ * line, a 16 sp meta line), so the sections below don't move when the posters land.
+ */
 @Composable
 private fun RailSkeleton() {
     Row(Modifier.padding(horizontal = Spacing.titleInset), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
         repeat(3) {
             Column(Modifier.width(AppSizes.upNextWidth)) {
                 SkeletonBox(Modifier.fillMaxWidth().height(AppSizes.upNextHeight), AppShapes.poster)
-                Spacer(Modifier.height(Spacing.s))
-                SkeletonBox(Modifier.fillMaxWidth(0.8f).height(Spacing.m))
+                SkeletonBox(Modifier.padding(top = Spacing.tight + Spacing.xxs).fillMaxWidth(0.8f).height(14.dp))
+                SkeletonBox(Modifier.padding(top = Spacing.xs, bottom = Spacing.xxs).fillMaxWidth(0.5f).height(12.dp))
             }
         }
     }
