@@ -394,7 +394,7 @@ fun JellyfinServiceScreen(s: ServiceConfig, nav: NavController) {
                     Column(Modifier.fillMaxWidth()) {
                         SectionHeader("Latest media")
                         CardLoad(latest, placeholder = {
-                            Row(Modifier.padding(horizontal = Spacing.l), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                            Row(Modifier.padding(horizontal = Spacing.l, vertical = Spacing.xs), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
                                 repeat(4) { SkeletonBox(Modifier.width(96.dp).height(144.dp), AppShapes.poster) }
                             }
                         }) { list ->
