@@ -462,12 +462,12 @@ private fun ReleaseRow(
     val uri = LocalUriHandler.current
     Column(modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.m)) {
         Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).alpha(dim), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f).alpha(dim), verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
                 Text(
                     r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                     maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.tight), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     Tag(r.quality ?: "Unknown", container = cs.primaryContainer, content = cs.onPrimaryContainer)
                     if (r.customFormatScore != 0 || r.customFormats.isNotEmpty()) {
                         val positive = r.customFormatScore > 0
@@ -494,7 +494,7 @@ private fun ReleaseRow(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(protocolIcon(r.protocol), if (r.isUsenet) "Usenet" else "Torrent", Modifier.size(14.dp), tint = cs.onSurfaceVariant)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(Spacing.tight))
                     Text(
                         listOfNotNull(
                             r.size.takeIf { it > 0 }?.let { bytes(it) },
@@ -517,7 +517,7 @@ private fun ReleaseRow(
                     }
                 }
             }
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(Spacing.xs))
             val label = if (r.rejected) "Grab rejected release" else "Grab release"
             FilledTonalIconButton(
                 onClick = onGrab,
@@ -533,10 +533,10 @@ private fun ReleaseRow(
             }
         }
         if (r.rejected) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.tight))
             Row(verticalAlignment = Alignment.Top) {
                 Icon(if (r.temporarilyRejected) Icons.Rounded.Schedule else Icons.Rounded.Block, null, Modifier.padding(top = 1.dp).size(16.dp), tint = cs.error)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(Spacing.tight))
                 val prefix = if (r.temporarilyRejected) "Temporarily rejected" else "Rejected"
                 val first = r.rejections.firstOrNull()
                 Text(
@@ -566,7 +566,7 @@ private fun ReleaseRow(
                 r.infoUrl?.let { url ->
                     TextButton(onClick = { uri.safeOpen(url) }, contentPadding = PaddingValues(horizontal = 0.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(Spacing.tight))
                         Text("Open on ${r.indexer.ifBlank { "indexer" }}")
                     }
                 }

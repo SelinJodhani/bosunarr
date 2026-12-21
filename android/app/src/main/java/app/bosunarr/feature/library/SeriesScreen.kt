@@ -519,7 +519,7 @@ private fun EpisodeRow(
             ) {
                 Text("${e.episodeNumber}", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = Spacing.s, vertical = Spacing.s))
             }
-            Column(Modifier.weight(1f).padding(start = Spacing.l, top = Spacing.xxs)) {
+            Column(Modifier.weight(1f).padding(start = Spacing.rowIconGap, top = Spacing.xxs)) {
                 Text(e.title?.takeIf { it.isNotBlank() } ?: "Episode ${e.episodeNumber}", style = MaterialTheme.typography.rowTitle, maxLines = if (showOverview) 4 else 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(airText, style = MaterialTheme.typography.rowMeta, color = cs.onSurfaceVariant, maxLines = 1)
