@@ -134,7 +134,7 @@ private fun OverviewTab(s: ServiceConfig, hub: RefreshHub) {
                             }.joinToString(" · "),
                             style = MaterialTheme.typography.rowMeta,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = Spacing.l),
+                            modifier = Modifier.padding(horizontal = Spacing.titleInset),
                         )
                     }
                 }
@@ -297,7 +297,7 @@ private fun StrikesTab(s: ServiceConfig, hub: RefreshHub) {
                 "Cleanuparr strikes a download each time it finds it stuck or failing, and removes it at the limit. Forgive one you know is fine to start it from zero.",
                 style = MaterialTheme.typography.rowMeta,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.l),
+                modifier = Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.s),
             )
         }
         item("list") {

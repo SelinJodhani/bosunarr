@@ -123,19 +123,19 @@ fun PlexSignIn(onSignedIn: (token: String, url: String?) -> Unit, modifier: Modi
                     if (st is SignIn.Failed) Text(st.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     Button(onClick = { start() }) {
                         Icon(Icons.AutoMirrored.Rounded.Login, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Spacing.s))
                         Text(if (st is SignIn.Failed) "Try again" else "Sign in with Plex")
                     }
                 }
                 SignIn.Starting -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(Spacing.m))
                     Text("Contacting plex.tv…", style = MaterialTheme.typography.bodyMedium)
                 }
                 is SignIn.Waiting -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(Spacing.m))
                         Text("Waiting for you to approve Bosunarr in the browser…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     }
                     Text("Or on any device, go to plex.tv/link and enter", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -143,7 +143,7 @@ fun PlexSignIn(onSignedIn: (token: String, url: String?) -> Unit, modifier: Modi
                     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
                         OutlinedButton(onClick = { runCatching { uri.openUri(plexAuthUrl(clientId, st.pin)) } }) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text("Open sign-in")
                         }
                         TextButton(onClick = { state = SignIn.Idle }) { Text("Cancel") }
@@ -154,7 +154,7 @@ fun PlexSignIn(onSignedIn: (token: String, url: String?) -> Unit, modifier: Modi
                     st.servers.forEach { srv ->
                         OutlinedButton(onClick = { pick(st.authToken, srv) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Rounded.Dns, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(Spacing.s))
                             Text(srv.name + if (srv.owned) "" else " (shared)", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         }
                     }

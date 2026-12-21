@@ -107,7 +107,7 @@ private fun daysColor(days: Int?, deletes: Boolean): Color = when {
 /** Quiet explanatory line above a tab's cards. */
 @Composable
 private fun HelpText(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text, style = MaterialTheme.typography.rowMeta, color = color, modifier = Modifier.padding(horizontal = Spacing.l))
+    Text(text, style = MaterialTheme.typography.rowMeta, color = color, modifier = Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.s))
 }
 
 /* ================================================================ leaving soon */

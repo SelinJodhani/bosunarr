@@ -277,7 +277,7 @@ private fun FiltersTab(s: ServiceConfig, hub: RefreshHub) {
                 "A filter decides which announced releases Autobrr grabs. Counts are for the last 7 days.",
                 style = MaterialTheme.typography.rowMeta,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Spacing.l),
+                modifier = Modifier.padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.s),
             )
         }
         item("list") {
