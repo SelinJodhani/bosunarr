@@ -146,7 +146,7 @@ private fun greetingText(): String = when (LocalTime.now().hour) {
 }
 
 /** Gap between the app-icon tiles (mockup `.svcs{gap:10px}`). */
-private val TileGap = Spacing.s + Spacing.xxs
+private val TileGap = Spacing.tileGap
 
 /** Narrowest grid cell for a service tile (icon plus label room). */
 private val ServiceCellMin = 84.dp
@@ -195,7 +195,7 @@ private fun HomeTopRow(nav: NavController) {
         ) {
             Icon(Icons.Rounded.Sailing, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
         }
-        Spacer(Modifier.width(Spacing.s + Spacing.xxs))
+        Spacer(Modifier.width(Spacing.tileGap))
         Text(
             "Bosunarr",
             style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
@@ -383,6 +383,8 @@ private fun Greeting(problems: Int, allChecked: Boolean, downloading: Int, strea
     Column(Modifier.fillMaxWidth().padding(start = Spacing.titleInset, end = Spacing.titleInset, top = Spacing.xl)) {
         Text(title, style = MaterialTheme.typography.greeting, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(Spacing.m))
+        // Every pill is 32 dp in the layout (tappable ones too, see StatusPill), so the gap is 8 dp between pills and
+        // 8 dp between lines when they wrap, and the pills of a line sit level.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             when {
                 problems > 0 -> StatusPill(plural(problems, "problem"), StatusKind.Warning, icon = Icons.Rounded.Error)
@@ -701,6 +703,8 @@ private fun UpNextSection(hub: RefreshHub, arrs: List<ServiceConfig>, nav: NavCo
                     kind = if (i.route is AlbumRoute) MediaKind.Music else MediaKind.Movie,
                     subtitle = whenLabel(i),
                     onClick = { nav.navigate(i.route) },
+                    // Albums sit in the same 2:3 frame as the posters beside them, so the rail is one even row.
+                    square = false,
                 )
             }
         }
@@ -737,6 +741,7 @@ private fun RecentSection(hub: RefreshHub, arrs: List<ServiceConfig>, jellyfins:
                 kind = if (route is AlbumRoute) MediaKind.Music else MediaKind.Movie,
                 subtitle = i.at?.let { relative(it) } ?: i.subtitle,
                 onClick = if (route != null) ({ nav.navigate(route) }) else null,
+                square = false,
             )
         }
     }
