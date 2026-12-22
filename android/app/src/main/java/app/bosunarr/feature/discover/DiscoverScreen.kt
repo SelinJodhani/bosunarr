@@ -48,8 +48,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +109,8 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
     val pending = rememberLoader("seerr-count:${s.id}", refreshMs = 60_000) { Seerr.count(s).pending }
     // Writes elsewhere (a request, an approval) change statuses and the pending count.
     OnSeerrWrite { pending.refresh(); home.refresh() }
+    // Counts pulls to refresh, so the rails that load on their own reload too.
+    var pulls by rememberSaveable { mutableIntStateOf(0) }
     val vm: SearchVm = viewModel(key = "seerr-search:${s.id}")
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -163,7 +167,7 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
             )
             Box(Modifier.weight(1f)) {
                 if (vm.text.isNotBlank() || vm.state.query.isNotEmpty()) SearchResults(nav, s, vm)
-                else Home(nav, s, home, onRefresh = { home.pullRefresh(); pending.refresh() })
+                else Home(nav, s, home, pulls, onRefresh = { home.pullRefresh(); pending.refresh(); pulls++ })
             }
         }
     }
@@ -171,12 +175,13 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Home(nav: NavController, s: ServiceConfig, home: Loader<List<Seerr.HomeRow>>, onRefresh: () -> Unit) {
+private fun Home(nav: NavController, s: ServiceConfig, home: Loader<List<Seerr.HomeRow>>, pulls: Int, onRefresh: () -> Unit) {
     val st = home.state
     // The spinner is for the user's pull only (not for the quiet reload after a request elsewhere).
     val list = rememberLazyListState()
     ScrollToTopOnReselect(list)
     val margin = screenMargin()
+    val sections = remember { Seerr.sections() }
     PullToRefreshBox(isRefreshing = st.userRefreshing && st.value != null, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().expandTopBarFirst(), state = list, contentPadding = ListPadding) {
             val rows = st.value
@@ -184,12 +189,39 @@ private fun Home(nav: NavController, s: ServiceConfig, home: Loader<List<Seerr.H
                 rows != null -> {
                     if (st.error != null) item(key = "error") { ErrorBanner(st.error, horizontalMargin = margin) }
                     if (rows.isEmpty()) item(key = "empty") { EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", Modifier.fillParentMaxSize(), hint = "${s.name} didn't return any titles.", scene = SeaScene.Spyglass) }
-                    items(rows, key = { it.id }, contentType = { "rail" }) { row -> MediaCarousel(row.title, s, row.items, nav, Modifier.animateItem()) }
+                    else {
+                        val loaded = rows.associateBy { it.id }
+                        items(sections.filter { !it.core || it.id in loaded }, key = { it.id }, contentType = { "rail" }) { section ->
+                            val row = loaded[section.id]
+                            if (row != null) MediaCarousel(row.title, s, row.items, nav, Modifier.animateItem())
+                            else LazyRail(section, s, nav, pulls, Modifier.animateItem())
+                        }
+                    }
                 }
                 st.error != null -> item(key = "error") { ErrorState(st.error, Modifier.fillParentMaxSize(), onRetry = { home.refresh() }) }
                 else -> items(5, key = { "sk$it" }, contentType = { "skeleton" }) { CarouselSkeleton() }
             }
         }
+    }
+}
+
+/** A rail that loads when it first comes into reach. Takes no space when it has nothing to show (empty, or an older server). */
+@Composable
+private fun LazyRail(section: Seerr.Section, s: ServiceConfig, nav: NavController, pulls: Int, modifier: Modifier = Modifier) {
+    val rail = rememberLoader("seerr-rail:${s.id}:${section.id}") { Seerr.rail(s, section) }
+    OnSeerrWrite { rail.refresh() }
+    var seenPulls by rememberSaveable { mutableIntStateOf(pulls) }
+    LaunchedEffect(pulls) {
+        if (pulls != seenPulls) {
+            seenPulls = pulls
+            rail.refresh()
+        }
+    }
+    val st = rail.state
+    val row = st.value
+    when {
+        row != null -> if (row.items.isNotEmpty()) MediaCarousel(row.title, s, row.items, nav, modifier)
+        st.error == null -> CarouselSkeleton(modifier)
     }
 }
 

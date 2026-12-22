@@ -12,6 +12,7 @@ import app.bosunarr.feature.dashboard.SeerrCount
 import app.bosunarr.feature.discover.ArrServer
 import app.bosunarr.feature.discover.ArrServerDetail
 import app.bosunarr.feature.discover.CombinedRatings
+import app.bosunarr.feature.discover.Seerr
 import app.bosunarr.feature.discover.SeerrDetail
 import app.bosunarr.feature.discover.SeerrPage
 import app.bosunarr.feature.discover.SeerrRequestPage
@@ -194,6 +195,11 @@ class DemoEndpointsTest {
         for (p in listOf("/api/v1/discover/trending", "/api/v1/discover/movies", "/api/v1/discover/movies/upcoming", "/api/v1/discover/tv", "/api/v1/discover/tv/upcoming")) {
             assertTrue(p, client.get<SeerrPage>(s, "$p?page=1").results.isNotEmpty())
         }
+        // Every Discover rail answers; genre filters combine (romcom = romance AND comedy).
+        val rails = Seerr.sections().associate { it.id to client.get<SeerrPage>(s, it.path + (if ('?' in it.path) "&" else "?") + "page=1").results }
+        assertEquals(setOf("His Girl Friday", "Charade", "Sherlock Jr."), rails.getValue("romcom").map { it.title }.toSet())
+        assertEquals("Metropolis", rails.getValue("top-movies").first().title)
+        assertTrue(rails.getValue("scifi-tv").isNotEmpty())
         val search: SeerrPage = client.get(s, "/api/v1/search?query=night&page=1")
         assertTrue(search.results.isNotEmpty())
         val movie: SeerrDetail = client.get(s, "/api/v1/movie/19")

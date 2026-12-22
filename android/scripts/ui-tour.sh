@@ -71,7 +71,15 @@ tour() {
   local mode=$1
   open dashboard;               shot "$mode-01-home" 6; expect "$mode home streaming" 'text="Streaming now'
   tab 2; shot "$mode-02-library" 5
-  tab 3; shot "$mode-03-discover" 6
+  # Second tap = back to the top: the second pass reopens the tab where the first one left it.
+  tab 3; sleep 3; tab 3; shot "$mode-03-discover" 6
+  # The rails further down load as they come into reach.
+  local i seen=0
+  for i in 1 2 3 4 5; do
+    adb shell input swipe 540 1900 540 700 600; shot "$mode-03-discover-scroll$i" 3
+    dump | grep -q 'text="Romcoms"' && seen=1
+  done
+  [ "$seen" = 1 ] || { echo "::error::$mode discover: the Romcoms rail never showed"; FAILS=$((FAILS + 1)); }
   open calendar;                shot "$mode-04-calendar" 5
   open activity;                shot "$mode-05-activity" 5; expect_activity "$mode activity"
   for s in sonarr radarr lidarr prowlarr bazarr jellyseerr qbittorrent jellyfin jellystat wizarr cleanuparr; do

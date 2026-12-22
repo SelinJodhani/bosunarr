@@ -242,6 +242,27 @@ internal object DemoSeerr {
         )
     }
 
+    /* ------------------------------------------------------------ filtered discover rails */
+
+    private fun filtered(r: DemoRequest) = r.q("genre") != null || r.q("sortBy") != null
+
+    /** TMDb's combined series genres, as the movie genres the catalog uses. */
+    private val TV_GENRES = mapOf(10759 to setOf(28, 12), 10765 to setOf(878, 14))
+
+    /** Genre (comma = all of them), release dates, language and sort order. Vote counts are ignored: the catalog is tiny. */
+    private fun discover(w: World, r: DemoRequest, titles: List<Title>): List<Title> {
+        r.q("language")?.let { if (it != "en") return emptyList() }
+        val wanted = r.q("genre")?.split(',')?.mapNotNull { it.toIntOrNull() }.orEmpty()
+        val from = r.q("primaryReleaseDateGte") ?: r.q("firstAirDateGte") ?: ""
+        val to = r.q("primaryReleaseDateLte") ?: r.q("firstAirDateLte") ?: "9999"
+        val hits = titles.filter { t ->
+            val names = (if (t.type == "movie") w.catalogMovie(t.key)?.genres else w.catalogSeries(t.key)?.genres).orEmpty()
+            val ids = names.mapNotNull { GENRES[it] }
+            t.date in from..to && wanted.all { g -> (TV_GENRES[g] ?: setOf(g)).any { it in ids } }
+        }
+        return if (r.q("sortBy") == "vote_average.desc") hits.sortedByDescending { it.rating } else hits.sortedByDescending { it.popularity }
+    }
+
     /* ------------------------------------------------------------ routes */
 
     fun handle(w: World, r: DemoRequest): DemoResponse? {
@@ -269,6 +290,8 @@ internal object DemoSeerr {
             }
             p.startsWith("/api/v1/request/") -> act(w, r)
             p == "/api/v1/discover/trending" -> DemoResponse.json(page(w, all.sortedByDescending { it.popularity }, pg))
+            p == "/api/v1/discover/movies" && filtered(r) -> DemoResponse.json(page(w, discover(w, r, all.filter { it.type == "movie" }), pg))
+            p == "/api/v1/discover/tv" && filtered(r) -> DemoResponse.json(page(w, discover(w, r, all.filter { it.type == "tv" }), pg))
             p == "/api/v1/discover/movies" -> DemoResponse.json(page(w, all.filter { it.type == "movie" }.sortedByDescending { it.rating * 10 + it.popularity / 10 }, pg))
             p == "/api/v1/discover/movies/upcoming" -> DemoResponse.json(page(w, all.filter { it.type == "movie" && it.year >= 2015 }.sortedByDescending { it.date }, pg))
             p == "/api/v1/discover/tv" -> DemoResponse.json(page(w, all.filter { it.type == "tv" }.sortedByDescending { it.rating }, pg))

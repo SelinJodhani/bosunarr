@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.encodeToJsonElement
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
 /* ------------------------------------------------------------------ Seerr API shapes (only what we use) */
@@ -296,27 +297,66 @@ val selectedSeerr = MutableStateFlow<String?>(null)
 object Seerr {
     data class HomeRow(val id: String, val title: String, val items: List<MediaItem>)
 
-    private val SECTIONS = listOf(
-        Triple("trending", "Trending", "/api/v1/discover/trending"),
-        Triple("movies", "Popular movies", "/api/v1/discover/movies"),
-        Triple("movies-upcoming", "Upcoming movies", "/api/v1/discover/movies/upcoming"),
-        Triple("tv", "Popular series", "/api/v1/discover/tv"),
-        Triple("tv-upcoming", "Upcoming series", "/api/v1/discover/tv/upcoming"),
-    )
+    /**
+     * One Discover rail. [core] rails load together when the tab opens (they decide between content, empty and error);
+     * the others load on their own as they scroll into reach, and stay hidden when the server has nothing for them.
+     */
+    data class Section(val id: String, val title: String, val type: String?, val path: String, val core: Boolean = false)
 
-    /** All carousels (page 1). Fails only if every row fails. */
+    /** The year for "Best movies of …": last year until April, when the new year has too few rated titles. */
+    internal fun bestYear(today: LocalDate): Int = if (today.monthValue < 4) today.year - 1 else today.year
+
+    /** All Discover rails, in screen order. Ratings are TMDb's (Seerr has no IMDb lists), so no title says IMDb. */
+    internal fun sections(today: LocalDate = LocalDate.now()): List<Section> {
+        // Only filters that both Overseerr 1.33 and Seerr accept: they reject requests with unknown parameters.
+        fun rail(id: String, title: String, type: String, vararg filters: Pair<String, String>) = Section(
+            id, title, type,
+            "/api/v1/discover/${if (type == "movie") "movies" else "tv"}?" + filters.joinToString("&") { (k, v) -> "$k=${strictEncode(v)}" },
+        )
+        fun genre(id: String, title: String, type: String, genres: String, vararg more: Pair<String, String>) =
+            rail(id, title, type, "genre" to genres, "sortBy" to "popularity.desc", "voteCountGte" to "100", *more)
+        val best = "sortBy" to "vote_average.desc"
+        val y = bestYear(today)
+        return listOf(
+            Section("trending", "Trending", null, "/api/v1/discover/trending", core = true),
+            Section("movies", "Popular movies", "movie", "/api/v1/discover/movies", core = true),
+            Section("tv", "Popular series", "tv", "/api/v1/discover/tv", core = true),
+            rail("best-movies-$y", "Best movies of $y", "movie", best, "voteCountGte" to "300", "primaryReleaseDateGte" to "$y-01-01", "primaryReleaseDateLte" to "$y-12-31"),
+            rail("best-tv-$y", "Best series of $y", "tv", best, "voteCountGte" to "100", "firstAirDateGte" to "$y-01-01", "firstAirDateLte" to "$y-12-31"),
+            Section("movies-upcoming", "Upcoming movies", "movie", "/api/v1/discover/movies/upcoming", core = true),
+            Section("tv-upcoming", "Upcoming series", "tv", "/api/v1/discover/tv/upcoming", core = true),
+            rail("top-movies", "Top rated movies", "movie", best, "voteCountGte" to "3000"),
+            rail("top-tv", "Top rated series", "tv", best, "voteCountGte" to "1000"),
+            // TMDb genre ids; a comma means "all of these".
+            genre("action", "Action movies", "movie", "28"),
+            genre("romcom", "Romcoms", "movie", "10749,35"),
+            genre("scifi", "Sci-fi movies", "movie", "878"),
+            genre("crime-tv", "Crime series", "tv", "80"),
+            genre("comedy", "Comedies", "movie", "35"),
+            genre("thriller", "Thrillers", "movie", "53"),
+            genre("scifi-tv", "Sci-fi and fantasy series", "tv", "10765"),
+            genre("horror", "Horror movies", "movie", "27"),
+            genre("anime", "Anime series", "tv", "16", "language" to "ja"),
+            genre("kdrama", "K-dramas", "tv", "18", "language" to "ko"),
+            genre("family", "Family movies", "movie", "10751"),
+            genre("documentary", "Documentaries", "movie", "99"),
+            rail("gems", "Hidden gems", "movie", best, "voteCountGte" to "300", "voteCountLte" to "1500"),
+        )
+    }
+
+    /** Page 1 of one rail. */
+    suspend fun rail(s: ServiceConfig, section: Section): HomeRow {
+        val url = section.path + (if ('?' in section.path) "&" else "?") + "page=1"
+        val items = app.client.get<SeerrPage>(s, url).results.toItems(section.type)
+        Peek.remember(items)
+        return HomeRow(section.id, section.title, items)
+    }
+
+    /** The core carousels (page 1). Fails only if every row fails. */
     suspend fun home(s: ServiceConfig): List<HomeRow> = coroutineScope {
-        val results = SECTIONS.map { (id, title, path) ->
-            async {
-                runCatchingCancellable {
-                    val fallback = when { id.startsWith("movies") -> "movie"; id.startsWith("tv") -> "tv"; else -> null }
-                    HomeRow(id, title, app.client.get<SeerrPage>(s, "$path?page=1").results.toItems(fallback))
-                }
-            }
-        }.awaitAll()
+        val results = sections().filter { it.core }.map { async { runCatchingCancellable { rail(s, it) } } }.awaitAll()
         val rows = results.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }
         if (rows.isEmpty()) results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
-        rows.forEach { Peek.remember(it.items) }
         rows
     }
 
