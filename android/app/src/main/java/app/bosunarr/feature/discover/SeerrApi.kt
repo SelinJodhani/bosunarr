@@ -295,7 +295,8 @@ val selectedSeerr = MutableStateFlow<String?>(null)
 /* ------------------------------------------------------------------ Calls */
 
 object Seerr {
-    data class HomeRow(val id: String, val title: String, val items: List<MediaItem>)
+    /** [more]: the server has further pages, so the rail offers "See all". */
+    data class HomeRow(val id: String, val title: String, val items: List<MediaItem>, val more: Boolean = false)
 
     /**
      * One Discover rail. [core] rails load together when the tab opens (they decide between content, empty and error);
@@ -344,12 +345,15 @@ object Seerr {
         )
     }
 
+    suspend fun page(s: ServiceConfig, section: Section, page: Int): SeerrPage =
+        app.client.get<SeerrPage>(s, section.path + (if ('?' in section.path) "&" else "?") + "page=$page")
+
     /** Page 1 of one rail. */
     suspend fun rail(s: ServiceConfig, section: Section): HomeRow {
-        val url = section.path + (if ('?' in section.path) "&" else "?") + "page=1"
-        val items = app.client.get<SeerrPage>(s, url).results.toItems(section.type)
+        val first = page(s, section, 1)
+        val items = first.results.toItems(section.type)
         Peek.remember(items)
-        return HomeRow(section.id, section.title, items)
+        return HomeRow(section.id, section.title, items, more = first.totalPages > 1)
     }
 
     /** The core carousels (page 1). Fails only if every row fails. */

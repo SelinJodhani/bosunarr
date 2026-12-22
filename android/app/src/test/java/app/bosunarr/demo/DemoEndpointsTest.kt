@@ -200,6 +200,10 @@ class DemoEndpointsTest {
         assertEquals(setOf("His Girl Friday", "Charade", "Sherlock Jr."), rails.getValue("romcom").map { it.title }.toSet())
         assertEquals("Metropolis", rails.getValue("top-movies").first().title)
         assertTrue(rails.getValue("scifi-tv").isNotEmpty())
+        // "See all" continues on page 2 with new titles.
+        val second: SeerrPage = client.get(s, "/api/v1/discover/trending?page=2")
+        assertEquals(2, second.totalPages)
+        assertTrue(second.results.isNotEmpty() && second.results.none { it.id in rails.getValue("trending").map { t -> t.id } })
         val search: SeerrPage = client.get(s, "/api/v1/search?query=night&page=1")
         assertTrue(search.results.isNotEmpty())
         val movie: SeerrDetail = client.get(s, "/api/v1/movie/19")

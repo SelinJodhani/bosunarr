@@ -65,6 +65,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import app.bosunarr.data.ServiceConfig
+import app.bosunarr.nav.DiscoverSectionRoute
 import app.bosunarr.nav.MediaRoute
 import app.bosunarr.nav.RequestsRoute
 import app.bosunarr.ui.art.SeaScene
@@ -73,6 +74,7 @@ import app.bosunarr.ui.common.ErrorBanner
 import app.bosunarr.ui.common.ListPadding
 import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.ScrollToTopOnReselect
+import app.bosunarr.ui.common.back
 import app.bosunarr.ui.common.expandTopBarFirst
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.design.EmptyState
@@ -112,6 +114,7 @@ private fun DiscoverContent(nav: NavController, list: List<ServiceConfig>, s: Se
     // Counts pulls to refresh, so the rails that load on their own reload too.
     var pulls by rememberSaveable { mutableIntStateOf(0) }
     val vm: SearchVm = viewModel(key = "seerr-search:${s.id}")
+    OnSeerrWrite { vm.refreshOpened(s) }
     val keyboard = LocalSoftwareKeyboardController.current
 
     // Debounced search: 350 ms after typing stops; clearing applies at once.
@@ -193,7 +196,7 @@ private fun Home(nav: NavController, s: ServiceConfig, home: Loader<List<Seerr.H
                         val loaded = rows.associateBy { it.id }
                         items(sections.filter { !it.core || it.id in loaded }, key = { it.id }, contentType = { "rail" }) { section ->
                             val row = loaded[section.id]
-                            if (row != null) MediaCarousel(row.title, s, row.items, nav, Modifier.animateItem())
+                            if (row != null) MediaCarousel(row.title, s, row.items, nav, Modifier.animateItem(), seeAll(nav, row))
                             else LazyRail(section, s, nav, pulls, Modifier.animateItem())
                         }
                     }
@@ -204,6 +207,9 @@ private fun Home(nav: NavController, s: ServiceConfig, home: Loader<List<Seerr.H
         }
     }
 }
+
+private fun seeAll(nav: NavController, row: Seerr.HomeRow): (() -> Unit)? =
+    if (row.more) ({ nav.navigate(DiscoverSectionRoute(row.id)) }) else null
 
 /** A rail that loads when it first comes into reach. Takes no space when it has nothing to show (empty, or an older server). */
 @Composable
@@ -220,13 +226,53 @@ private fun LazyRail(section: Seerr.Section, s: ServiceConfig, nav: NavControlle
     val st = rail.state
     val row = st.value
     when {
-        row != null -> if (row.items.isNotEmpty()) MediaCarousel(row.title, s, row.items, nav, modifier)
+        row != null -> if (row.items.isNotEmpty()) MediaCarousel(row.title, s, row.items, nav, modifier, seeAll(nav, row))
         st.error == null -> CarouselSkeleton(modifier)
     }
 }
 
 @Composable
 private fun SearchResults(nav: NavController, s: ServiceConfig, vm: SearchVm) {
+    val st = vm.state
+    val waiting = st.query != vm.text.trim().take(100) && st.items.isEmpty()
+    if (!st.loading && !waiting && st.error == null && st.page >= 1 && st.items.isEmpty()) {
+        EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No results for “${st.query}”.", scene = SeaScene.Spyglass, fullBleed = false)
+        return
+    }
+    PosterGrid(nav, s, vm, waiting)
+}
+
+/** "See all" of one Discover rail: the same endless poster grid as search. */
+@Composable
+fun SectionScreen(nav: NavController, id: String) {
+    val list = rememberSeerrServices()
+    val service = list?.let { currentSeerr(it) }
+    val section = remember(id) { Seerr.sections().firstOrNull { it.id == id } }
+    // "Best of <year>" ids change with the year: a list restored after that has nothing to show.
+    if (section == null) {
+        LaunchedEffect(Unit) { nav.back() }
+        return
+    }
+    AppScaffold(section.title, onBack = { nav.back() }, contentMaxWidth = Dp.Unspecified) { p ->
+        if (service == null) {
+            if (list != null) NoSeerr(nav, Modifier.padding(p))
+            return@AppScaffold
+        }
+        val vm: SearchVm = viewModel(key = "seerr-section:${service.id}:$id")
+        LaunchedEffect(vm) { vm.open(service, section) }
+        OnSeerrWrite { vm.refreshOpened(service) }
+        val st = vm.state
+        Box(Modifier.fillMaxSize().padding(top = p.calculateTopPadding())) {
+            if (!st.loading && st.error == null && st.page >= 1 && st.items.isEmpty()) {
+                EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", hint = "${service.name} didn't return any titles.", scene = SeaScene.Spyglass)
+            } else PosterGrid(nav, service, vm, waiting = st.page == 0)
+        }
+    }
+}
+
+/** The titles loaded so far in [vm]; loads the next page near the end. */
+@Composable
+private fun PosterGrid(nav: NavController, s: ServiceConfig, vm: SearchVm, waiting: Boolean) {
     val st = vm.state
     // A fresh grid per query (saved per query too, so coming back from a detail keeps the position).
     val grid = key(st.query) { rememberLazyGridState() }
@@ -240,11 +286,6 @@ private fun SearchResults(nav: NavController, s: ServiceConfig, vm: SearchVm) {
     LaunchedEffect(nearEnd, st.page, st.loading, st.error) {
         if (nearEnd && !st.loading && st.error == null && st.page in 1 until st.totalPages) vm.more(s)
     }
-    val waiting = st.query != vm.text.trim().take(100) && st.items.isEmpty()
-    if (!st.loading && !waiting && st.error == null && st.page >= 1 && st.items.isEmpty()) {
-        EmptyState(Icons.Rounded.SearchOff, "Nothing in sight", hint = "No results for “${st.query}”.", scene = SeaScene.Spyglass, fullBleed = false)
-        return
-    }
     val margin = screenMargin()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(112.dp),
@@ -256,7 +297,7 @@ private fun SearchResults(nav: NavController, s: ServiceConfig, vm: SearchVm) {
         verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
         items(st.items, key = { it.key }, contentType = { "poster" }) { item ->
-            MediaCard(s, item, onClick = { nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) }, Modifier.animateItem(), width = null)
+            MediaCard(s, item, onClick = { vm.opened = item; nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) }, Modifier.animateItem(), width = null)
         }
         if (st.loading || (waiting && st.error == null)) item(key = "loading", span = { GridItemSpan(maxLineSpan) }, contentType = "loading") {
             LoadingState(Modifier.padding(vertical = 0.dp))
@@ -286,11 +327,33 @@ class SearchVm : ViewModel() {
     var state by mutableStateOf(SearchState())
         private set
     private var job: Job? = null
+    /** Set when this lists a Discover rail instead of search results. */
+    private var section: Seerr.Section? = null
+    /** The title whose detail was opened last: a request made there changes its badge here. */
+    var opened: MediaItem? = null
 
     fun search(s: ServiceConfig, q: String) {
         job?.cancel()
         state = SearchState(serviceId = s.id, query = q)
         if (q.isNotEmpty()) load(s, 1)
+    }
+
+    fun open(s: ServiceConfig, section: Seerr.Section) {
+        if (this.section == section) return
+        this.section = section
+        state = SearchState(serviceId = s.id, query = section.id)
+        load(s, 1)
+    }
+
+    /** Re-reads the availability of the last opened title only; reloading an endless list would lose its place. */
+    fun refreshOpened(s: ServiceConfig) {
+        val item = opened ?: return
+        viewModelScope.launch {
+            val media = runCatchingCancellable { Seerr.detail(s, item.mediaType, item.tmdbId) }.getOrNull()?.mediaInfo ?: return@launch
+            state = state.copy(items = state.items.map {
+                if (it.key == item.key) it.copy(status = avail(media.status), status4k = avail(media.status4k)) else it
+            })
+        }
     }
 
     fun more(s: ServiceConfig) {
@@ -309,9 +372,10 @@ class SearchVm : ViewModel() {
         state = state.copy(loading = true, error = null)
         job = viewModelScope.launch {
             state = try {
-                val r = Seerr.search(s, q, page)
+                val rail = section
+                val r = if (rail != null) Seerr.page(s, rail, page) else Seerr.search(s, q, page)
                 val seen = state.items.mapTo(HashSet()) { it.key }
-                val fresh = r.results.toItems(seen = seen)
+                val fresh = r.results.toItems(rail?.type, seen)
                 Peek.remember(fresh)
                 state.copy(items = state.items + fresh, page = page, totalPages = r.totalPages.coerceAtLeast(page), loading = false)
             } catch (e: CancellationException) {

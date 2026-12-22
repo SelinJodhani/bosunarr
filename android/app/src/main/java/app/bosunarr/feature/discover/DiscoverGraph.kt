@@ -7,10 +7,11 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import app.bosunarr.nav.DiscoverRoute
+import app.bosunarr.nav.DiscoverSectionRoute
 import app.bosunarr.nav.MediaRoute
 import app.bosunarr.nav.RequestsRoute
 
-/** Registers Discover, MediaRoute and RequestsRoute. [tabFrame] wraps the tab root (adds the nav bar). */
+/** Registers Discover, its "See all" lists, MediaRoute and RequestsRoute. [tabFrame] wraps the tab root (adds the nav bar). */
 fun NavGraphBuilder.discoverGraph(nav: NavController, tabFrame: @Composable (@Composable () -> Unit) -> Unit) {
     screen<DiscoverRoute> { tabFrame { DiscoverScreen(nav) } }
     screen<MediaRoute> {
@@ -18,4 +19,5 @@ fun NavGraphBuilder.discoverGraph(nav: NavController, tabFrame: @Composable (@Co
         MediaScreen(nav, r.mediaType, r.tmdbId)
     }
     screen<RequestsRoute> { RequestsScreen(nav) }
+    screen<DiscoverSectionRoute> { SectionScreen(nav, it.toRoute<DiscoverSectionRoute>().id) }
 }

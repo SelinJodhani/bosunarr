@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,6 +57,7 @@ import app.bosunarr.ui.design.HeaderStyle
 import app.bosunarr.ui.design.MediaKind
 import app.bosunarr.ui.design.PosterCard
 import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.SectionLink
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.screenMargin
@@ -185,12 +188,17 @@ fun MediaCardSkeleton(width: Dp = 112.dp) {
 
 /** A titled, horizontally scrolling row of posters (Google TV rail). */
 @Composable
-fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>, nav: NavController, modifier: Modifier = Modifier) {
+fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>, nav: NavController, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     val margin = screenMargin()
     Column(modifier) {
         // A content header insets its text 4 dp past its padding: take that off, so the title starts on the screen
         // margin, the same edge as the first poster under it and the search field above.
-        SectionHeader(title, Modifier.padding(top = Spacing.s), horizontalPadding = margin - Spacing.xs, style = HeaderStyle.Content)
+        SectionHeader(
+            title, Modifier.padding(top = Spacing.s), horizontalPadding = margin - Spacing.xs, style = HeaderStyle.Content,
+            trailing = if (onSeeAll != null) {
+                { SectionLink("See all", onClick = onSeeAll, modifier = Modifier.semantics { contentDescription = "See all: $title" }) }
+            } else null,
+        )
         LazyRow(contentPadding = PaddingValues(horizontal = margin), horizontalArrangement = Arrangement.spacedBy(Spacing.m)) {
             items(items, key = { it.key }, contentType = { "poster" }) { item ->
                 MediaCard(service, item, onClick = { nav.navigate(MediaRoute(item.mediaType, item.tmdbId)) })
@@ -203,9 +211,9 @@ fun MediaCarousel(title: String, service: ServiceConfig, items: List<MediaItem>,
 fun CarouselSkeleton(modifier: Modifier = Modifier) {
     val margin = screenMargin()
     Column(modifier) {
-        // Same box as the rail's SectionHeader (8 dp above a 48 dp row padded 8 / 4 dp, title on the screen margin).
+        // Same box as a rail header with "See all" (8 dp above a 48 dp link padded 8 / 4 dp, title on the screen margin).
         Box(
-            Modifier.padding(top = Spacing.s).fillMaxWidth().heightIn(min = 48.dp).padding(start = margin, top = Spacing.s, bottom = Spacing.xs),
+            Modifier.padding(top = Spacing.s).fillMaxWidth().heightIn(min = 60.dp).padding(start = margin, top = Spacing.s, bottom = Spacing.xs),
             contentAlignment = Alignment.CenterStart,
         ) {
             SkeletonBox(Modifier.width(140.dp).height(18.dp))

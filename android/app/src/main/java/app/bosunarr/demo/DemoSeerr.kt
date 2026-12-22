@@ -45,6 +45,9 @@ internal class DemoSeerrState(w: World) {
 
 /** Jellyseerr API v1. Poster and backdrop paths are `/<key>.jpg` / `/<key>-bg.jpg`, served by the image proxy. */
 internal object DemoSeerr {
+    /** Titles per page, as TMDb. */
+    private const val PAGE = 20
+
     private val GENRES = mapOf(
         "Action" to 28, "Adventure" to 12, "Animation" to 16, "Comedy" to 35, "Crime" to 80, "Drama" to 18, "Family" to 10751,
         "Fantasy" to 14, "Horror" to 27, "Music" to 10402, "Mystery" to 9648, "Romance" to 10749, "Science Fiction" to 878,
@@ -134,8 +137,8 @@ internal object DemoSeerr {
     )
 
     private fun page(w: World, list: List<Title>, page: Int = 1) = obj(
-        "page" to page, "totalPages" to 1, "totalResults" to list.size,
-        "results" to if (page == 1) list.map { resultJson(w, it) } else emptyList<Any>(),
+        "page" to page, "totalPages" to (list.size + PAGE - 1) / PAGE, "totalResults" to list.size,
+        "results" to list.drop((page - 1) * PAGE).take(PAGE).map { resultJson(w, it) },
     )
 
     /* ------------------------------------------------------------ requests */

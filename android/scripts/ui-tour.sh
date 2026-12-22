@@ -74,6 +74,9 @@ tour() {
   # Second tap = back to the top: the second pass reopens the tab where the first one left it.
   tab 3; sleep 3; tab 3; shot "$mode-03-discover" 6
   # The rails further down load as they come into reach.
+  tap_text "See all: Trending" || { echo "::error::$mode discover: no See all on Trending"; FAILS=$((FAILS + 1)); }
+  shot "$mode-03-discover-all" 4; expect "$mode see all" 'text="Trending"'
+  adb shell input keyevent KEYCODE_BACK; sleep 2; expect "$mode back from see all" 'text="Discover"'
   local i seen=0
   for i in 1 2 3 4 5; do
     adb shell input swipe 540 1900 540 700 600; shot "$mode-03-discover-scroll$i" 3
