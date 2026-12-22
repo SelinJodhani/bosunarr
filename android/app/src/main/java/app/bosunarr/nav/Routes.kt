@@ -31,6 +31,8 @@ import kotlinx.serialization.Serializable
 // Discover (Seerr). mediaType = "movie" | "tv".
 @Serializable data class MediaRoute(val mediaType: String, val tmdbId: Int)
 @Serializable object RequestsRoute
+/** One Discover rail as a full, endless poster grid ("See all"). [id] = Seerr.Section.id. */
+@Serializable data class DiscoverSectionRoute(val id: String)
 
 // Settings
 @Serializable object SettingsRoute
