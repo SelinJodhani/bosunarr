@@ -306,16 +306,14 @@ private fun Header(t: Torrent, onClose: (() -> Unit)?) {
         Spacer(Modifier.height(Spacing.l))
         TransferProgress(progress, active = isDownloadingNow(t), color = color)
         Spacer(Modifier.height(Spacing.s))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                meta(pct(t.progress), torrentSizeText(t), torrentEtaText(t)),
-                style = MaterialTheme.typography.bodyMedium.tnum(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            SpeedLabel(true, t.dlspeed, style = MaterialTheme.typography.labelLarge)
-            SpeedLabel(false, t.upspeed, Modifier.padding(start = Spacing.s), style = MaterialTheme.typography.labelLarge)
+        // Two lines: progress, size, time left and both speeds don't fit on one phone-width line.
+        Text(
+            meta(pct(t.progress), torrentSizeText(t), torrentEtaText(t)),
+            style = MaterialTheme.typography.bodyMedium.tnum(),
+        )
+        Row(Modifier.padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            SpeedLabel(true, t.dlspeed, style = MaterialTheme.typography.labelLarge, align = Alignment.CenterStart)
+            SpeedLabel(false, t.upspeed, Modifier.padding(start = Spacing.s), style = MaterialTheme.typography.labelLarge, align = Alignment.CenterStart)
         }
     }
 }

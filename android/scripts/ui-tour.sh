@@ -53,6 +53,13 @@ expect_activity() {
   expect "$1 sections" 'text="\(Downloading\|Needs attention\)"'
 }
 
+# From Activity: open a running download's details. Its progress line must show the time left.
+download_details() {
+  tap_text 'Coffee Run[^"]*' || { echo "::error::$1: no Coffee Run download to open"; FAILS=$((FAILS + 1)); return 0; }
+  shot "$1" 4; expect "$1" 'text="Reannounce"'; expect "$1 time left" 'text="[^"]*% · [^"]* of [^"]* left"'
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+}
+
 # Let the freshly booted system settle so the launcher doesn't ANR over the app.
 adb shell input keyevent KEYCODE_HOME; sleep 45; clear_dialogs
 adb shell am start -n "$PKG/$ACT" >/dev/null
@@ -85,6 +92,7 @@ tour() {
   [ "$seen" = 1 ] || { echo "::error::$mode discover: the Romcoms rail never showed"; FAILS=$((FAILS + 1)); }
   open calendar;                shot "$mode-04-calendar" 5
   open activity;                shot "$mode-05-activity" 5; expect_activity "$mode activity"
+  download_details "$mode-05-activity-details"
   for s in sonarr radarr lidarr prowlarr bazarr jellyseerr qbittorrent jellyfin jellystat wizarr cleanuparr; do
     open "service:demo-$s";     shot "$mode-svc-$s" 5
   done
@@ -100,6 +108,7 @@ adb shell cmd uimode night no
 adb shell settings put system font_scale 1.3
 open dashboard; shot font130-home 6
 open activity;  shot font130-activity 5; expect_activity "font130 activity"
+download_details font130-activity-details
 open "service:demo-sonarr"; shot font130-sonarr 5
 adb shell settings put system font_scale 1.0
 
