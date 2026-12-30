@@ -174,6 +174,24 @@ class DownloadsTest {
     }
 
     @Test
+    fun newDownloadsGetTimeBeforeTheyCountAsStalled() {
+        val fresh = DownloadItem(torrent = t("a", state = "metaDL", progress = 0.0).copy(size = 0, eta = 8_640_000, timeActive = 20))
+        assertEquals(DownloadSection.Downloading, downloadSection(fresh))
+        assertEquals("Fetching metadata", downloadStatus(fresh)) // no "0 B of —"
+        assertEquals(TorrentSection.Downloading, torrentSection(fresh.torrent!!))
+        val finding = DownloadItem(torrent = t("a", state = "stalledDL", progress = 0.0).copy(timeActive = 20))
+        assertEquals(DownloadSection.Downloading, downloadSection(finding))
+        assertTrue(downloadStatus(finding).startsWith("Finding peers"))
+        // No running time reported: go by when it was added.
+        val justAdded = t("a", state = "metaDL", progress = 0.0).copy(addedOn = System.currentTimeMillis() / 1000)
+        assertEquals(DownloadSection.Downloading, downloadSection(DownloadItem(torrent = justAdded)))
+        // Still stuck after the grace period, or struck by Cleanuparr: a real problem.
+        val stuck = DownloadItem(torrent = t("a", state = "metaDL", progress = 0.0).copy(timeActive = 3_600))
+        assertEquals(DownloadSection.Attention, downloadSection(stuck))
+        assertEquals(DownloadSection.Attention, downloadSection(fresh, setOf("a")))
+    }
+
+    @Test
     fun pausedRowsSayPaused() {
         assertTrue(downloadStatus(DownloadItem(torrent = t("a", state = "pausedDL"))).startsWith("Paused"))
         assertTrue(downloadStatus(DownloadItem(nzb = n("1", state = NzbState.Paused))).startsWith("Paused"))

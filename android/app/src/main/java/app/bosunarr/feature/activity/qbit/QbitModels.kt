@@ -45,7 +45,7 @@ internal data class RawTorrent(
 /** What the list groups torrents by (drives colour, filters and the primary action). */
 enum class TorrentGroup(val label: String) {
     Downloading("Downloading"), Seeding("Seeding"), Paused("Paused"), Completed("Completed"),
-    Queued("Queued"), Checking("Checking"), Stalled("Stalled"), Errored("Error"),
+    Queued("Queued"), Checking("Checking"), Starting("Starting"), Stalled("Stalled"), Errored("Error"),
 }
 
 private val GROUPS = mapOf(
@@ -68,6 +68,9 @@ private val STATE_LABELS = mapOf(
     "checkingDL" to "Checking", "checkingUP" to "Checking", "checkingResumeData" to "Checking resume data",
     "moving" to "Moving", "allocating" to "Allocating", "error" to "Error", "missingFiles" to "Files missing",
 )
+
+/** A new download gets this long (seconds) to fetch its metadata and find peers before it counts as stalled. */
+internal const val STARTING_GRACE_S = 5 * 60L
 
 fun torrentStateLabel(state: String): String = STATE_LABELS[state]
     ?: state.replace(Regex("([a-z])([A-Z])"), "$1 $2").replaceFirstChar { it.uppercase() }
@@ -105,12 +108,18 @@ data class Torrent(
     val availability: Double,
 ) {
     val key: String get() = "$serviceId:$hash"
-    val group: TorrentGroup get() = GROUPS[state] ?: if (progress >= 1) TorrentGroup.Completed else TorrentGroup.Downloading
+    val group: TorrentGroup get() {
+        val g = GROUPS[state] ?: if (progress >= 1) TorrentGroup.Completed else TorrentGroup.Downloading
+        return if (g == TorrentGroup.Stalled && isNew) TorrentGroup.Starting else g
+    }
+    /** Running time so far is within the grace period; time since it was added when the client doesn't report any. */
+    private val isNew: Boolean get() =
+        (if (timeActive > 0) timeActive else System.currentTimeMillis() / 1000 - addedOn) < STARTING_GRACE_S
     val isDone: Boolean get() = progress >= 1.0
     /** Stopped by the user (paused before completion, or completed and not seeding). */
     val isStopped: Boolean get() = state.startsWith("paused") || state.startsWith("stopped")
     val isActive: Boolean get() = dlspeed > 0 || upspeed > 0
-    val stateLabel: String get() = torrentStateLabel(state)
+    val stateLabel: String get() = if (state == "stalledDL" && isNew) "Finding peers" else torrentStateLabel(state)
 
     companion object {
         internal fun of(serviceId: String, serviceName: String, r: RawTorrent) = Torrent(
