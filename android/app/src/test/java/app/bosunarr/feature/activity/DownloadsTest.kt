@@ -175,7 +175,7 @@ class DownloadsTest {
 
     @Test
     fun newDownloadsGetTimeBeforeTheyCountAsStalled() {
-        val fresh = DownloadItem(torrent = t("a", state = "metaDL", progress = 0.0).copy(size = 0, timeActive = 20))
+        val fresh = DownloadItem(torrent = t("a", state = "metaDL", progress = 0.0).copy(size = 0, eta = 8_640_000, timeActive = 20))
         assertEquals(DownloadSection.Downloading, downloadSection(fresh))
         assertEquals("Fetching metadata", downloadStatus(fresh)) // no "0 B of —"
         assertEquals(TorrentSection.Downloading, torrentSection(fresh.torrent!!))
