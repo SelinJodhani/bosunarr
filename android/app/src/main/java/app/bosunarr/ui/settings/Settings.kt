@@ -128,6 +128,7 @@ import app.bosunarr.ui.design.SegmentedGroup
 import app.bosunarr.ui.design.SegmentedGroupScope
 import app.bosunarr.ui.design.SegmentedItem
 import app.bosunarr.ui.design.ServiceIcon
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.design.isExpandedWindow
 import app.bosunarr.ui.onboarding.Probe
 import app.bosunarr.ui.onboarding.ProbeResult
@@ -266,7 +267,7 @@ fun SettingsScreen(nav: NavController) {
 
     if (picking) {
         val existing = services.mapNotNull { it.serviceType }.toSet()
-        ModalBottomSheet(onDismissRequest = { picking = false }) {
+        ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = { picking = false }) {
             Text(
                 "Add a service",
                 style = MaterialTheme.typography.serviceTitle,

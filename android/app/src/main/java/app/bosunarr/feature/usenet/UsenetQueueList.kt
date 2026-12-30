@@ -86,6 +86,7 @@ import app.bosunarr.ui.design.SelectionToolbar
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.design.fabContentPadding
 import app.bosunarr.ui.design.segmentShape
 import app.bosunarr.ui.theme.AppShapes
@@ -360,7 +361,7 @@ fun NzbItemSheet(
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var pickPriority by rememberSaveable { mutableStateOf(false) }
     var pickCategory by rememberSaveable { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Spacing.l)) {
             SelectionContainer(Modifier.padding(horizontal = Spacing.xl)) {
                 Text(item.name, style = MaterialTheme.typography.titleLarge.emphasized(), modifier = Modifier.semantics { heading() })

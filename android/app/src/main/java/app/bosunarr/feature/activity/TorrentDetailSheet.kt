@@ -96,6 +96,7 @@ import app.bosunarr.ui.design.SegmentedItem
 import app.bosunarr.ui.design.StatusKind
 import app.bosunarr.ui.design.StatusPill
 import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.design.segmentShape
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
@@ -125,6 +126,7 @@ fun TorrentDetailSheet(
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     ModalBottomSheet(
+        modifier = Modifier.belowStatusBar(),
         onDismissRequest = onDismiss,
         sheetState = sheet,
         // The page colour, so the segmented rows (surfaceContainerLow, as in the list) stand out like everywhere else.

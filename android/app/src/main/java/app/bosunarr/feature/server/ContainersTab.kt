@@ -36,6 +36,7 @@ import app.bosunarr.feature.services.SegmentedColumn
 import app.bosunarr.feature.services.ServiceListRow
 import app.bosunarr.feature.services.ServiceStatsSkeleton
 import app.bosunarr.ui.design.RowIcon
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.design.segmentShape
 import app.bosunarr.ui.theme.rowMeta
 import app.bosunarr.ui.theme.rowTitle
@@ -275,7 +276,7 @@ private fun ContainerSheet(
     LaunchedEffect(c.id, c.state) {
         details = runCatching { session.inspect(s, c.id) }.getOrNull()
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Spacing.l),
             verticalArrangement = Arrangement.spacedBy(Spacing.s),

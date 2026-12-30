@@ -100,6 +100,7 @@ import app.bosunarr.ui.design.EmptyState
 import app.bosunarr.ui.design.ErrorState
 import app.bosunarr.ui.design.AppFilterChip
 import app.bosunarr.ui.design.FilterChipRow
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.theme.rowMeta
 import app.bosunarr.ui.theme.rowTitle
 import app.bosunarr.ui.design.LoadingState
@@ -266,7 +267,7 @@ fun LibraryAddScreen(nav: NavController, route: LibraryAddRoute) {
     picked?.let { f ->
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val snackbar = LocalSnackbar.current
-        ModalBottomSheet(onDismissRequest = { picked = null }, sheetState = sheet) {
+        ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = { picked = null }, sheetState = sheet) {
             AddSheet(
                 f, services,
                 onOpen = { sid, id ->

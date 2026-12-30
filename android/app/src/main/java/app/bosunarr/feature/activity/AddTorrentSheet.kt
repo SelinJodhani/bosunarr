@@ -70,6 +70,7 @@ import app.bosunarr.feature.activity.qbit.Qbit
 import app.bosunarr.feature.torrent.TorrentClients
 import app.bosunarr.feature.activity.qbit.categoryLabel
 import app.bosunarr.ui.common.friendlyMessage
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
@@ -178,7 +179,7 @@ fun AddTorrentSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
             verticalArrangement = Arrangement.spacedBy(Spacing.m),

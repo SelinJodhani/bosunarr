@@ -56,6 +56,7 @@ import app.bosunarr.feature.library.LibraryApi
 import app.bosunarr.ui.common.parseInstant
 import app.bosunarr.ui.common.plural
 import app.bosunarr.ui.common.toggleRow
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
@@ -112,7 +113,7 @@ fun SeasonPassSheet(
     val newChanged = supportsNew && monitorNew != newOriginal
     val dirty = changed.isNotEmpty() || monitored != series.monitored || newChanged
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = Spacing.l)) {
             Text(
                 "Season pass", style = MaterialTheme.typography.headlineSmall.emphasized(),

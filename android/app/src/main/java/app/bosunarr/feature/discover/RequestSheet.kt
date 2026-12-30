@@ -56,6 +56,7 @@ import app.bosunarr.data.ServiceConfig
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.common.bytes
 import app.bosunarr.ui.common.plural
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.caption
@@ -166,7 +167,7 @@ fun RequestSheet(s: ServiceConfig, m: MediaDetail, preset4k: Boolean?, onDismiss
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text(
                 "Request ${m.item.title}", style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,

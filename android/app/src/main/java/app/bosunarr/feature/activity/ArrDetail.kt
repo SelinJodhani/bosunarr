@@ -39,6 +39,7 @@ import app.bosunarr.ui.design.MediaKind
 import app.bosunarr.ui.design.PosterThumb
 import app.bosunarr.ui.design.SectionHeader
 import app.bosunarr.ui.design.TransferProgress
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
 
@@ -99,7 +100,7 @@ fun ArrDownloadSheet(item: DownloadItem, onOpen: (Any) -> Unit, onRemove: () -> 
     val e = item.arr.first()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val service = remember(e.serviceId) { app.service(e.serviceId) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Spacing.l)) {
             Row(Modifier.padding(horizontal = Spacing.xl), verticalAlignment = Alignment.CenterVertically) {
                 PosterThumb(service, e.poster, kind = mediaKind(e))

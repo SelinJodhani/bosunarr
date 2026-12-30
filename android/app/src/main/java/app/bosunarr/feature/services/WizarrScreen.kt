@@ -75,6 +75,7 @@ import app.bosunarr.net.ServiceException
 import app.bosunarr.net.fanOut
 import app.bosunarr.data.ServiceType
 import app.bosunarr.ui.design.PersonAvatar
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.design.matchByName
 import app.bosunarr.ui.design.mediaServerLabel
 import androidx.compose.runtime.collectAsState
@@ -639,7 +640,7 @@ private fun CreateInviteSheet(s: ServiceConfig, o: WizarrOverview, onDismiss: ()
     val durationError = duration.isNotBlank() && (duration.toIntOrNull()?.let { it !in 1..3650 } ?: true)
     val canCreate = serverIds.isNotEmpty() && !durationError && !busy
 
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = { if (!busy) onDismiss() }, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).navigationBarsPadding().padding(bottom = Spacing.l)) {
             Text("New invite", style = MaterialTheme.typography.headlineSmall.emphasized(), modifier = Modifier.semantics { heading() })
             Spacer(Modifier.height(Spacing.l))
