@@ -78,6 +78,7 @@ import app.bosunarr.ui.design.ErrorState
 import app.bosunarr.ui.design.FilterChipRow
 import app.bosunarr.ui.design.LoadingState
 import app.bosunarr.ui.design.ProgressRow
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.design.segmentShape
 import app.bosunarr.ui.theme.AppShapes
 import app.bosunarr.ui.theme.Spacing
@@ -248,7 +249,7 @@ private fun HistorySheet(item: NzbHistoryItem, onRetry: () -> Unit, onRemove: (p
     val cs = MaterialTheme.colorScheme
     val (icon, color) = outcomeLook(item.outcome)
     val nzbget = item.type == ServiceType.Nzbget
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = Spacing.l)) {
             Row(Modifier.padding(horizontal = Spacing.xl), verticalAlignment = Alignment.Top) {
                 Icon(icon, item.stateLabel, tint = color, modifier = Modifier.padding(top = Spacing.xs, end = Spacing.m).size(24.dp))

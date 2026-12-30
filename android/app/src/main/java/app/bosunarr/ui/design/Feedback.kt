@@ -70,7 +70,7 @@ fun ConfirmSheet(
     fun close(after: () -> Unit) {
         scope.launch { state.hide() }.invokeOnCompletion { after() }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = state) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import app.bosunarr.data.ServiceConfig
 import app.bosunarr.net.ServiceException
 import app.bosunarr.net.userMessage
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
 import kotlinx.coroutines.CancellationException
@@ -185,7 +186,7 @@ fun AddNzbSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
             verticalArrangement = Arrangement.spacedBy(Spacing.m),

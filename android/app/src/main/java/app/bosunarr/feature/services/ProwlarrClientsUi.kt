@@ -58,6 +58,7 @@ import app.bosunarr.ui.common.Loader
 import app.bosunarr.ui.common.friendlyMessage
 import app.bosunarr.ui.design.RowIcon
 import app.bosunarr.ui.design.SectionHeader
+import app.bosunarr.ui.design.belowStatusBar
 import app.bosunarr.ui.design.segmentShape
 import app.bosunarr.ui.theme.Spacing
 import app.bosunarr.ui.theme.emphasized
@@ -219,7 +220,7 @@ internal fun AddDownloadClientSheet(s: ServiceConfig, onDismiss: () -> Unit, onS
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
+    ModalBottomSheet(modifier = Modifier.belowStatusBar(), onDismissRequest = onDismiss, sheetState = sheet, contentWindowInsets = { WindowInsets(0) }) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).padding(bottom = Spacing.l),
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
