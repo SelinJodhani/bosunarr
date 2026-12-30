@@ -381,7 +381,7 @@ private fun LazyListScope.infoItems(t: Torrent, d: TorrentDetails, copy: (String
     val p = d.properties
     val rows = buildList<Triple<String, String, Boolean>> {
         fun row(label: String, value: String?, copyable: Boolean = false) { if (!value.isNullOrBlank()) add(Triple(label, value, copyable)) }
-        row("Size", bytes(t.size))
+        row("Size", if (t.size > 0) bytes(t.size) else "Not known yet")
         row("Downloaded", bytes(p?.totalDownloaded ?: t.downloaded) + (p?.totalWasted?.takeIf { it > 0 }?.let { " (${bytes(it)} wasted)" } ?: ""))
         row("Uploaded", bytes(p?.totalUploaded ?: t.uploaded))
         row("Ratio", ratio(p?.shareRatio ?: t.ratio))

@@ -126,7 +126,7 @@ fun groupColor(g: TorrentGroup): Color {
         TorrentGroup.Downloading -> cs.primary
         TorrentGroup.Stalled -> st.warning.color
         TorrentGroup.Seeding -> cs.secondary
-        TorrentGroup.Queued, TorrentGroup.Checking -> cs.secondary
+        TorrentGroup.Queued, TorrentGroup.Checking, TorrentGroup.Starting -> cs.secondary
         TorrentGroup.Paused, TorrentGroup.Completed -> cs.outline
         TorrentGroup.Errored -> cs.error
     }

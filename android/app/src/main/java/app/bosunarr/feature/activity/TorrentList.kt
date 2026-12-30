@@ -320,7 +320,7 @@ enum class TorrentSection(val label: String) {
 
 fun torrentSection(t: Torrent): TorrentSection = when (t.group) {
     TorrentGroup.Errored, TorrentGroup.Stalled -> TorrentSection.Attention
-    TorrentGroup.Downloading, TorrentGroup.Checking -> TorrentSection.Downloading
+    TorrentGroup.Downloading, TorrentGroup.Checking, TorrentGroup.Starting -> TorrentSection.Downloading
     TorrentGroup.Seeding -> TorrentSection.Seeding
     TorrentGroup.Queued -> TorrentSection.Queued
     TorrentGroup.Paused, TorrentGroup.Completed -> TorrentSection.Paused
@@ -330,9 +330,9 @@ fun pct(p: Double): String = String.format(Locale.US, "%.1f%%", kotlin.math.floo
 
 fun ratio(r: Double): String = if (r >= 100) String.format(Locale.US, "%.0f", r) else String.format(Locale.US, "%.2f", r)
 
-/** "1.2 of 4 GB" while downloading, the size once done. */
+/** "1.2 of 4 GB" while downloading, the size once done; empty until the size is known (metadata still coming). */
 internal fun torrentSizeText(t: Torrent): String =
-    if (t.isDone) bytes(t.size) else "${bytes((t.size * t.progress).toLong())} of ${bytes(t.size)}"
+    if (t.size <= 0) "" else if (t.isDone) bytes(t.size) else "${bytes((t.size * t.progress).toLong())} of ${bytes(t.size)}"
 
 /** "5m left" while downloading with a known ETA. */
 internal fun torrentEtaText(t: Torrent): String? =
@@ -408,7 +408,7 @@ private fun torrentIcon(t: Torrent) = when (t.group) {
     TorrentGroup.Seeding -> Icons.Rounded.Upload
     TorrentGroup.Paused -> Icons.Rounded.Pause
     TorrentGroup.Completed -> Icons.Rounded.CheckCircle
-    TorrentGroup.Queued -> Icons.Rounded.HourglassEmpty
+    TorrentGroup.Queued, TorrentGroup.Starting -> Icons.Rounded.HourglassEmpty
     TorrentGroup.Checking -> Icons.Rounded.Refresh
     TorrentGroup.Stalled -> Icons.Rounded.WarningAmber
     TorrentGroup.Errored -> Icons.Rounded.ErrorOutline
